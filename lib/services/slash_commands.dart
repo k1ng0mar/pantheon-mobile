@@ -504,4 +504,3 @@ Do this:
 
 When done, reply with the skill name, its one-line description, and any reference files you wrote.''';
 }
-

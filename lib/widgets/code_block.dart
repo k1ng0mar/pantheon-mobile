@@ -107,9 +107,7 @@ class _CodeBlockState extends State<CodeBlock> {
         child: Row(
           children: [
             Icon(
-              _expanded
-                  ? Icons.unfold_less_rounded
-                  : Icons.unfold_more_rounded,
+              _expanded ? Icons.unfold_less_rounded : Icons.unfold_more_rounded,
               size: 15,
               color: dim,
             ),

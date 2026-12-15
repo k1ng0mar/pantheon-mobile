@@ -22,9 +22,7 @@ class LiveClockRow extends StatefulWidget {
   /// testable without a running clock.
   static String label(int elapsedSeconds) {
     final s = elapsedSeconds < 0 ? 0 : elapsedSeconds;
-    return s >= 60
-        ? 'Working for ${s ~/ 60}m ${s % 60}s'
-        : 'Working for ${s}s';
+    return s >= 60 ? 'Working for ${s ~/ 60}m ${s % 60}s' : 'Working for ${s}s';
   }
 
   @override
@@ -50,9 +48,8 @@ class _LiveClockRowState extends State<LiveClockRow> {
 
   @override
   Widget build(BuildContext context) {
-    final s =
-        ((DateTime.now().millisecondsSinceEpoch - widget.sinceMs) / 1000)
-            .floor();
+    final s = ((DateTime.now().millisecondsSinceEpoch - widget.sinceMs) / 1000)
+        .floor();
     return Padding(
       padding: const EdgeInsets.only(bottom: 12, top: 2),
       child: Row(

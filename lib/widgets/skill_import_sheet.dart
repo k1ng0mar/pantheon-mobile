@@ -254,8 +254,8 @@ class _SkillImportSheetState extends State<_SkillImportSheet> {
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(_error!,
-                          style: PT.small.copyWith(color: P.err)),
+                      child:
+                          Text(_error!, style: PT.small.copyWith(color: P.err)),
                     ),
                 ],
               )

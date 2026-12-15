@@ -52,7 +52,8 @@ void main() {
         'claude:document-skills/pdf',
       );
       expect(
-        const SkillImportRequest(source: 'npx', value: 'vercel-labs/agent-skills')
+        const SkillImportRequest(
+                source: 'npx', value: 'vercel-labs/agent-skills')
             .url,
         'npx:vercel-labs/agent-skills',
       );
@@ -65,12 +66,14 @@ void main() {
         'npx skills add vercel-labs/agent-skills --skill pdf',
       );
       expect(
-        const SkillImportRequest(source: 'url', value: 'https://a/SKILL.md').url,
+        const SkillImportRequest(source: 'url', value: 'https://a/SKILL.md')
+            .url,
         'https://a/SKILL.md',
       );
     });
     test('repo is sent as a repo, not a url', () {
-      const r = SkillImportRequest(source: 'repo', value: 'https://github.com/o/r');
+      const r =
+          SkillImportRequest(source: 'repo', value: 'https://github.com/o/r');
       expect(r.isRepo, isTrue);
       expect(const SkillImportRequest(source: 'clawhub', value: 'x').isRepo,
           isFalse);
@@ -88,7 +91,8 @@ void main() {
     });
   });
 
-  testWidgets('picker imports a ClawHub slug as clawhub:<slug>', (tester) async {
+  testWidgets('picker imports a ClawHub slug as clawhub:<slug>',
+      (tester) async {
     final key = GlobalKey<_HarnessState>();
     await tester.pumpWidget(MaterialApp(
       theme: pantheonTheme(Brightness.dark),
@@ -98,7 +102,14 @@ void main() {
     await tester.pumpAndSettle();
 
     // All sources are offered.
-    for (final label in ['GitHub', 'ClawHub', 'Hermes', 'Claude', 'npx', 'URL']) {
+    for (final label in [
+      'GitHub',
+      'ClawHub',
+      'Hermes',
+      'Claude',
+      'npx',
+      'URL'
+    ]) {
       expect(find.text(label), findsOneWidget);
     }
 

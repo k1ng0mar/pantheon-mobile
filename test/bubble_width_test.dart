@@ -37,7 +37,8 @@ Widget _bubble(String text, {required double screenW}) {
               children: [
                 MessageContent(
                   text: text,
-                  textStyle: PT.body.copyWith(fontSize: 14, color: Colors.white),
+                  textStyle:
+                      PT.body.copyWith(fontSize: 14, color: Colors.white),
                 ),
               ],
             ),
