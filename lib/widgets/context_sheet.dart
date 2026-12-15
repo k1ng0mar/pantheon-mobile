@@ -67,8 +67,7 @@ class _ContextSheetState extends State<_ContextSheet> {
             const SizedBox(height: 8),
             Row(
               children: [
-                Expanded(
-                    child: Text('Context window', style: PT.sectionTitle)),
+                Expanded(child: Text('Context window', style: PT.sectionTitle)),
                 if (fraction != null)
                   Text('${(fraction * 100).round()}%',
                       style: PT.sectionTitle.copyWith(color: P.accent)),
@@ -102,8 +101,7 @@ class _ContextSheetState extends State<_ContextSheet> {
             _row('Reported input', fmtTokens(breakdown.reportedInput)),
             _row('Reported output', fmtTokens(breakdown.reportedOutput)),
             const Divider(height: 20),
-            Text('Estimated split of this transcript',
-                style: PT.label),
+            Text('Estimated split of this transcript', style: PT.label),
             const SizedBox(height: 8),
             _bar('Conversation', breakdown.conversation, breakdown),
             _bar('Tool results', breakdown.toolResults, breakdown),

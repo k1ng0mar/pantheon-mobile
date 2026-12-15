@@ -358,11 +358,9 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                             width: double.infinity,
                             child: GradientButton(
                               label: 'Start live voice',
-                              onTap: () =>
-                                  Navigator.of(context).push(
+                              onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(
-                                  builder: (_) =>
-                                      VoiceScreen(api: widget.api),
+                                  builder: (_) => VoiceScreen(api: widget.api),
                                 ),
                               ),
                             ),

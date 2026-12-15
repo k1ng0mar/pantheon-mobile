@@ -79,7 +79,9 @@ class _CommitSheetState extends State<_CommitSheet> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.fileCheckpoints());
+    setState(() {
+      _future = widget.api.fileCheckpoints();
+    });
   }
 
   /// A unified-diff chunk for [path] found in the transcript, if the
@@ -90,8 +92,8 @@ class _CommitSheetState extends State<_CommitSheet> {
     for (final text in widget.transcriptTexts) {
       if (!text.contains('@@') || !text.contains(base)) continue;
       final lines = text.split('\n');
-      final start = lines.indexWhere(
-          (l) => l.startsWith('diff --git') && l.contains(base));
+      final start = lines
+          .indexWhere((l) => l.startsWith('diff --git') && l.contains(base));
       if (start < 0) continue;
       final chunk = <String>[];
       for (var i = start; i < lines.length && chunk.length < 60; i++) {
@@ -149,8 +151,10 @@ class _CommitSheetState extends State<_CommitSheet> {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxH),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-              20, 8, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+          // No viewInsets padding: the modal sheet already rides
+          // above the keyboard, adding it here pushes the commit
+          // button off-screen.
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           child: FutureBuilder<List<FileCheckpoint>>(
             future: _future,
             builder: (context, snap) {
@@ -236,9 +240,7 @@ class _CommitSheetState extends State<_CommitSheet> {
                   ),
                   const SizedBox(height: 12),
                   GradientButton(
-                    label: _sending
-                        ? 'Sending...'
-                        : 'Ask agent to commit',
+                    label: _sending ? 'Sending...' : 'Ask agent to commit',
                     onTap: (!gate || _sending)
                         ? null
                         : () async {
@@ -297,11 +299,9 @@ class _CommitSheetState extends State<_CommitSheet> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis),
                       Text(
-                        f.kept
-                            ? 'kept'
-                            : (f.existed ? 'changed' : 'new file'),
-                        style: PT.meta.copyWith(
-                            color: f.kept ? P.ok : P.inkFaint),
+                        f.kept ? 'kept' : (f.existed ? 'changed' : 'new file'),
+                        style:
+                            PT.meta.copyWith(color: f.kept ? P.ok : P.inkFaint),
                       ),
                     ],
                   ),
@@ -313,16 +313,14 @@ class _CommitSheetState extends State<_CommitSheet> {
                   ),
                   TextButton(
                     onPressed: busy ? null : () => _revert(cp, f),
-                    child:
-                        Text('Revert', style: TextStyle(color: P.err)),
+                    child: Text('Revert', style: TextStyle(color: P.err)),
                   ),
                 ] else
                   Icon(Icons.check_circle_rounded, size: 19, color: P.ok),
               ],
             ),
             GestureDetector(
-              onTap: () =>
-                  setState(() => _openDiff = open ? null : key),
+              onTap: () => setState(() => _openDiff = open ? null : key),
               child: Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Row(

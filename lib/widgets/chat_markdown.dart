@@ -478,8 +478,12 @@ class _ChartableTableState extends State<_ChartableTable> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(_chart ? Icons.table_chart_outlined : Icons.bar_chart_rounded,
-                      size: 14, color: P.accent),
+                  Icon(
+                      _chart
+                          ? Icons.table_chart_outlined
+                          : Icons.bar_chart_rounded,
+                      size: 14,
+                      color: P.accent),
                   const SizedBox(width: 5),
                   Text(_chart ? 'Table' : 'Chart · ${data.title}',
                       style: PT.meta.copyWith(color: P.accent)),
@@ -513,7 +517,10 @@ class PastedTextChip extends StatefulWidget {
   final bool onDark;
 
   const PastedTextChip(
-      {super.key, required this.text, required this.child, this.onDark = false});
+      {super.key,
+      required this.text,
+      required this.child,
+      this.onDark = false});
 
   /// Long enough that the bubble would bury the conversation.
   static bool shouldCollapse(String text) =>
@@ -535,9 +542,7 @@ class _PastedTextChipState extends State<PastedTextChip> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
-          color: widget.onDark
-              ? Colors.white.withValues(alpha: 0.18)
-              : P.tonal,
+          color: widget.onDark ? Colors.white.withValues(alpha: 0.18) : P.tonal,
           borderRadius: BorderRadius.circular(P.r8),
           border: Border.all(
               color: widget.onDark

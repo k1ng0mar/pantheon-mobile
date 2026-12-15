@@ -894,8 +894,7 @@ class MoreTab extends StatelessWidget {
             icon: Icons.wifi_find_rounded,
             title: 'Check connection',
             subtitle: 'Server, sign-in, live link',
-            onTap: () => _push(
-                context,
+            onTap: () => _push(context,
                 CheckConnectionScreen(api: api, onReconnect: onReconnect)),
           ),
           const SizedBox(height: 12),
@@ -904,8 +903,8 @@ class MoreTab extends StatelessWidget {
             icon: Icons.monitor_heart_outlined,
             title: 'Health',
             subtitle: 'System status and diagnostics',
-            onTap: () => _push(context,
-                HealthScreen(api: api, onReconnect: onReconnect)),
+            onTap: () => _push(
+                context, HealthScreen(api: api, onReconnect: onReconnect)),
           ),
           const SizedBox(height: 12),
           _hubCard(
@@ -1030,8 +1029,8 @@ class MoreTab extends StatelessWidget {
             title: 'Health',
             subtitle: 'System status and diagnostics',
             icon: Icons.monitor_heart_outlined,
-            onTap: () => _push(context,
-                HealthScreen(api: api, onReconnect: onReconnect)),
+            onTap: () => _push(
+                context, HealthScreen(api: api, onReconnect: onReconnect)),
           ),
           PaletteSetting(
             title: 'Configs',

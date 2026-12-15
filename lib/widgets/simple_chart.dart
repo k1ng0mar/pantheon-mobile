@@ -199,8 +199,8 @@ class _ChartPainter extends CustomPainter {
     for (var i = 0; i < values.length; i++) {
       if (values[i] <= 0) continue;
       final sweep = values[i] / total * math.pi * 2;
-      canvas.drawArc(rect, start, sweep, true,
-          Paint()..color = SimpleChart.colorFor(i));
+      canvas.drawArc(
+          rect, start, sweep, true, Paint()..color = SimpleChart.colorFor(i));
       start += sweep;
     }
   }

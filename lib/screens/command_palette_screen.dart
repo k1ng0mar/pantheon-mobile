@@ -108,10 +108,10 @@ class _CommandPaletteScreenState extends State<CommandPaletteScreen> {
       }
     }
 
-    final sessions = await safe(widget.api.runs(q: q, limit: 30),
-        const <PantheonRun>[]);
-    final commands = await safe(widget.api.chatCommands(),
-        ChatCommand.fallbackChatCommands);
+    final sessions =
+        await safe(widget.api.runs(q: q, limit: 30), const <PantheonRun>[]);
+    final commands =
+        await safe(widget.api.chatCommands(), ChatCommand.fallbackChatCommands);
     final memory = await safe(
         widget.api.memoryEntries(q: q.isEmpty ? null : q, limit: 20),
         const <MemoryEntry>[]);
@@ -221,8 +221,8 @@ class _CommandPaletteScreenState extends State<CommandPaletteScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 32),
                     child: Center(
-                      child: Text('Nothing matches "$_query".',
-                          style: PT.small),
+                      child:
+                          Text('Nothing matches "$_query".', style: PT.small),
                     ),
                   ),
                 if (_sessions.isNotEmpty) ...[

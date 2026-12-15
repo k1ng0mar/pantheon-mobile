@@ -230,8 +230,9 @@ String fmtTokens(int n) {
 
 extension SurfaceApi on PantheonApi {
   Uri _surfaceUri(String path) {
-    final base =
-        baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+    final base = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
     return Uri.parse('$base$path');
   }
 
@@ -245,7 +246,8 @@ extension SurfaceApi on PantheonApi {
       };
       final uri = _surfaceUri(path);
       final req = switch (method) {
-        'POST' => http.post(uri, headers: headers, body: jsonEncode(body ?? {})),
+        'POST' =>
+          http.post(uri, headers: headers, body: jsonEncode(body ?? {})),
         _ => http.get(uri, headers: headers),
       };
       res = await req.timeout(const Duration(seconds: 20));
@@ -403,8 +405,7 @@ extension SurfaceApi on PantheonApi {
       throw FormatException('Cannot reach that endpoint ($e).');
     }
     if (res.statusCode >= 400) {
-      throw FormatException(
-          'Endpoint answered ${res.statusCode} for /models.');
+      throw FormatException('Endpoint answered ${res.statusCode} for /models.');
     }
     return parseCustomModelList(res.body);
   }

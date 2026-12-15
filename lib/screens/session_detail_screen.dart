@@ -463,7 +463,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     return 'Pantheon';
   }
 
-
   /// Resolve the context limit once per provider/model pair. The
   /// catalog endpoint does live discovery, so never call it per poll.
   Future<void> _resolveContextLimit() async {
@@ -563,8 +562,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     _addOptimistic(optimistic);
     _animateToBottom();
     try {
-      final result = await widget.api.sendRunMessage(run.id, text,
-          queue: _isLive(run.status));
+      final result = await widget.api
+          .sendRunMessage(run.id, text, queue: _isLive(run.status));
       if (result.queued && mounted) {
         toast(context, 'Queued, sends when the turn settles.');
       }
@@ -2090,7 +2089,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
-
   /// Context meter chip above the composer: reported tokens, percent
   /// when the model limit is known, tap for the breakdown sheet.
   Widget _contextChip() {
@@ -2123,8 +2121,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                   style: PT.meta.copyWith(color: P.inkSecondary),
                 ),
                 const SizedBox(width: 4),
-                Icon(Icons.expand_more_rounded,
-                    size: 15, color: P.inkFaint),
+                Icon(Icons.expand_more_rounded, size: 15, color: P.inkFaint),
               ],
             ),
           ),
@@ -2647,8 +2644,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         flushThoughts();
         rows.add(StaggerItem(
             index: i,
-            child: _keyedBubble(i,
-                _failedSends.containsKey(t) ? _failedBubble(t, index: i) : _bubble(t, index: i))));
+            child: _keyedBubble(
+                i,
+                _failedSends.containsKey(t)
+                    ? _failedBubble(t, index: i)
+                    : _bubble(t, index: i))));
         i++;
         continue;
       }
@@ -2667,7 +2667,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         if (t.content.trim().isNotEmpty) {
           flushThoughts();
           rows.add(StaggerItem(
-              index: i, child: _keyedBubble(i, _bubble(_stripToolCalls(t), index: i))));
+              index: i,
+              child: _keyedBubble(i, _bubble(_stripToolCalls(t), index: i))));
           if (turnElapsed.containsKey(i)) {
             rows.add(StaggerItem(
                 index: i, child: _turnFooter(_messages[i], turnElapsed[i], i)));
@@ -2685,7 +2686,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         continue;
       }
       flushThoughts();
-      rows.add(StaggerItem(index: i, child: _keyedBubble(i, _bubble(t, index: i))));
+      rows.add(
+          StaggerItem(index: i, child: _keyedBubble(i, _bubble(t, index: i))));
       if (turnElapsed.containsKey(i)) {
         rows.add(StaggerItem(
             index: i, child: _turnFooter(_messages[i], turnElapsed[i], i)));
@@ -3060,7 +3062,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
-
   /// Message action sheet: copy, branch/fork from here, save to
   /// memory, retry with another model, edit and resubmit (user
   /// messages), continue (assistant), pin/unpin. Every action rides
@@ -3080,8 +3081,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             children: [
               const SheetHandle(),
               const SizedBox(height: 8),
-              Text(isUser ? 'Your message' : 'Message',
-                  style: PT.sectionTitle),
+              Text(isUser ? 'Your message' : 'Message', style: PT.sectionTitle),
               const SizedBox(height: 4),
               Text(t.content,
                   style: PT.small.copyWith(color: P.inkSecondary),
@@ -3089,26 +3089,19 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                   overflow: TextOverflow.ellipsis),
               const SizedBox(height: 12),
               _actionRow(Icons.copy_rounded, 'Copy', 'copy'),
-              _actionRow(Icons.alt_route_rounded, 'Branch from here',
-                  'branch',
+              _actionRow(Icons.alt_route_rounded, 'Branch from here', 'branch',
                   subtitle: 'Forks this thread, original stays intact'),
-              _actionRow(Icons.psychology_outlined, 'Save to memory',
-                  'memory'),
-              _actionRow(Icons.smart_toy_outlined,
-                  'Retry with another model', 'retry-model'),
+              _actionRow(Icons.psychology_outlined, 'Save to memory', 'memory'),
+              _actionRow(Icons.smart_toy_outlined, 'Retry with another model',
+                  'retry-model'),
               if (isUser)
-                _actionRow(Icons.edit_outlined, 'Edit and resubmit',
-                    'edit',
-                    subtitle:
-                        'Rewinds to this turn, later messages go away'),
+                _actionRow(Icons.edit_outlined, 'Edit and resubmit', 'edit',
+                    subtitle: 'Rewinds to this turn, later messages go away'),
               if (!isUser)
-                _actionRow(Icons.play_arrow_rounded, 'Continue',
-                    'continue',
+                _actionRow(Icons.play_arrow_rounded, 'Continue', 'continue',
                     subtitle: 'Resume from this partial reply'),
               _actionRow(
-                  pinned
-                      ? Icons.push_pin_rounded
-                      : Icons.push_pin_outlined,
+                  pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
                   pinned ? 'Unpin message' : 'Pin message',
                   'pin'),
             ],
@@ -3152,8 +3145,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 children: [
                   Text(label, style: PT.rowTitle),
                   if (subtitle != null)
-                    Text(subtitle,
-                        style: PT.meta.copyWith(color: P.inkFaint)),
+                    Text(subtitle, style: PT.meta.copyWith(color: P.inkFaint)),
                 ],
               ),
             ),
@@ -3704,12 +3696,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Row(
                         children: [
-                          Icon(Icons.search_rounded,
-                              size: 18, color: P.accent),
+                          Icon(Icons.search_rounded, size: 18, color: P.accent),
                           const SizedBox(width: 8),
                           Text('Browse all models',
-                              style: PT.body.copyWith(
-                                  fontSize: 14, color: P.accent)),
+                              style: PT.body
+                                  .copyWith(fontSize: 14, color: P.accent)),
                         ],
                       ),
                     ),
@@ -3821,113 +3812,113 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: SingleChildScrollView(
                         child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                            child: Text(
-                              run?.displayTitle ?? 'Session',
-                              style: PT.meta,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                              child: Text(
+                                run?.displayTitle ?? 'Session',
+                                style: PT.meta,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                          _popRow(ctx, Icons.ios_share_rounded, 'Share',
-                              () => _shareSession()),
-                          _popRow(ctx, Icons.edit_outlined, 'Rename',
-                              () => _slashTitle('')),
-                          _popRow(ctx, Icons.alt_route_rounded,
-                              'Fork session', () => _slashFork('')),
-                          _popRow(ctx, Icons.compress_rounded,
-                              'Compact context', () => _slashCompress()),
-                          _popRow(ctx, Icons.data_usage_rounded,
-                              'Context window', _openContextSheet),
-                          _popRow(ctx, Icons.info_outline_rounded,
-                              'Session info', _openTimeline),
-                          _popRow(ctx, Icons.mic_none_rounded,
-                              'Live voice', _openVoice),
-                          _popRow(ctx, Icons.search_rounded,
-                              'Search and commands', _openPalette),
-                          _popRow(ctx, Icons.commit_rounded,
-                              'Review and commit', _openCommitSheet),
-                          if (run?.status == 'failed')
-                            _popRow(ctx, Icons.replay_rounded,
-                                'Retry turn', () => _retryTurn()),
-                          _popRow(
-                            ctx,
-                            run?.pinned == true
-                                ? Icons.push_pin_rounded
-                                : Icons.push_pin_outlined,
-                            run?.pinned == true ? 'Unpin' : 'Pin',
-                            () => _togglePin(),
-                          ),
-                          _popRow(
-                            ctx,
-                            Icons.folder_outlined,
-                            'Add to project',
-                            () => _projectPicker(),
-                            trailing: Icons.chevron_right_rounded,
-                          ),
-                          _popRow(
-                            ctx,
-                            Icons.history_rounded,
-                            'Timeline',
-                            _openTimeline,
-                          ),
-                          if (widget.swarmId != null)
+                            _popRow(ctx, Icons.ios_share_rounded, 'Share',
+                                () => _shareSession()),
+                            _popRow(ctx, Icons.edit_outlined, 'Rename',
+                                () => _slashTitle('')),
+                            _popRow(ctx, Icons.alt_route_rounded,
+                                'Fork session', () => _slashFork('')),
+                            _popRow(ctx, Icons.compress_rounded,
+                                'Compact context', () => _slashCompress()),
+                            _popRow(ctx, Icons.data_usage_rounded,
+                                'Context window', _openContextSheet),
+                            _popRow(ctx, Icons.info_outline_rounded,
+                                'Session info', _openTimeline),
+                            _popRow(ctx, Icons.mic_none_rounded, 'Live voice',
+                                _openVoice),
+                            _popRow(ctx, Icons.search_rounded,
+                                'Search and commands', _openPalette),
+                            _popRow(ctx, Icons.commit_rounded,
+                                'Review and commit', _openCommitSheet),
+                            if (run?.status == 'failed')
+                              _popRow(ctx, Icons.replay_rounded, 'Retry turn',
+                                  () => _retryTurn()),
                             _popRow(
                               ctx,
-                              Icons.groups_outlined,
-                              'Team',
-                              _openTeam,
+                              run?.pinned == true
+                                  ? Icons.push_pin_rounded
+                                  : Icons.push_pin_outlined,
+                              run?.pinned == true ? 'Unpin' : 'Pin',
+                              () => _togglePin(),
                             ),
-                          _popRow(
-                            ctx,
-                            Icons.attach_file_rounded,
-                            'Uploaded files',
-                            _uploadedFiles,
-                          ),
-                          _popRow(
-                            ctx,
-                            Icons.search_rounded,
-                            'Find in chat',
-                            _openFind,
-                          ),
-                          _popRow(
-                            ctx,
-                            Icons.link_rounded,
-                            'Files, links, search',
-                            () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => SessionExtrasScreen(
-                                  api: widget.api,
-                                  runId: widget.runId,
-                                  title: run?.displayTitle ?? 'Session',
+                            _popRow(
+                              ctx,
+                              Icons.folder_outlined,
+                              'Add to project',
+                              () => _projectPicker(),
+                              trailing: Icons.chevron_right_rounded,
+                            ),
+                            _popRow(
+                              ctx,
+                              Icons.history_rounded,
+                              'Timeline',
+                              _openTimeline,
+                            ),
+                            if (widget.swarmId != null)
+                              _popRow(
+                                ctx,
+                                Icons.groups_outlined,
+                                'Team',
+                                _openTeam,
+                              ),
+                            _popRow(
+                              ctx,
+                              Icons.attach_file_rounded,
+                              'Uploaded files',
+                              _uploadedFiles,
+                            ),
+                            _popRow(
+                              ctx,
+                              Icons.search_rounded,
+                              'Find in chat',
+                              _openFind,
+                            ),
+                            _popRow(
+                              ctx,
+                              Icons.link_rounded,
+                              'Files, links, search',
+                              () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => SessionExtrasScreen(
+                                    api: widget.api,
+                                    runId: widget.runId,
+                                    title: run?.displayTitle ?? 'Session',
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          _popRow(
-                            ctx,
-                            Icons.archive_outlined,
-                            'Archive',
-                            () => _archiveSession(),
-                          ),
-                          const Divider(
-                            height: 1,
-                            indent: 16,
-                            endIndent: 16,
-                            color: Color(0x22FFFFFF),
-                          ),
-                          _popRow(
-                            ctx,
-                            Icons.delete_outline_rounded,
-                            'Delete',
-                            () => _deleteSession(),
-                            destructive: true,
-                          ),
-                        ],
+                            _popRow(
+                              ctx,
+                              Icons.archive_outlined,
+                              'Archive',
+                              () => _archiveSession(),
+                            ),
+                            const Divider(
+                              height: 1,
+                              indent: 16,
+                              endIndent: 16,
+                              color: Color(0x22FFFFFF),
+                            ),
+                            _popRow(
+                              ctx,
+                              Icons.delete_outline_rounded,
+                              'Delete',
+                              () => _deleteSession(),
+                              destructive: true,
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -4934,9 +4925,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       );
       final plainText =
           isUser ? t.content.replaceFirst(_attachmentBlock, '') : t.content;
-      final Widget rendered = (isUser && PastedTextChip.shouldCollapse(plainText))
-          ? PastedTextChip(text: plainText, onDark: true, child: msg)
-          : msg;
+      final Widget rendered =
+          (isUser && PastedTextChip.shouldCollapse(plainText))
+              ? PastedTextChip(text: plainText, onDark: true, child: msg)
+              : msg;
       final pinned = index != null &&
           _pinnedMessages.contains(messagePinId(index, t.content));
       final body = <Widget>[

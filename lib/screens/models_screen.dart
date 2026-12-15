@@ -94,7 +94,9 @@ class _ModelsScreenState extends State<ModelsScreen> {
   void _load() {
     setState(() {
       _future = widget.api.getConfig();
-      _authFuture = widget.api.authPools();
+      // The keys card may not build until scrolled to; ignore()
+      // keeps a fast failure from going unhandled meanwhile.
+      _authFuture = widget.api.authPools()..ignore();
       _fallbackDraft = null;
       _approvalDraft = null;
     });
@@ -238,7 +240,6 @@ class _ModelsScreenState extends State<ModelsScreen> {
     );
   }
 
-
   // ---------------------------------------------------------- fallbacks --
 
   List<Map<String, dynamic>> _serverFallbacks(ConfigDoc doc) {
@@ -297,8 +298,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
             style: PT.meta.copyWith(color: P.inkFaint),
           ),
           const SizedBox(height: 12),
-          if (list.isEmpty)
-            Text('No fallbacks configured.', style: PT.small),
+          if (list.isEmpty) Text('No fallbacks configured.', style: PT.small),
           for (var i = 0; i < list.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -330,8 +330,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
                   ),
                   IconButton(
                     icon: Icon(Icons.arrow_upward_rounded,
-                        size: 18,
-                        color: i == 0 ? P.inkFaint : P.inkSecondary),
+                        size: 18, color: i == 0 ? P.inkFaint : P.inkSecondary),
                     tooltip: 'Move up',
                     onPressed: i == 0
                         ? null
@@ -343,9 +342,8 @@ class _ModelsScreenState extends State<ModelsScreen> {
                   IconButton(
                     icon: Icon(Icons.arrow_downward_rounded,
                         size: 18,
-                        color: i == list.length - 1
-                            ? P.inkFaint
-                            : P.inkSecondary),
+                        color:
+                            i == list.length - 1 ? P.inkFaint : P.inkSecondary),
                     tooltip: 'Move down',
                     onPressed: i == list.length - 1
                         ? null
@@ -355,8 +353,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
                             }),
                   ),
                   IconButton(
-                    icon: Icon(Icons.close_rounded,
-                        size: 18, color: P.err),
+                    icon: Icon(Icons.close_rounded, size: 18, color: P.err),
                     tooltip: 'Remove',
                     onPressed: () => mutate((d) => d.removeAt(i)),
                   ),
@@ -599,8 +596,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
                     Text('${pool.count} key${pool.count == 1 ? '' : 's'}',
                         style: PT.meta),
                     IconButton(
-                      icon: Icon(Icons.add_rounded,
-                          size: 19, color: P.accent),
+                      icon: Icon(Icons.add_rounded, size: 19, color: P.accent),
                       tooltip: 'Add a key for ${pool.provider}',
                       onPressed: () => _addKey(pool.provider),
                     ),
@@ -614,8 +610,8 @@ class _ModelsScreenState extends State<ModelsScreen> {
                         Expanded(
                             child: Text(pool.previews[i], style: PT.monoSm)),
                         IconButton(
-                          icon: Icon(Icons.close_rounded,
-                              size: 16, color: P.err),
+                          icon:
+                              Icon(Icons.close_rounded, size: 16, color: P.err),
                           tooltip: 'Remove this key',
                           visualDensity: VisualDensity.compact,
                           onPressed: () => _removeKey(pool, i),
@@ -1183,7 +1179,8 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                   contentPadding:
                       EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 ),
-                onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                onChanged: (v) =>
+                    setState(() => _query = v.trim().toLowerCase()),
               ),
               const SizedBox(height: 12),
               Flexible(child: _body()),
@@ -1194,8 +1191,8 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                     child: TonalButton(
                       label: 'Add a provider',
                       onTap: () async {
-                        final picked = await showPSheet<
-                            ({String provider, String model})>(
+                        final picked =
+                            await showPSheet<({String provider, String model})>(
                           context,
                           _CustomProviderSheet(api: widget.api),
                         );
@@ -1338,9 +1335,8 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
     if (q.isNotEmpty &&
         !provider.label.toLowerCase().contains(q) &&
         !provider.id.toLowerCase().contains(q)) {
-      total = provider.models
-          .where((m) => m.id.toLowerCase().contains(q))
-          .length;
+      total =
+          provider.models.where((m) => m.id.toLowerCase().contains(q)).length;
     }
     return total > shown ? total - shown : 0;
   }
@@ -1386,8 +1382,8 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                   provider.hasKey
                       ? '${provider.keyCount} key${provider.keyCount == 1 ? '' : 's'} saved · ${provider.source} list'
                       : 'No key saved · ${provider.source} list',
-                  style: PT.meta.copyWith(
-                      color: provider.hasKey ? P.inkFaint : P.warn),
+                  style: PT.meta
+                      .copyWith(color: provider.hasKey ? P.inkFaint : P.warn),
                 ),
               ],
             ),
@@ -1466,8 +1462,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                 padding: const EdgeInsets.only(right: 6),
                 child: _tag('needs key', P.warn),
               ),
-            if (selected)
-              Icon(Icons.check_rounded, size: 19, color: P.accent),
+            if (selected) Icon(Icons.check_rounded, size: 19, color: P.accent),
           ],
         ),
       ),
@@ -1521,8 +1516,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
         uri.host.isNotEmpty;
   }
 
-  String get _model =>
-      (_selectedModel ?? _manualModel.text.trim()).trim();
+  String get _model => (_selectedModel ?? _manualModel.text.trim()).trim();
 
   Future<void> _fetch() async {
     if (!_urlOk) {
@@ -1548,7 +1542,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
       if (mounted) {
         setState(() => _fetchError =
             '${e.toString().replaceFirst('FormatException: ', '')} '
-            'You can still type a model id below.');
+                'You can still type a model id below.');
       }
     } finally {
       if (mounted) setState(() => _fetching = false);
@@ -1641,8 +1635,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
                 style: PT.body.copyWith(fontSize: 14),
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
-                    labelText: 'Base URL',
-                    hintText: 'https://example.com/v1'),
+                    labelText: 'Base URL', hintText: 'https://example.com/v1'),
               ),
               const SizedBox(height: 10),
               Row(
@@ -1666,8 +1659,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
                       DropdownMenuItem(
                           value: 'anthropic', child: Text('Anthropic')),
                     ],
-                    onChanged: (v) =>
-                        setState(() => _protocol = v ?? 'openai'),
+                    onChanged: (v) => setState(() => _protocol = v ?? 'openai'),
                   ),
                 ],
               ),
@@ -1687,8 +1679,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
               ),
               if (_fetchError != null) ...[
                 const SizedBox(height: 8),
-                Text(_fetchError!,
-                    style: PT.small.copyWith(color: P.warn)),
+                Text(_fetchError!, style: PT.small.copyWith(color: P.warn)),
               ],
               if (_fetched.isNotEmpty) ...[
                 const SizedBox(height: 12),
@@ -1704,8 +1695,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
                         InkWell(
                           onTap: () => setState(() => _selectedModel = m.id),
                           child: Padding(
-                            padding:
-                                const EdgeInsets.symmetric(vertical: 8),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
                             child: Row(
                               children: [
                                 Icon(
@@ -1725,8 +1715,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
                                       overflow: TextOverflow.ellipsis),
                                 ),
                                 if (m.contextLimit != null)
-                                  Text(
-                                      '${fmtTokens(m.contextLimit!)} context',
+                                  Text('${fmtTokens(m.contextLimit!)} context',
                                       style: PT.meta),
                               ],
                             ),

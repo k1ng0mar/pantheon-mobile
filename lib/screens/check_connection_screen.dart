@@ -127,8 +127,9 @@ class _CheckConnectionScreenState extends State<CheckConnectionScreen> {
 
   Future<({int status, int ms})> _probe(
       String baseUrl, String path, String? token) async {
-    final base =
-        baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+    final base = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
     final sw = Stopwatch()..start();
     final res = await http
         .get(Uri.parse('$base$path'),
@@ -221,8 +222,7 @@ class _CheckConnectionScreenState extends State<CheckConnectionScreen> {
     return false;
   }
 
-  bool get _allPassed =>
-      _stages.every((s) => s.state == StageState.passed);
+  bool get _allPassed => _stages.every((s) => s.state == StageState.passed);
   bool get _anyFailed => _stages.any((s) => s.state == StageState.failed);
 
   Future<void> _testAndSaveEdit() async {
@@ -251,9 +251,9 @@ class _CheckConnectionScreenState extends State<CheckConnectionScreen> {
       toast(context, 'Connected to the new server URL.');
       setState(() => _editing = false);
     } else {
-      setState(() => _editError =
-          'That address did not pass, so nothing was saved. '
-          'The stage above says why.');
+      setState(
+          () => _editError = 'That address did not pass, so nothing was saved. '
+              'The stage above says why.');
     }
   }
 
