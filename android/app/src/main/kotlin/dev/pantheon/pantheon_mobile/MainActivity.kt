@@ -1,5 +1,169 @@
 package dev.pantheon.pantheon_mobile
 
-import io.flutter.embedding.android.FlutterActivity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
+import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
-class MainActivity : FlutterActivity()
+/// Host activity. FragmentActivity because local_auth's biometric
+/// prompt needs a fragment manager.
+///
+/// Native channel `dev.pantheon/native`:
+/// - share target: ACTION_SEND / SEND_MULTIPLE intents are read here,
+///   streams copied into cache (the granting app's URI permission does
+///   not survive), and handed to Dart as {text, files:[{path,name,mime}]}
+///   via getInitialShare (cold start) or onShare (warm).
+/// - share out: shareText / shareFile open the system chooser.
+/// - alternate icons: setAppIcon flips the launcher activity-aliases.
+class MainActivity : FlutterFragmentActivity() {
+    private var channel: MethodChannel? = null
+    private var pendingShare: Map<String, Any?>? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pantheon/native")
+        channel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getInitialShare" -> {
+                    val share = pendingShare ?: readShareIntent(intent)
+                    pendingShare = null
+                    result.success(share)
+                }
+                "shareText" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val subject = call.argument<String>("subject")
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                        if (!subject.isNullOrEmpty()) putExtra(Intent.EXTRA_SUBJECT, subject)
+                    }
+                    startActivity(Intent.createChooser(send, subject ?: "Share"))
+                    result.success(true)
+                }
+                "shareFile" -> {
+                    val path = call.argument<String>("path")
+                    val mime = call.argument<String>("mime") ?: "*/*"
+                    val subject = call.argument<String>("subject")
+                    if (path.isNullOrEmpty() || !File(path).exists()) {
+                        result.success(false)
+                    } else {
+                        val uri = FileProvider.getUriForFile(
+                            this, "$packageName.fileprovider", File(path)
+                        )
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = mime
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            if (!subject.isNullOrEmpty()) putExtra(Intent.EXTRA_SUBJECT, subject)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(send, subject ?: "Share"))
+                        result.success(true)
+                    }
+                }
+                "setAppIcon" -> {
+                    val name = call.argument<String>("name") ?: "default"
+                    result.success(setAppIcon(name))
+                }
+                "getAppIcon" -> result.success(currentAppIcon())
+                else -> result.notImplemented()
+            }
+        }
+        // Cold-start share: stash until Dart asks (engine may not be
+        // listening for onShare yet).
+        pendingShare = readShareIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val share = readShareIntent(intent) ?: return
+        val ch = channel
+        if (ch != null) {
+            ch.invokeMethod("onShare", share)
+        } else {
+            pendingShare = share
+        }
+    }
+
+    /// Read an ACTION_SEND(_MULTIPLE) intent into the Dart shape, or
+    /// null when the intent is not a share. Stream URIs are copied to
+    /// cacheDir/shared so Dart can read plain files.
+    private fun readShareIntent(intent: Intent?): Map<String, Any?>? {
+        if (intent == null) return null
+        val action = intent.action ?: return null
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return null
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+            ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+        val uris = mutableListOf<Uri>()
+        if (action == Intent.ACTION_SEND) {
+            @Suppress("DEPRECATION")
+            (intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.add(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
+        }
+        val files = uris.mapNotNull { copyShared(it) }
+        if (text.isNullOrEmpty() && files.isEmpty()) return null
+        return mapOf("text" to text, "files" to files)
+    }
+
+    private fun copyShared(uri: Uri): Map<String, Any?>? {
+        return try {
+            var name = "shared-file"
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) {
+                    cursor.getString(idx)?.let { if (it.isNotEmpty()) name = it }
+                }
+            }
+            val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+            val dir = File(cacheDir, "shared").apply { mkdirs() }
+            val safe = name.replace(Regex("[^\\w\\-. ]"), "_")
+            val out = File(dir, "${System.currentTimeMillis()}_$safe")
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { input.copyTo(it) }
+            } ?: return null
+            mapOf("path" to out.absolutePath, "name" to name, "mime" to mime)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private val iconAliases = mapOf(
+        "default" to ".MainActivityDefault",
+        "black" to ".MainActivityBlack",
+        "white" to ".MainActivityWhite",
+    )
+
+    private fun currentAppIcon(): String {
+        for ((name, alias) in iconAliases) {
+            val state = packageManager.getComponentEnabledSetting(
+                ComponentName(this, packageName + alias)
+            )
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return name
+        }
+        return "default"
+    }
+
+    /// Enable exactly one launcher alias. DONT_KILL_APP: the running
+    /// process (and this activity) survives the switch; the launcher
+    /// picks the new icon up on its own refresh.
+    private fun setAppIcon(name: String): Boolean {
+        if (!iconAliases.containsKey(name)) return false
+        for ((key, alias) in iconAliases) {
+            packageManager.setComponentEnabledSetting(
+                ComponentName(this, packageName + alias),
+                if (key == name) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
+        return true
+    }
+}

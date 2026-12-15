@@ -12,6 +12,8 @@
 	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a profile image for your Pantheon agent.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlock Pantheon with Face ID when app lock is on.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Live voice mode streams your voice to the Pantheon agent.</string>
 	<key>NSCalendarsUsageDescription</key>

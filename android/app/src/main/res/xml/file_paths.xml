@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Temp/cache files handed to the system share sheet. -->
+    <cache-path name="shared" path="." />
+    <files-path name="files" path="." />
+</paths>

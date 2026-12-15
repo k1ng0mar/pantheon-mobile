@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
+import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
@@ -44,10 +46,55 @@ class ActivityScreen extends StatefulWidget {
 class _ActivityScreenState extends State<ActivityScreen> {
   Future<(ActivityFeed, NightlyStatus?)>? _future;
 
+  /// All | Running | Needs you | Failed, as the design has it.
+  String _filter = 'All';
+
+  /// Local catch-up read state. The server has no read marker, so
+  /// this lives on the device and only dims finished work; anything
+  /// that needs you stays until it is actually resolved.
+  Set<String> _readIds = {};
+  final Set<String> _busy = {};
+
+  static const _readKey = 'activity.read_ids';
+
   @override
   void initState() {
     super.initState();
+    _loadRead();
     _load();
+  }
+
+  Future<void> _loadRead() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => _readIds = (prefs.getStringList(_readKey) ?? []).toSet());
+  }
+
+  Future<void> _markAllRead(ActivityFeed feed) async {
+    final ids = {
+      ..._readIds,
+      for (final r in [...feed.needsYou, ...feed.running, ...feed.finished])
+        r.id,
+    };
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_readKey, ids.toList());
+    if (mounted) setState(() => _readIds = ids);
+  }
+
+  Future<void> _rerun(ActivityRun r) async {
+    if (_busy.contains(r.id)) return;
+    setState(() => _busy.add(r.id));
+    try {
+      await widget.api.retryRun(r.id);
+      if (mounted) {
+        toast(context, 'Rerun started.');
+        _load();
+      }
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy.remove(r.id));
+    }
   }
 
   void _load() {
@@ -72,6 +119,22 @@ class _ActivityScreenState extends State<ActivityScreen> {
           runId: id,
           pendingApprovals: widget.pendingApprovals),
     ));
+  }
+
+  PRow _failedRow(ActivityRun r) {
+    return PRow(
+      title: r.displayTitle,
+      subtitle: 'failed · open it for what went wrong',
+      supporting: timeAgo(r.createdMs),
+      dotColor: P.err,
+      trailing: PillButton(
+        label: _busy.contains(r.id) ? 'Rerunning...' : 'Fix',
+        filled: false,
+        color: P.err,
+        onTap: _busy.contains(r.id) ? null : () => _rerun(r),
+      ),
+      onTap: () => _openRun(r.id),
+    );
   }
 
   @override
@@ -104,6 +167,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   'Finished work and scheduled jobs land here.',
             );
           }
+          final failed =
+              feed.finished.where((r) => r.status == 'failed').toList();
+          final unread =
+              feed.finished.where((r) => !_readIds.contains(r.id)).length;
+          bool show(String section) => _filter == 'All' || _filter == section;
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
@@ -111,7 +179,41 @@ class _ActivityScreenState extends State<ActivityScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
-                if (NightShiftCard.show(nightly)) ...[
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final f in const [
+                      'All',
+                      'Running',
+                      'Needs you',
+                      'Failed'
+                    ])
+                      PillChip(
+                        label: f,
+                        selected: _filter == f,
+                        onTap: () => setState(() => _filter = f),
+                      ),
+                  ],
+                ),
+                if (unread > 0) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Catch up · $unread unread',
+                          style: PT.rowTitle,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _markAllRead(feed),
+                        child: const Text('Mark all read'),
+                      ),
+                    ],
+                  ),
+                ],
+                if (NightShiftCard.show(nightly) && _filter == 'All') ...[
+                  const SizedBox(height: 8),
                   NightShiftCard(
                     status: nightly!,
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(
@@ -119,7 +221,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   ),
                   const SizedBox(height: 8),
                 ],
-                if (feed.needsYou.isNotEmpty) ...[
+                if (show('Needs you') && feed.needsYou.isNotEmpty) ...[
                   Overline('Needs you, ${feed.needsYou.length}'),
                   PRowCard(rows: [
                     for (final r in feed.needsYou)
@@ -128,12 +230,17 @@ class _ActivityScreenState extends State<ActivityScreen> {
                         subtitle: runStatusLabel(r.status),
                         supporting: timeAgo(r.createdMs),
                         dotColor: runStatusColor(r.status),
+                        trailing: PillButton(
+                          label: 'Review',
+                          filled: false,
+                          onTap: () => _openRun(r.id),
+                        ),
                         onTap: () => _openRun(r.id),
                       ),
                   ]),
                 ],
-                if (feed.running.isNotEmpty) ...[
-                  Overline('Now'),
+                if (show('Running') && feed.running.isNotEmpty) ...[
+                  const Overline('Now'),
                   PRowCard(rows: [
                     for (final r in feed.running)
                       PRow(
@@ -145,20 +252,36 @@ class _ActivityScreenState extends State<ActivityScreen> {
                       ),
                   ]),
                 ],
-                if (feed.finished.isNotEmpty) ...[
+                if (_filter == 'Failed') ...[
+                  Overline('Failed, ${failed.length}'),
+                  if (failed.isEmpty)
+                    PCard(
+                        child:
+                            Text('Nothing failed recently.', style: PT.small))
+                  else
+                    PRowCard(rows: [
+                      for (final r in failed) _failedRow(r),
+                    ]),
+                ] else if (show('All') && feed.finished.isNotEmpty) ...[
                   const Overline('Earlier'),
                   PRowCard(rows: [
                     for (final r in feed.finished)
-                      PRow(
-                        title: r.displayTitle,
-                        subtitle: runStatusLabel(r.status),
-                        supporting: timeAgo(r.createdMs),
-                        dotColor: runStatusColor(r.status),
-                        onTap: () => _openRun(r.id),
-                      ),
+                      if (r.status == 'failed')
+                        _failedRow(r)
+                      else
+                        PRow(
+                          title: r.displayTitle,
+                          subtitle: _readIds.contains(r.id)
+                              ? '${runStatusLabel(r.status)} · read'
+                              : runStatusLabel(r.status),
+                          supporting: timeAgo(r.createdMs),
+                          dotColor: runStatusColor(r.status),
+                          dotHollow: _readIds.contains(r.id),
+                          onTap: () => _openRun(r.id),
+                        ),
                   ]),
                 ],
-                if (feed.upcoming.isNotEmpty) ...[
+                if (_filter == 'All' && feed.upcoming.isNotEmpty) ...[
                   const Overline('Coming up'),
                   PRowCard(rows: [
                     for (final j in feed.upcoming)
@@ -199,7 +322,8 @@ class BackgroundScreen extends StatefulWidget {
 }
 
 class _BackgroundScreenState extends State<BackgroundScreen> {
-  Future<BackgroundWork>? _future;
+  Future<(BackgroundWork, List<BackgroundTask>)>? _future;
+  final Set<String> _busy = {};
 
   @override
   void initState() {
@@ -209,8 +333,102 @@ class _BackgroundScreenState extends State<BackgroundScreen> {
 
   void _load() {
     setState(() {
-      _future = widget.api.backgroundWork();
+      _future = () async {
+        final work = await widget.api.backgroundWork();
+        // Delegates are the background tasks hanging off live runs.
+        final delegates = <BackgroundTask>[];
+        for (final r in work.runs) {
+          try {
+            delegates.addAll(await widget.api.backgroundTasks(r.id));
+          } catch (_) {}
+        }
+        return (work, delegates);
+      }();
     });
+  }
+
+  Future<void> _stopProcess(String runId, int pid) async {
+    final ok = await confirmAction(
+      context,
+      title: 'Stop this process?',
+      body: 'pid $pid is the turn process for $runId. Stopping '
+          'force-terminates that turn. Nothing else is touched.',
+      confirmLabel: 'Stop process',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy.add(runId));
+    try {
+      await widget.api.killRun(runId);
+      if (mounted) {
+        toast(context, 'Process stopped.');
+        _load();
+      }
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy.remove(runId));
+    }
+  }
+
+  Future<void> _steerDelegate(BackgroundTask t) async {
+    final runId = t.runId;
+    if (runId == null || runId.isEmpty) return;
+    final text = await promptText(
+      context,
+      title: 'Steer delegate',
+      label: 'Direction',
+      hint: 'e.g. Narrow it to Kaduna only',
+      maxLines: 3,
+      confirmLabel: 'Steer',
+    );
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    try {
+      await widget.api.sendRunMessage(runId, text.trim(), steer: true);
+      if (mounted) toast(context, 'Steering sent.');
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  Future<void> _readDelegate(BackgroundTask t) async {
+    BackgroundTask full = t;
+    try {
+      full = await widget.api.backgroundTask(t.id);
+    } catch (_) {}
+    if (!mounted) return;
+    await showPSheet<void>(
+      context,
+      SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Text(full.label.isEmpty ? 'Delegate' : full.label,
+                  style: PT.sectionTitle),
+              const SizedBox(height: 6),
+              Text(
+                '${full.status.replaceAll('_', ' ')}'
+                '${full.elapsedS == null ? '' : ' · ${full.elapsedS}s'}',
+                style: PT.meta,
+              ),
+              const SizedBox(height: 12),
+              SelectableText(
+                (full.output ?? '').isEmpty
+                    ? 'No output yet. It is still working, or the '
+                        'server has not recorded a result.'
+                    : full.output!,
+                style: PT.body.copyWith(height: 1.5),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -225,7 +443,7 @@ class _BackgroundScreenState extends State<BackgroundScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<BackgroundWork>(
+      body: FutureBuilder<(BackgroundWork, List<BackgroundTask>)>(
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
@@ -234,8 +452,8 @@ class _BackgroundScreenState extends State<BackgroundScreen> {
           if (snap.hasError) {
             return ErrorState(message: snap.error.toString(), onRetry: _load);
           }
-          final work = snap.data!;
-          if (work.isQuiet) {
+          final (work, delegates) = snap.data!;
+          if (work.isQuiet && delegates.isEmpty) {
             return const EmptyState(
               icon: Icons.bedtime_outlined,
               title: 'Nothing in the background',
@@ -278,8 +496,63 @@ class _BackgroundScreenState extends State<BackgroundScreen> {
                         title: 'pid ${p.pid}',
                         subtitle: 'turn process for ${p.runId}',
                         dotColor: P.accent,
+                        trailing: PillButton(
+                          label:
+                              _busy.contains(p.runId) ? 'Stopping...' : 'Stop',
+                          filled: false,
+                          color: P.err,
+                          onTap: _busy.contains(p.runId)
+                              ? null
+                              : () => _stopProcess(p.runId, p.pid),
+                        ),
                       ),
                   ]),
+                ],
+                if (delegates.isNotEmpty) ...[
+                  Overline('Delegates, ${delegates.length}'),
+                  PRowCard(rows: [
+                    for (final t in delegates)
+                      PRow(
+                        title: t.label.isEmpty ? 'Delegate' : t.label,
+                        subtitle: [
+                          t.status.replaceAll('_', ' '),
+                          if (t.elapsedS != null) '${t.elapsedS}s',
+                        ].join(' · '),
+                        dotColor: t.status == 'running'
+                            ? P.accent
+                            : t.status == 'failed'
+                                ? P.err
+                                : P.ok,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (t.status == 'running' &&
+                                (t.runId ?? '').isNotEmpty)
+                              PillButton(
+                                label: 'Steer',
+                                filled: false,
+                                onTap: () => _steerDelegate(t),
+                              ),
+                            const SizedBox(width: 6),
+                            PillButton(
+                              label: 'Read',
+                              filled: false,
+                              onTap: () => _readDelegate(t),
+                            ),
+                          ],
+                        ),
+                        onTap: () => _readDelegate(t),
+                      ),
+                  ]),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                    child: Text(
+                      'Stopping asks first. Nothing dies from a stray tap. '
+                      'A delegate has no stop of its own on the server; '
+                      'steer it, or stop its run above.',
+                      style: PT.meta.copyWith(color: P.inkFaint),
+                    ),
+                  ),
                 ],
                 if (work.scheduled.isNotEmpty) ...[
                   Overline('Scheduled, ${work.scheduled.length}'),
