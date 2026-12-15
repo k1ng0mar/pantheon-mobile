@@ -9,13 +9,33 @@ import '../widgets/states.dart';
 
 /// A speech backend: registry id, display label, the env var holding its
 /// API key (null = keyless/local), and whether it's the recommended pick.
-typedef VoiceBackend = ({String id, String label, String? keyEnv, bool recommended});
+typedef VoiceBackend = ({
+  String id,
+  String label,
+  String? keyEnv,
+  bool recommended
+});
 
 const List<VoiceBackend> _sttBackends = [
-  (id: 'groq', label: 'Groq Whisper', keyEnv: 'GROQ_API_KEY', recommended: true),
+  (
+    id: 'groq',
+    label: 'Groq Whisper',
+    keyEnv: 'GROQ_API_KEY',
+    recommended: true
+  ),
   (id: 'openai', label: 'OpenAI', keyEnv: 'OPENAI_API_KEY', recommended: false),
-  (id: 'mistral', label: 'Mistral', keyEnv: 'MISTRAL_API_KEY', recommended: false),
-  (id: 'deepgram', label: 'Deepgram', keyEnv: 'DEEPGRAM_API_KEY', recommended: false),
+  (
+    id: 'mistral',
+    label: 'Mistral',
+    keyEnv: 'MISTRAL_API_KEY',
+    recommended: false
+  ),
+  (
+    id: 'deepgram',
+    label: 'Deepgram',
+    keyEnv: 'DEEPGRAM_API_KEY',
+    recommended: false
+  ),
   (
     id: 'elevenlabs',
     label: 'ElevenLabs Scribe',
@@ -33,8 +53,18 @@ const List<VoiceBackend> _sttBackends = [
 ];
 
 const List<VoiceBackend> _ttsBackends = [
-  (id: 'piper-local', label: 'Piper (on-device)', keyEnv: null, recommended: true),
-  (id: 'kokoro-local', label: 'Kokoro (on-device)', keyEnv: null, recommended: false),
+  (
+    id: 'piper-local',
+    label: 'Piper (on-device)',
+    keyEnv: null,
+    recommended: true
+  ),
+  (
+    id: 'kokoro-local',
+    label: 'Kokoro (on-device)',
+    keyEnv: null,
+    recommended: false
+  ),
   (id: 'openai', label: 'OpenAI', keyEnv: 'OPENAI_API_KEY', recommended: false),
   (
     id: 'elevenlabs',
@@ -42,9 +72,19 @@ const List<VoiceBackend> _ttsBackends = [
     keyEnv: 'ELEVENLABS_API_KEY',
     recommended: false
   ),
-  (id: 'deepgram', label: 'Deepgram', keyEnv: 'DEEPGRAM_API_KEY', recommended: false),
+  (
+    id: 'deepgram',
+    label: 'Deepgram',
+    keyEnv: 'DEEPGRAM_API_KEY',
+    recommended: false
+  ),
   (id: 'gemini', label: 'Gemini', keyEnv: 'GEMINI_API_KEY', recommended: false),
-  (id: 'fishaudio', label: 'Fish Audio', keyEnv: 'FISH_API_KEY', recommended: false),
+  (
+    id: 'fishaudio',
+    label: 'Fish Audio',
+    keyEnv: 'FISH_API_KEY',
+    recommended: false
+  ),
   (
     id: 'fishspeech-local',
     label: 'Fish Speech (on-device)',
@@ -122,8 +162,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
         _ttsVoice.text =
             ttsOpts['voice']?.toString() ?? ttsOpts['model']?.toString() ?? '';
         _maxSession.text = voice['live_max_session_secs']?.toString() ?? '';
-        _maxUtterance.text =
-            voice['live_max_utterance_secs']?.toString() ?? '';
+        _maxUtterance.text = voice['live_max_utterance_secs']?.toString() ?? '';
         _silenceMs.text = voice['live_silence_timeout_ms']?.toString() ?? '';
         _loading = false;
       });
@@ -209,14 +248,13 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
         Text(label, style: PT.meta),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          value: value,
+          initialValue: value,
           items: items,
           onChanged: onChanged,
           style: PT.body.copyWith(fontSize: 14),
           dropdownColor: P.surface,
           decoration: const InputDecoration(
-            contentPadding:
-                EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           ),
         ),
       ],
@@ -244,8 +282,8 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
         title: const Text('Voice'),
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -271,8 +309,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                             children: [
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text('Live voice mode',
                                         style: PT.sectionTitle),
@@ -296,8 +333,8 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                           Row(
                             children: [
                               Expanded(
-                                child: _numField(
-                                    _maxSession, 'Max session (s)'),
+                                child:
+                                    _numField(_maxSession, 'Max session (s)'),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -306,16 +343,14 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: _numField(
-                                    _silenceMs, 'Silence (ms)'),
+                                child: _numField(_silenceMs, 'Silence (ms)'),
                               ),
                             ],
                           ),
                           const SizedBox(height: 6),
                           Text(
                             'Blank keeps the server defaults (600s session, 30s utterance, 1200ms silence).',
-                            style:
-                                PT.meta.copyWith(color: P.inkFaint),
+                            style: PT.meta.copyWith(color: P.inkFaint),
                           ),
                         ],
                       ),
@@ -325,8 +360,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Speech to text',
-                              style: PT.sectionTitle),
+                          Text('Speech to text', style: PT.sectionTitle),
                           const SizedBox(height: 2),
                           Text(
                             'Transcribes voice notes and live utterances.',
@@ -337,8 +371,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                             label: 'Provider',
                             backends: _sttBackends,
                             value: _sttBackend,
-                            onChanged: (v) =>
-                                setState(() => _sttBackend = v),
+                            onChanged: (v) => setState(() => _sttBackend = v),
                           ),
                           _keyHint(_lookup(_sttBackends, _sttBackend)),
                           const SizedBox(height: 12),
@@ -361,8 +394,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Text to speech',
-                              style: PT.sectionTitle),
+                          Text('Text to speech', style: PT.sectionTitle),
                           const SizedBox(height: 2),
                           Text(
                             'Speaks agent replies in live voice mode.',
@@ -373,8 +405,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                             label: 'Provider',
                             backends: _ttsBackends,
                             value: _ttsBackend,
-                            onChanged: (v) =>
-                                setState(() => _ttsBackend = v),
+                            onChanged: (v) => setState(() => _ttsBackend = v),
                           ),
                           _keyHint(_lookup(_ttsBackends, _ttsBackend)),
                           const SizedBox(height: 12),
@@ -416,8 +447,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
           keyboardType: TextInputType.number,
           style: PT.body.copyWith(fontSize: 14),
           decoration: const InputDecoration(
-            contentPadding:
-                EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           ),
         ),
       ],

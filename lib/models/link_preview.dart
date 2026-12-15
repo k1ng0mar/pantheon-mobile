@@ -32,6 +32,5 @@ class LinkPreview {
 
   /// A preview with nothing to show (no title, description, or image)
   /// is not worth rendering a card for.
-  bool get usable =>
-      title != null || description != null || image != null;
+  bool get usable => title != null || description != null || image != null;
 }

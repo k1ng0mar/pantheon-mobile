@@ -19,13 +19,11 @@ Route<T> buildDetailRoute<T>(Widget page) {
     transitionsBuilder: (_, anim, __, child) {
       final slide = Tween<Offset>(
               begin: const Offset(0.08, 0), end: Offset.zero)
-          .animate(
-              CurvedAnimation(parent: anim, curve: Curves.easeOutCubic));
-      final fade = Tween<double>(begin: 0, end: 1).animate(
-          CurvedAnimation(parent: anim, curve: Curves.easeOut));
+          .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic));
+      final fade = Tween<double>(begin: 0, end: 1)
+          .animate(CurvedAnimation(parent: anim, curve: Curves.easeOut));
       return SlideTransition(
-          position: slide,
-          child: FadeTransition(opacity: fade, child: child));
+          position: slide, child: FadeTransition(opacity: fade, child: child));
     },
   );
 }
@@ -88,8 +86,7 @@ Future<void> showNewChatSheet(BuildContext context, PantheonApi api,
                     children: [
                       Expanded(
                         child: TonalButton(
-                            label: 'Cancel',
-                            onTap: () => Navigator.pop(ctx)),
+                            label: 'Cancel', onTap: () => Navigator.pop(ctx)),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

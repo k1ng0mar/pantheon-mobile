@@ -81,7 +81,9 @@ class _TeamsTabState extends State<_TeamsTab>
   }
 
   void _load() {
-    setState(() => _future = widget.api.getTeams());
+    setState(() {
+      _future = widget.api.getTeams();
+    });
   }
 
   Future<void> _useTeam(Team team) async {
@@ -271,7 +273,9 @@ class _ExpertsTabState extends State<_ExpertsTab>
   }
 
   void _load() {
-    setState(() => _future = widget.api.getExperts());
+    setState(() {
+      _future = widget.api.getExperts();
+    });
   }
 
   Future<void> _useExpert(Expert expert) async {
@@ -349,8 +353,7 @@ class _ExpertsTabState extends State<_ExpertsTab>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          MemberAvatar(
-              name: expert.name, colorHex: expert.color, size: 52),
+          MemberAvatar(name: expert.name, colorHex: expert.color, size: 52),
           const SizedBox(width: 14),
           Expanded(
             child: Column(

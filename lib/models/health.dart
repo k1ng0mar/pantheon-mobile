@@ -118,8 +118,7 @@ class SubsystemHealth {
     required this.checks,
   });
 
-  factory SubsystemHealth.fromJson(Map<String, dynamic> j) =>
-      SubsystemHealth(
+  factory SubsystemHealth.fromJson(Map<String, dynamic> j) => SubsystemHealth(
         id: _str(j, 'id'),
         title: _str(j, 'title', _str(j, 'id')),
         subtitle: _str(j, 'subtitle'),
@@ -181,8 +180,7 @@ class HealthReport {
   });
 
   factory HealthReport.fromJson(Map<String, dynamic> j) {
-    final issues =
-        _mapList(j, 'issues').map(HealthIssue.fromJson).toList();
+    final issues = _mapList(j, 'issues').map(HealthIssue.fromJson).toList();
     final core = j['core_runtime'] is Map
         ? (j['core_runtime'] as Map).cast<String, dynamic>()
         : <String, dynamic>{};
@@ -194,9 +192,8 @@ class HealthReport {
       summary: _str(j, 'summary'),
       coreRuntimeStatus: coreStatus,
       coreRuntimeLabel: _str(core, 'label', coreStatus.label),
-      issueCount: j.containsKey('issue_count')
-          ? _int(j, 'issue_count')
-          : issues.length,
+      issueCount:
+          j.containsKey('issue_count') ? _int(j, 'issue_count') : issues.length,
       subsystems:
           _mapList(j, 'subsystems').map(SubsystemHealth.fromJson).toList(),
       issues: issues,

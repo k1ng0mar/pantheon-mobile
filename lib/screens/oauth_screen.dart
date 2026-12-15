@@ -33,7 +33,9 @@ class _OAuthScreenState extends State<OAuthScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.oauthStatus());
+    setState(() {
+      _future = widget.api.oauthStatus();
+    });
   }
 
   String _expiryText(OAuthProviderStatus p) {
@@ -54,8 +56,8 @@ class _OAuthScreenState extends State<OAuthScreen> {
         title: const Text('Connected apps'),
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -64,8 +66,7 @@ class _OAuthScreenState extends State<OAuthScreen> {
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
-            return Center(
-                child: CircularProgressIndicator(color: P.accent));
+            return Center(child: CircularProgressIndicator(color: P.accent));
           }
           if (snap.hasError) {
             return EmptyState(

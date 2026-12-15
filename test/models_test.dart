@@ -279,11 +279,7 @@ void scheduledJobTests() {
       'value': 'concise replies',
       'layer': 'agent',
       'namespace': 'agent:default',
-      'provenance': {
-        'source': 'chat',
-        'origin': 'user',
-        'trust': 'high'
-      },
+      'provenance': {'source': 'chat', 'origin': 'user', 'trust': 'high'},
       'recorded_at_ms': 1759090000000,
       'score': null,
     });
@@ -392,7 +388,7 @@ void scheduledJobTests() {
           'id': 'github',
           'connected': true,
           'scopes': ['read:user', 'repo'],
-          'expires_at': '2026-12-01T00:00:00Z',
+          'expires_at': '2099-12-01T00:00:00Z',
         },
         {
           'id': 'notion',
@@ -410,8 +406,7 @@ void scheduledJobTests() {
     });
     expect(s.providers.length, 3);
     // Canonical order: github, google, notion, spotify.
-    expect(s.ordered.map((p) => p.id),
-        ['github', 'google', 'notion']);
+    expect(s.ordered.map((p) => p.id), ['github', 'google', 'notion']);
     final gh = s.ordered.first;
     expect(gh.displayName, 'GitHub');
     expect(gh.connected, isTrue);

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// Decoration for the session composer [TextField].
 ///
-/// The placeholder ('Message <agent name>…') is forced onto a single
+/// The placeholder ('Message agent name…') is forced onto a single
 /// line with an ellipsis overflow so long agent names don't push it onto
 /// a second row. The editable field itself is untouched: whatever
 /// `minLines`/`maxLines` the [TextField] sets still governs typed text,

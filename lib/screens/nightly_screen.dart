@@ -49,8 +49,11 @@ class _NightlyScreenState extends State<NightlyScreen> {
     try {
       final status = await widget.api.setNightlyEnabled(enable);
       if (!mounted) return;
-      toast(context,
-          status.enabled ? 'Nightly repair enabled.' : 'Nightly repair disabled.');
+      toast(
+          context,
+          status.enabled
+              ? 'Nightly repair enabled.'
+              : 'Nightly repair disabled.');
       _load();
     } catch (e) {
       if (mounted) toastError(context, e);
@@ -66,8 +69,8 @@ class _NightlyScreenState extends State<NightlyScreen> {
         title: const Text('Nightly repair'),
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -76,8 +79,7 @@ class _NightlyScreenState extends State<NightlyScreen> {
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
-            return Center(
-                child: CircularProgressIndicator(color: P.accent));
+            return Center(child: CircularProgressIndicator(color: P.accent));
           }
           if (snap.hasError) {
             return EmptyState(
@@ -109,8 +111,7 @@ class _NightlyScreenState extends State<NightlyScreen> {
                               color: s.enabled
                                   ? P.ok.withValues(alpha: 0.12)
                                   : P.inkFaint.withValues(alpha: 0.12),
-                              borderRadius:
-                                  BorderRadius.circular(P.r14),
+                              borderRadius: BorderRadius.circular(P.r14),
                             ),
                             child: Icon(
                               Icons.nights_stay_rounded,
@@ -122,13 +123,9 @@ class _NightlyScreenState extends State<NightlyScreen> {
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                    s.enabled
-                                        ? 'Enabled'
-                                        : 'Disabled',
+                                Text(s.enabled ? 'Enabled' : 'Disabled',
                                     style: PT.sectionTitle),
                                 const SizedBox(height: 2),
                                 Text(s.reason, style: PT.meta),
@@ -138,33 +135,28 @@ class _NightlyScreenState extends State<NightlyScreen> {
                           Switch(
                             value: s.enabled,
                             activeTrackColor: P.accent,
-                            onChanged:
-                                _toggling ? null : (v) => _toggle(v),
+                            onChanged: _toggling ? null : (v) => _toggle(v),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
                       if (s.nextRunMs != null)
-                        KvRow('next run',
-                            timeAgo(s.nextRunMs!, future: true),
+                        KvRow('next run', timeAgo(s.nextRunMs!, future: true),
                             mono: true)
                       else
                         const KvRow('next run', 'not scheduled'),
                       if (s.lastRunMs > 0) ...[
                         const SizedBox(height: 6),
-                        KvRow('last run', timeAgo(s.lastRunMs),
-                            mono: true),
+                        KvRow('last run', timeAgo(s.lastRunMs), mono: true),
                       ],
                       if (s.modelPin) ...[
                         const SizedBox(height: 6),
-                        const KvRow('repair model', 'pinned',
-                            mono: true),
+                        const KvRow('repair model', 'pinned', mono: true),
                       ],
                       if (s.lastSummary.isNotEmpty) ...[
                         const SizedBox(height: 12),
                         Text(s.lastSummary,
-                            style: PT.meta
-                                .copyWith(color: P.inkSecondary)),
+                            style: PT.meta.copyWith(color: P.inkSecondary)),
                       ],
                       const SizedBox(height: 8),
                       Text(

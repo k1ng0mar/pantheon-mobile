@@ -35,8 +35,8 @@ class ProfilePicture extends StatelessWidget {
 
   static final Map<String, Future<bool>> _existsCache = {};
 
-  static Future<bool> _fileExists(String path) => _existsCache
-      .putIfAbsent(path, () async => await File(path).exists());
+  static Future<bool> _fileExists(String path) =>
+      _existsCache.putIfAbsent(path, () async => await File(path).exists());
 
   Widget _fallback() {
     return Container(
@@ -63,16 +63,14 @@ class ProfilePicture extends StatelessWidget {
     final asset = presetAsset(avatar);
     Widget face;
     if (asset != null) {
-      face = CircleAvatar(
-          radius: size / 2, backgroundImage: AssetImage(asset));
+      face = CircleAvatar(radius: size / 2, backgroundImage: AssetImage(asset));
     } else if (avatar != null && avatar!.startsWith('/')) {
       face = FutureBuilder<bool>(
         future: _fileExists(avatar!),
         builder: (_, snap) {
           if (snap.data == true) {
             return CircleAvatar(
-                radius: size / 2,
-                backgroundImage: FileImage(File(avatar!)));
+                radius: size / 2, backgroundImage: FileImage(File(avatar!)));
           }
           return _fallback();
         },

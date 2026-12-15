@@ -74,16 +74,16 @@ class _ConfigScreenState extends State<ConfigScreen> {
           if (_tab == 0 && !_editing)
             IconButton(
               tooltip: 'Copy',
-              icon:  Icon(Icons.copy_rounded,
-                  color: P.inkSecondary, weight: 1.6),
+              icon:
+                  Icon(Icons.copy_rounded, color: P.inkSecondary, weight: 1.6),
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: _editor.text));
                 toast(context, 'Config copied.');
               },
             ),
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -122,8 +122,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting &&
             _editor.text.isEmpty) {
-          return  Center(
-              child: CircularProgressIndicator(color: P.accent));
+          return Center(child: CircularProgressIndicator(color: P.accent));
         }
         if (snap.hasError && _editor.text.isEmpty) {
           return EmptyState(
@@ -164,8 +163,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                           controller: _editor,
                           expands: true,
                           maxLines: null,
-                          style: PT.mono
-                              .copyWith(fontSize: 12, color: P.ink),
+                          style: PT.mono.copyWith(fontSize: 12, color: P.ink),
                           decoration: const InputDecoration(
                             border: InputBorder.none,
                             contentPadding: EdgeInsets.all(14),

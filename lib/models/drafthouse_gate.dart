@@ -38,9 +38,8 @@ class DrafthouseGateBlock {
     // stripping ordinary fences first proves the gate fence is not quoted
     // inside one (e.g. a contract example in a doc block). Longer
     // (````) fences go first for the same reason.
-    final plain = text
-        .replaceAll(_longFence, ' ')
-        .replaceAll(_ordinaryFence, ' ');
+    final plain =
+        text.replaceAll(_longFence, ' ').replaceAll(_ordinaryFence, ' ');
     final m = _gateFence.firstMatch(plain);
     if (m == null) return null;
     try {
@@ -202,7 +201,8 @@ String drafthouseApproveMessage() => 'Approved — proceed to handoff.';
 
 /// Request changes — steer/queue the running turn with the human's note
 /// against a specific round + variant.
-String drafthouseRequestChangesMessage(int round, String variantId, String text) =>
+String drafthouseRequestChangesMessage(
+        int round, String variantId, String text) =>
     'Round $round, variant $variantId: $text';
 
 /// Pick variant — the human's pick overrides the judge's; the skill treats

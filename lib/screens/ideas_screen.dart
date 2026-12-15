@@ -31,7 +31,9 @@ class _IdeasScreenState extends State<IdeasScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.ideas());
+    setState(() {
+      _future = widget.api.ideas();
+    });
   }
 
   @override
@@ -41,8 +43,8 @@ class _IdeasScreenState extends State<IdeasScreen> {
         title: const Text('Ideas'),
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -154,11 +156,10 @@ class _IdeasScreenState extends State<IdeasScreen> {
               ),
             ),
             IconButton(
-              icon: Icon(Icons.more_vert_rounded,
-                  color: P.inkFaint, size: 20),
+              icon: Icon(Icons.more_vert_rounded, color: P.inkFaint, size: 20),
               tooltip: 'Idea actions',
-              onPressed: () => showIdeaActions(context, widget.api, idea,
-                  onChanged: _load),
+              onPressed: () =>
+                  showIdeaActions(context, widget.api, idea, onChanged: _load),
             ),
           ],
         ),
@@ -189,8 +190,8 @@ class _IdeasScreenState extends State<IdeasScreen> {
       body: 'Ideas appear here after the nightly pass runs. '
           'If nightly repair is off, no ideas are generated.',
       ctaLabel: 'Nightly repair',
-      onCta: () => Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => NightlyScreen(api: widget.api))),
+      onCta: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => NightlyScreen(api: widget.api))),
     );
   }
 
@@ -281,8 +282,7 @@ Widget _actionRow(IconData icon, String label, VoidCallback onTap) {
         children: [
           Icon(icon, size: 20, color: P.ink),
           const SizedBox(width: 14),
-          Text(label,
-              style: PT.rowTitle.copyWith(fontSize: 15)),
+          Text(label, style: PT.rowTitle.copyWith(fontSize: 15)),
         ],
       ),
     ),

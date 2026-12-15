@@ -50,7 +50,7 @@ class PillChip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (selected) ...[
-               Icon(Icons.check_rounded, size: 14, color: P.accent),
+              Icon(Icons.check_rounded, size: 14, color: P.accent),
               const SizedBox(width: 4),
             ],
             Text(
@@ -169,14 +169,13 @@ class SegTab extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
           color: selected ? P.accentSoft : Colors.transparent,
-          border: Border.all(
-              color: selected ? P.accent : P.borderStrong, width: 1),
+          border:
+              Border.all(color: selected ? P.accent : P.borderStrong, width: 1),
         ),
         alignment: Alignment.center,
         child: Text(label,
             style: PT.label.copyWith(
-                fontSize: 13,
-                color: selected ? P.ink : P.inkSecondary)),
+                fontSize: 13, color: selected ? P.ink : P.inkSecondary)),
       ),
     );
   }

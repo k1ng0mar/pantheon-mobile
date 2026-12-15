@@ -43,8 +43,7 @@ class UsageStats {
             final name = m[nameKey] as String?;
             final totals = m['totals'];
             if (name != null && totals is Map) {
-              out[name] =
-                  UsageTotals.fromJson(totals.cast<String, dynamic>());
+              out[name] = UsageTotals.fromJson(totals.cast<String, dynamic>());
             }
           }
         }

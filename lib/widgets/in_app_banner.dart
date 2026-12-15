@@ -62,8 +62,7 @@ class InAppBannerHost extends StatelessWidget {
       builder: (context, notice, _) => AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
         transitionBuilder: (child, anim) => SlideTransition(
-          position:
-              Tween(begin: const Offset(0, -1), end: Offset.zero).animate(
+          position: Tween(begin: const Offset(0, -1), end: Offset.zero).animate(
             CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
           ),
           child: child,
@@ -92,8 +91,7 @@ class InAppBannerHost extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(P.r16),
-                border:
-                    Border.all(color: P.warn.withValues(alpha: 0.55)),
+                border: Border.all(color: P.warn.withValues(alpha: 0.55)),
               ),
               child: Row(
                 children: [
@@ -104,8 +102,8 @@ class InAppBannerHost extends StatelessWidget {
                       color: P.warn.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(P.r12),
                     ),
-                    child: const Icon(Icons.rule_rounded,
-                        color: P.warn, size: 20),
+                    child:
+                        const Icon(Icons.rule_rounded, color: P.warn, size: 20),
                   ),
                   const SizedBox(width: 12),
                   Expanded(

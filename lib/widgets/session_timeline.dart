@@ -101,8 +101,8 @@ class _SessionTimelineState extends State<SessionTimeline> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: SelectableText(detail,
-                  style: PT.body.copyWith(
-                      fontSize: 13.5, color: P.inkSecondary)),
+                  style:
+                      PT.body.copyWith(fontSize: 13.5, color: P.inkSecondary)),
             ),
           ],
           if (run.status == 'failed' && widget.onRetry != null) ...[
@@ -151,8 +151,7 @@ class _SessionTimelineState extends State<SessionTimeline> {
         if (!inSubagent) {
           subagents++;
           final agent = (e.detail ?? '').trim();
-          section =
-              'SUBAGENT ${subagents.toString().padLeft(2, '0')}';
+          section = 'SUBAGENT ${subagents.toString().padLeft(2, '0')}';
           subtitle = agent.isNotEmpty ? agent : null;
           inSubagent = true;
         }
@@ -163,8 +162,8 @@ class _SessionTimelineState extends State<SessionTimeline> {
           mainAdded = true;
         }
       }
-      segments.add(
-          TimelineSegment(section: section, subtitle: subtitle, item: e));
+      segments
+          .add(TimelineSegment(section: section, subtitle: subtitle, item: e));
     }
     final blocks = <Widget>[];
     for (var i = 0; i < segments.length; i++) {
@@ -173,8 +172,7 @@ class _SessionTimelineState extends State<SessionTimeline> {
         blocks.add(_section(s.section!, subtitle: s.subtitle));
       }
       final next = i + 1 < segments.length ? segments[i + 1] : null;
-      blocks.add(_row(s.item,
-          showRail: next != null && next.section == null));
+      blocks.add(_row(s.item, showRail: next != null && next.section == null));
     }
     return blocks;
   }
@@ -247,8 +245,8 @@ class _SessionTimelineState extends State<SessionTimeline> {
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: SelectableText(detail,
-                          style: PT.body.copyWith(
-                              fontSize: 13.5, color: P.inkSecondary)),
+                          style: PT.body
+                              .copyWith(fontSize: 13.5, color: P.inkSecondary)),
                     ),
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
@@ -311,9 +309,7 @@ bool tlIsAgentKind(String kind) =>
     kind == 'agent_completed';
 
 bool tlIsTerminalKind(String kind) =>
-    kind == 'run_failed' ||
-    kind == 'run_canceled' ||
-    kind == 'run_completed';
+    kind == 'run_failed' || kind == 'run_canceled' || kind == 'run_completed';
 
 /// One timeline block: an optional section header plus its row.
 class TimelineSegment {

@@ -71,8 +71,7 @@ class UiNode {
 
   UiNode({required this.id, required this.component});
 
-  factory UiNode.fromJson(Map<String, dynamic> j) =>
-      UiNode._fromJson(j, 0);
+  factory UiNode.fromJson(Map<String, dynamic> j) => UiNode._fromJson(j, 0);
 
   factory UiNode._fromJson(Map<String, dynamic> j, int depth) {
     final idVal = j['id'];
@@ -82,8 +81,7 @@ class UiNode {
     }
     final typeVal = j['type'];
     final type = typeVal is String ? typeVal : '';
-    return UiNode(
-        id: id, component: UiComponent.parse(type, j, depth));
+    return UiNode(id: id, component: UiComponent.parse(type, j, depth));
   }
 }
 
@@ -170,9 +168,7 @@ class UiTable extends UiComponent {
   UiTable({required this.headers, required this.rows, this.title});
   factory UiTable.fromJson(Map<String, dynamic> j) => UiTable(
         headers: _strList(j['headers']),
-        rows: (j['rows'] as List? ?? const [])
-            .map((r) => _strList(r))
-            .toList(),
+        rows: (j['rows'] as List? ?? const []).map((r) => _strList(r)).toList(),
         title: _str(j, 'title'),
       );
 }
@@ -317,8 +313,7 @@ class UiForm extends UiComponent {
       this.title,
       this.description});
   factory UiForm.fromJson(Map<String, dynamic> j) => UiForm(
-        fields:
-            _mapList(j['fields']).map(UiFormField.fromJson).toList(),
+        fields: _mapList(j['fields']).map(UiFormField.fromJson).toList(),
         submit: UiActionRef.fromJson(
             (j['submit'] as Map?)?.cast<String, dynamic>() ?? {}),
         title: _str(j, 'title'),
@@ -540,8 +535,7 @@ class UiCustom extends UiComponent {
       UiCustom(
         name: _str(j, 'name') ?? '',
         fallback: UiNode._fromJson(
-            (j['fallback'] as Map?)?.cast<String, dynamic>() ?? {},
-            depth + 1),
+            (j['fallback'] as Map?)?.cast<String, dynamic>() ?? {}, depth + 1),
       );
 }
 
@@ -576,7 +570,8 @@ class UiActionKind {
   UiActionKind(this.tag);
 
   /// True when this action submits to the runtime.
-  bool get isRemote => tag == UiActionKindTag.submit ||
+  bool get isRemote =>
+      tag == UiActionKindTag.submit ||
       tag == UiActionKindTag.tool ||
       tag == UiActionKindTag.approval;
 
@@ -650,6 +645,5 @@ class UiSubmitResult {
   factory UiSubmitResult.stale(String? message) =>
       UiSubmitResult._(UiSubmitOutcome.stale, message: message);
   factory UiSubmitResult.error(String? message, int? status) =>
-      UiSubmitResult._(UiSubmitOutcome.error,
-          message: message, status: status);
+      UiSubmitResult._(UiSubmitOutcome.error, message: message, status: status);
 }

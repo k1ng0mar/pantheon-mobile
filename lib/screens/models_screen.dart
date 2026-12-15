@@ -59,8 +59,16 @@ class _ModelsScreenState extends State<ModelsScreen> {
 
   /// Config tables that are never model slots.
   static const _excluded = {
-    'agents', 'mcp', 'budget', 'policy', 'nightly', 'consolidation',
-    'gateway', 'tools', 'permissions', 'server',
+    'agents',
+    'mcp',
+    'budget',
+    'policy',
+    'nightly',
+    'consolidation',
+    'gateway',
+    'tools',
+    'permissions',
+    'server',
   };
 
   @override
@@ -77,7 +85,9 @@ class _ModelsScreenState extends State<ModelsScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.getConfig());
+    setState(() {
+      _future = widget.api.getConfig();
+    });
   }
 
   List<ModelSlot> _slots(ConfigDoc doc) {
@@ -207,8 +217,8 @@ class _ModelsScreenState extends State<ModelsScreen> {
         title: const Text('Models'),
         actions: [
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -287,8 +297,8 @@ class _ModelsScreenState extends State<ModelsScreen> {
       return v is bool ? v : fallback;
     }
 
-    Widget stepperRow(String key, String label, String caption, int value,
-        int min, int max) {
+    Widget stepperRow(
+        String key, String label, String caption, int value, int min, int max) {
       final busy = _busy.contains(key);
       return Padding(
         padding: const EdgeInsets.only(bottom: 14),
@@ -300,8 +310,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
                 children: [
                   Text(label, style: PT.rowTitle),
                   const SizedBox(height: 2),
-                  Text(caption,
-                      style: PT.meta.copyWith(color: P.inkFaint)),
+                  Text(caption, style: PT.meta.copyWith(color: P.inkFaint)),
                 ],
               ),
             ),
@@ -323,8 +332,13 @@ class _ModelsScreenState extends State<ModelsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          stepperRow('swarm.max_subagents', 'Max subagents',
-              'Hard cap on subagents in one swarm.', intVal('max_subagents', 4), 1, 16),
+          stepperRow(
+              'swarm.max_subagents',
+              'Max subagents',
+              'Hard cap on subagents in one swarm.',
+              intVal('max_subagents', 4),
+              1,
+              16),
           stepperRow('swarm.max_depth', 'Max depth',
               'How deep subagents may nest.', intVal('max_depth', 2), 1, 5),
           stepperRow('swarm.max_concurrent', 'Max concurrent',
@@ -512,8 +526,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
             ],
           ),
         ),
-         Icon(Icons.chevron_right_rounded,
-            color: P.inkFaint, size: 22),
+        Icon(Icons.chevron_right_rounded, color: P.inkFaint, size: 22),
       ],
     );
     return Padding(

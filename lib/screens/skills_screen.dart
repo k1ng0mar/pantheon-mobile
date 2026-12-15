@@ -29,7 +29,9 @@ class _SkillsScreenState extends State<SkillsScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.skills());
+    setState(() {
+      _future = widget.api.skills();
+    });
   }
 
   Future<void> _toggle(Skill s) async {
@@ -37,7 +39,8 @@ class _SkillsScreenState extends State<SkillsScreen> {
     try {
       final enabled = await widget.api.toggleSkill(s.name);
       if (!mounted) return;
-      toast(context, enabled ? '“${s.name}” enabled.' : '“${s.name}” disabled.');
+      toast(
+          context, enabled ? '“${s.name}” enabled.' : '“${s.name}” disabled.');
       _load();
     } catch (e) {
       if (mounted) toastError(context, e);
@@ -99,8 +102,8 @@ class _SkillsScreenState extends State<SkillsScreen> {
         title: const Text('Skills'),
         actions: [
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -110,8 +113,8 @@ class _SkillsScreenState extends State<SkillsScreen> {
         backgroundColor: P.accentDeep,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.download_rounded, weight: 2),
-        label: const Text('Import',
-            style: TextStyle(fontWeight: FontWeight.w600)),
+        label:
+            const Text('Import', style: TextStyle(fontWeight: FontWeight.w600)),
       ),
       body: FutureBuilder<List<Skill>>(
         future: _future,
@@ -136,10 +139,8 @@ class _SkillsScreenState extends State<SkillsScreen> {
               body: 'Import one with the button below.',
             );
           }
-          final pantheon =
-              skills.where((s) => s.scope == 'pantheon').toList();
-          final external =
-              skills.where((s) => s.scope != 'pantheon').toList();
+          final pantheon = skills.where((s) => s.scope == 'pantheon').toList();
+          final external = skills.where((s) => s.scope != 'pantheon').toList();
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
@@ -156,8 +157,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
                   const Overline('External'),
                   for (var i = 0; i < external.length; i++)
                     StaggerItem(
-                        index: i + pantheon.length,
-                        child: _card(external[i])),
+                        index: i + pantheon.length, child: _card(external[i])),
                 ],
               ],
             ),
@@ -194,7 +194,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
             ],
             const SizedBox(height: 10),
             if (busy)
-               SizedBox(
+              SizedBox(
                 height: 36,
                 child: Center(
                     child: SizedBox(
@@ -263,8 +263,8 @@ class _ActionPill extends StatelessWidget {
           color: color.withValues(alpha: 0.1),
         ),
         alignment: Alignment.center,
-        child: Text(label,
-            style: PT.label.copyWith(fontSize: 13, color: color)),
+        child:
+            Text(label, style: PT.label.copyWith(fontSize: 13, color: color)),
       ),
     );
   }

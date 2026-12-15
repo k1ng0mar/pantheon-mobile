@@ -178,8 +178,7 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
   void _vadTick() {
     if (!_utteranceOpen || !_listening) return;
     final last = _lastSpeech;
-    if (last != null &&
-        DateTime.now().difference(last) >= _silenceClose) {
+    if (last != null && DateTime.now().difference(last) >= _silenceClose) {
       _closeUtterance();
     }
   }
@@ -404,9 +403,7 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
   /// Tear the session down when the app backgrounds: the mic must never
   /// stay hot and the socket must not linger while the phone is locked.
   Future<void> _suspendForBackground() async {
-    if (_backgrounded ||
-        _status == _Status.ended ||
-        _status == _Status.error) {
+    if (_backgrounded || _status == _Status.ended || _status == _Status.error) {
       return;
     }
     _backgrounded = true;
@@ -609,11 +606,11 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
         ),
       );
     }
-    final align =
-        msg.user ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+    final align = msg.user ? CrossAxisAlignment.end : CrossAxisAlignment.start;
     final bg = msg.user ? P.accentSoft : P.surface;
-    final border =
-        msg.user ? Border.all(color: P.accent.withValues(alpha: 0.35)) : Border.all(color: P.border);
+    final border = msg.user
+        ? Border.all(color: P.accent.withValues(alpha: 0.35))
+        : Border.all(color: P.border);
     return Column(
       crossAxisAlignment: align,
       children: [
@@ -668,9 +665,7 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           _roundButton(
-            icon: _listening
-                ? Icons.mic_rounded
-                : Icons.mic_off_rounded,
+            icon: _listening ? Icons.mic_rounded : Icons.mic_off_rounded,
             label: _listening ? 'Mute' : 'Unmute',
             background: _listening ? P.accent : P.tonal,
             foreground: _listening ? Colors.white : P.inkMuted,

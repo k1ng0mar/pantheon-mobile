@@ -34,11 +34,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   void _loadJobs() {
-    setState(() => _jobsFuture = widget.api.scheduleJobs());
+    setState(() {
+      _jobsFuture = widget.api.scheduleJobs();
+    });
   }
 
   void _loadTemplates() {
-    setState(() => _templatesFuture = widget.api.scheduleTemplates());
+    setState(() {
+      _templatesFuture = widget.api.scheduleTemplates();
+    });
   }
 
   Future<void> _togglePaused(ScheduledJob j) async {
@@ -122,8 +126,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         title: const Text('Tasks'),
         actions: [
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: () {
               _loadJobs();
               _loadTemplates();
@@ -132,8 +136,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () =>
-            _tab == 0 ? _createJobSheet() : _createTemplateSheet(),
+        onPressed: () => _tab == 0 ? _createJobSheet() : _createTemplateSheet(),
         backgroundColor: P.accentDeep,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded, weight: 2),
@@ -267,7 +270,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ),
             const SizedBox(height: 12),
             if (busy)
-               SizedBox(
+              SizedBox(
                 height: 36,
                 child: Center(
                     child: SizedBox(
@@ -354,7 +357,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// Job create/edit sheet. [edit] prefills the form from the existing
   /// job and saves via `updateJob`; [template] prefills the schedule
   /// from a template. Otherwise a blank creation form.
-  Future<void> _jobSheet({ScheduledJob? edit, ScheduleTemplate? template}) async {
+  Future<void> _jobSheet(
+      {ScheduledJob? edit, ScheduleTemplate? template}) async {
     final taskCtrl =
         TextEditingController(text: edit?.task ?? template?.description ?? '');
     final everyCtrl = TextEditingController(text: '1h');
@@ -376,8 +380,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         case 'oneshot':
           kind = 'once';
           if (edit.kind.atMs != null) {
-            onceAt =
-                DateTime.fromMillisecondsSinceEpoch(edit.kind.atMs!);
+            onceAt = DateTime.fromMillisecondsSinceEpoch(edit.kind.atMs!);
           }
       }
     } else if (template != null) {
@@ -403,7 +406,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 children: [
                   const SheetHandle(),
                   const SizedBox(height: 8),
-                   Text(edit != null ? 'Edit scheduled job' : template != null ? 'New job from template' : 'New scheduled job', style: PT.sectionTitle),
+                  Text(
+                      edit != null
+                          ? 'Edit scheduled job'
+                          : template != null
+                              ? 'New job from template'
+                              : 'New scheduled job',
+                      style: PT.sectionTitle),
                   const SizedBox(height: 16),
                   TextField(
                     controller: taskCtrl,
@@ -416,12 +425,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                   Text('SCHEDULE', style: PT.overline),
+                  Text('SCHEDULE', style: PT.overline),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      _kindChip(setSheet, 'every', 'Every', kind,
-                          (v) => kind = v),
+                      _kindChip(
+                          setSheet, 'every', 'Every', kind, (v) => kind = v),
                       const SizedBox(width: 8),
                       _kindChip(
                           setSheet, 'cron', 'Cron', kind, (v) => kind = v),
@@ -462,8 +471,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           initialDate:
                               DateTime.now().add(const Duration(hours: 1)),
                           firstDate: DateTime.now(),
-                          lastDate: DateTime.now()
-                              .add(const Duration(days: 365)),
+                          lastDate:
+                              DateTime.now().add(const Duration(days: 365)),
                         );
                         if (d == null || !ctx.mounted) return;
                         final t = await showTimePicker(
@@ -471,8 +480,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           initialTime: TimeOfDay.now(),
                         );
                         if (t == null) return;
-                        setSheet(() => onceAt = DateTime(
-                            d.year, d.month, d.day, t.hour, t.minute));
+                        setSheet(() => onceAt =
+                            DateTime(d.year, d.month, d.day, t.hour, t.minute));
                       },
                     ),
                   const SizedBox(height: 12),
@@ -527,8 +536,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                 toast(ctx, 'Pick a date & time first.');
                                 return;
                               }
-                              body['at_ms'] =
-                                  onceAt!.millisecondsSinceEpoch;
+                              body['at_ms'] = onceAt!.millisecondsSinceEpoch;
                             }
                             if (agentCtrl.text.trim().isNotEmpty) {
                               body['agent'] = agentCtrl.text.trim();
@@ -588,8 +596,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           alignment: Alignment.center,
           child: Text(label,
               style: PT.label.copyWith(
-                  fontSize: 13,
-                  color: selected ? P.ink : P.inkSecondary)),
+                  fontSize: 13, color: selected ? P.ink : P.inkSecondary)),
         ),
       ),
     );
@@ -730,7 +737,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 children: [
                   const SheetHandle(),
                   const SizedBox(height: 8),
-                   Text('New template', style: PT.sectionTitle),
+                  Text('New template', style: PT.sectionTitle),
                   const SizedBox(height: 16),
                   TextField(
                     controller: nameCtrl,
@@ -780,8 +787,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       hintText: schedKind == 'every'
                           ? 'e.g. 30m, 2h, 1d'
                           : 'e.g. 0 9 * * *',
-                      helperText:
-                          schedKind == 'cron' ? 'Server time' : null,
+                      helperText: schedKind == 'cron' ? 'Server time' : null,
                     ),
                   ),
                   const SizedBox(height: 20),

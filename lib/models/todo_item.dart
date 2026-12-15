@@ -27,8 +27,9 @@ class TodoItem {
       TodoItem(
         content: content ?? this.content,
         status: status ?? this.status,
-        activeForm:
-            identical(activeForm, _sentinel) ? this.activeForm : activeForm as String?,
+        activeForm: identical(activeForm, _sentinel)
+            ? this.activeForm
+            : activeForm as String?,
       );
 
   /// Next status in the checkbox cycle.

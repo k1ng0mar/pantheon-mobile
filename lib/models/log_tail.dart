@@ -9,10 +9,7 @@ class LogTail {
 
   factory LogTail.fromJson(Map<String, dynamic> j) => LogTail(
         source: j['source'] as String? ?? '',
-        lines: (j['lines'] as List?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            [],
+        lines: (j['lines'] as List?)?.map((e) => e.toString()).toList() ?? [],
         note: j['note'] as String?,
       );
 }

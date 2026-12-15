@@ -74,8 +74,7 @@ class _DesignReviewCardState extends State<DesignReviewCard> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 FutureBuilder<Uint8List?>(
-                  future:
-                      DesignStillCache.stillBytes(widget.api, pick.still),
+                  future: DesignStillCache.stillBytes(widget.api, pick.still),
                   builder: (context, snap) {
                     if (snap.connectionState != ConnectionState.done ||
                         snap.data == null) {

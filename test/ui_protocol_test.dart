@@ -125,8 +125,7 @@ void main() {
       final raw = _formDoc()..['version'] = 99;
       final doc = UiDocument.fromJson(raw);
       expect(doc.isSupported, isFalse);
-      final degraded =
-          UiDocument.unsupportedVersion(doc.id, doc.version);
+      final degraded = UiDocument.unsupportedVersion(doc.id, doc.version);
       final md = degraded.root.component as UiMarkdown;
       expect(md.text, contains('v99'));
       expect(md.text, contains('v1'));
@@ -136,8 +135,16 @@ void main() {
       for (final bad in [
         <String, dynamic>{},
         {'version': 'x', 'id': 1, 'root': null},
-        {'version': 1, 'id': 'x', 'root': {'id': 5}},
-        {'version': 1, 'id': 'x', 'root': {'id': 'r'}},
+        {
+          'version': 1,
+          'id': 'x',
+          'root': {'id': 5}
+        },
+        {
+          'version': 1,
+          'id': 'x',
+          'root': {'id': 'r'}
+        },
       ]) {
         expect(() => UiDocument.fromJson(bad), returnsNormally);
       }
@@ -389,8 +396,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(
           find.widgetWithText(TextFormField, 'API token *'), 's3cr3t');
-      await tester.enterText(
-          find.widgetWithText(TextFormField, 'Count'), '3');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Count'), '3');
       await tester.tap(find.widgetWithText(FilledButton, 'Deploy'));
       await tester.pumpAndSettle();
       expect(got, isNotNull);
@@ -414,8 +420,7 @@ void main() {
             form: formOf(),
             uiId: 'turn1-ui_0',
             revision: 1,
-            onAction: (s) async =>
-                UiSubmitResult.stale('superseded'),
+            onAction: (s) async => UiSubmitResult.stale('superseded'),
           ),
         ),
       ));
@@ -430,8 +435,7 @@ void main() {
       expect(find.textContaining('updated'), findsOneWidget);
     });
 
-    testWidgets('revision change resets form input and state',
-        (tester) async {
+    testWidgets('revision change resets form input and state', (tester) async {
       // Build at revision 1, fill a field, then rebuild the same
       // widget at revision 2 (as a transcript poll would). The old
       // input must not leak into the new revision's submission.
@@ -459,8 +463,7 @@ void main() {
       // The old text is gone after the revision change.
       expect(
           tester
-              .widget<TextFormField>(
-                  find.widgetWithText(TextFormField, 'Note'))
+              .widget<TextFormField>(find.widgetWithText(TextFormField, 'Note'))
               .controller!
               .text,
           isEmpty);
@@ -571,8 +574,7 @@ void main() {
       await tester.tap(find.text('Approve'));
       await tester.pumpAndSettle();
       expect(nonces, hasLength(2));
-      expect(nonces[0], nonces[1],
-          reason: 'retry must reuse the nonce');
+      expect(nonces[0], nonces[1], reason: 'retry must reuse the nonce');
       expect(find.textContaining('Approved'), findsOneWidget);
     });
   });
@@ -582,8 +584,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
           body: UiNodeView(
-            node: UiNode(
-                id: 'r', component: UiUnsupported(type: 'hologram')),
+            node: UiNode(id: 'r', component: UiUnsupported(type: 'hologram')),
             uiId: 'x',
             revision: 1,
             onAction: _never,
@@ -594,21 +595,23 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets('chart shows values without chart dependency',
-        (tester) async {
+    testWidgets('chart shows values without chart dependency', (tester) async {
       final node = UiNode.fromJson({
         'id': 'r',
         'type': 'chart',
         'chart_type': 'bar',
         'labels': ['a', 'b'],
         'series': [
-          {'name': 's', 'values': [1, 2.5]}
+          {
+            'name': 's',
+            'values': [1, 2.5]
+          }
         ],
       });
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
-          body: UiNodeView(
-              node: node, uiId: 'x', revision: 1, onAction: _never),
+          body:
+              UiNodeView(node: node, uiId: 'x', revision: 1, onAction: _never),
         ),
       ));
       expect(find.text('a'), findsOneWidget);

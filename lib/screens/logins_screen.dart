@@ -30,14 +30,17 @@ class _LoginsScreenState extends State<LoginsScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.listLogins());
+    setState(() {
+      _future = widget.api.listLogins();
+    });
   }
 
   Future<void> _add() async {
     final result = await _loginSheet(context, entry: null);
     if (result == null || !mounted) return;
     try {
-      await widget.api.createLogin(result.site, result.username, result.password!);
+      await widget.api
+          .createLogin(result.site, result.username, result.password!);
       if (!mounted) return;
       toast(context, 'Login saved.');
       _load();
@@ -93,8 +96,8 @@ class _LoginsScreenState extends State<LoginsScreen> {
         title: const Text('Website logins'),
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -104,8 +107,7 @@ class _LoginsScreenState extends State<LoginsScreen> {
         backgroundColor: P.accentDeep,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded, weight: 2),
-        label:
-            const Text('Add', style: TextStyle(fontWeight: FontWeight.w600)),
+        label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w600)),
       ),
       body: FutureBuilder<List<LoginEntry>>(
         future: _future,
@@ -176,8 +178,7 @@ class _LoginsScreenState extends State<LoginsScreen> {
                           style: PT.body.copyWith(
                               fontWeight: FontWeight.w600, fontSize: 14)),
                       const SizedBox(height: 2),
-                      Text(e.username,
-                          style: PT.meta.copyWith(fontSize: 12.5)),
+                      Text(e.username, style: PT.meta.copyWith(fontSize: 12.5)),
                     ],
                   ),
                 ),
@@ -232,8 +233,7 @@ class _LoginFormResult {
   final String username;
   final String? password;
 
-  _LoginFormResult(
-      {required this.site, required this.username, this.password});
+  _LoginFormResult({required this.site, required this.username, this.password});
 }
 
 Future<_LoginFormResult?> _loginSheet(BuildContext context,
@@ -328,8 +328,7 @@ Future<_LoginFormResult?> _loginSheet(BuildContext context,
                               : Icons.visibility_off_outlined,
                           color: P.inkSecondary,
                         ),
-                        onPressed: () =>
-                            setSheet(() => obscure = !obscure),
+                        onPressed: () => setSheet(() => obscure = !obscure),
                       ),
                     ),
                   ),

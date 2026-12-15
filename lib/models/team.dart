@@ -47,9 +47,8 @@ class Team {
           .toList(),
       topology: j['topology']?.toString() ?? '',
       leadExpertId: j['lead_expert_id']?.toString() ?? '',
-      lead: lead is Map
-          ? TeamLead.fromJson(lead.cast<String, dynamic>())
-          : null,
+      lead:
+          lead is Map ? TeamLead.fromJson(lead.cast<String, dynamic>()) : null,
       stages: stages
           .whereType<Map>()
           .map((e) => TeamStage.fromJson(e.cast<String, dynamic>()))

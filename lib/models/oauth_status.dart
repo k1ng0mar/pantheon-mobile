@@ -21,9 +21,8 @@ class OAuthProviderStatus {
     return OAuthProviderStatus(
       id: j['id'] as String? ?? 'unknown',
       connected: j['connected'] as bool? ?? false,
-      scopes: rawScopes is List
-          ? rawScopes.whereType<String>().toList()
-          : const [],
+      scopes:
+          rawScopes is List ? rawScopes.whereType<String>().toList() : const [],
       expiresAt: j['expires_at'] is String
           ? DateTime.tryParse(j['expires_at'] as String)
           : null,
@@ -47,8 +46,7 @@ class OAuthProviderStatus {
   }
 
   /// True when a stored token has a known expiry in the past.
-  bool get expired =>
-      expiresAt != null && DateTime.now().isAfter(expiresAt!);
+  bool get expired => expiresAt != null && DateTime.now().isAfter(expiresAt!);
 }
 
 /// OAuth connection status across providers (`GET /api/oauth/status`).

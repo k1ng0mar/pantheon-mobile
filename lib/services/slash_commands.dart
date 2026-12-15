@@ -355,8 +355,8 @@ class SlashCommandDispatcher {
     final name = await _argOrPrompt(arg, 'Checkpoint name', allowEmpty: true);
     if (name == null) return;
     await _guarded(() async {
-      final cp = await host.api.createCheckpoint(host.runId,
-          name: name.isEmpty ? null : name);
+      final cp = await host.api
+          .createCheckpoint(host.runId, name: name.isEmpty ? null : name);
       host.showToast("Checkpoint '${cp.name}' saved.");
     });
   }

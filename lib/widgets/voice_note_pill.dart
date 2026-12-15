@@ -217,7 +217,9 @@ class _VoiceNotePillState extends State<VoiceNotePill> {
         ),
         alignment: Alignment.center,
         child: Icon(icon,
-            size: 22, color: P.inkSecondary, weight: 1.6,
+            size: 22,
+            color: P.inkSecondary,
+            weight: 1.6,
             semanticLabel: tooltip),
       ),
     );

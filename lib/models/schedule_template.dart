@@ -38,8 +38,7 @@ class ScheduleTemplate {
       name: j['name'] as String? ?? '',
       description: j['description'] as String?,
       scheduleType: s['type'] as String? ?? 'every',
-      scheduleDetail:
-          (s['expr'] ?? s['duration'])?.toString() ?? '',
+      scheduleDetail: (s['expr'] ?? s['duration'])?.toString() ?? '',
       vars: vars
           .whereType<Map>()
           .map((e) => TemplateVar.fromJson(e.cast<String, dynamic>()))

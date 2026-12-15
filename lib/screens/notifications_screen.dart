@@ -92,8 +92,7 @@ class NotificationsScreen extends StatelessWidget {
                   dotColor: P.inkFaint,
                   onTap: () => prefs.setQuietHoursEnabled(!enabled),
                   trailing: Switch(
-                      value: enabled,
-                      onChanged: prefs.setQuietHoursEnabled),
+                      value: enabled, onChanged: prefs.setQuietHoursEnabled),
                 ),
                 PRow(
                   title: 'Start',

@@ -106,10 +106,10 @@ class _TodosSheetState extends State<_TodosSheet> {
             const SizedBox(height: 8),
             Row(
               children: [
-                 Text('Session todos', style: PT.sectionTitle),
+                Text('Session todos', style: PT.sectionTitle),
                 const Spacer(),
                 if (_saving)
-                   SizedBox(
+                  SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
@@ -124,7 +124,7 @@ class _TodosSheetState extends State<_TodosSheet> {
                 child: Text(_error!, style: PT.small.copyWith(color: P.err)),
               )
             else if (_todos == null)
-               Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Center(
                   child: SizedBox(
@@ -136,7 +136,7 @@ class _TodosSheetState extends State<_TodosSheet> {
                 ),
               )
             else if (_todos!.isEmpty)
-               Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Text('No todos yet. Add the first one below.',
                     style: PT.small, textAlign: TextAlign.center),
@@ -160,8 +160,8 @@ class _TodosSheetState extends State<_TodosSheet> {
                     style: PT.body,
                     decoration: const InputDecoration(
                       hintText: 'New todo…',
-                      contentPadding: EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 12),
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     ),
                   ),
                 ),
@@ -220,8 +220,7 @@ class _TodosSheetState extends State<_TodosSheet> {
               child: t.done
                   ? Icon(Icons.check_rounded, size: 16, color: P.ok)
                   : t.status == 'in_progress'
-                      ?  Icon(Icons.remove_rounded,
-                          size: 16, color: P.accent)
+                      ? Icon(Icons.remove_rounded, size: 16, color: P.accent)
                       : null,
             ),
           ),
@@ -236,8 +235,7 @@ class _TodosSheetState extends State<_TodosSheet> {
                     style: PT.rowTitle.copyWith(
                       fontSize: 14,
                       color: t.done ? P.inkFaint : P.ink,
-                      decoration:
-                          t.done ? TextDecoration.lineThrough : null,
+                      decoration: t.done ? TextDecoration.lineThrough : null,
                     ),
                   ),
                   if (t.status == 'in_progress' &&
@@ -250,8 +248,8 @@ class _TodosSheetState extends State<_TodosSheet> {
             ),
           ),
           IconButton(
-            icon:  Icon(Icons.delete_outline_rounded,
-                size: 18, color: P.inkFaint),
+            icon:
+                Icon(Icons.delete_outline_rounded, size: 18, color: P.inkFaint),
             onPressed: () => _remove(i),
           ),
         ],

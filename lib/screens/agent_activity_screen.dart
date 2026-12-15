@@ -112,8 +112,8 @@ class _AgentActivityScreenState extends State<AgentActivityScreen> {
                 Flexible(
                   child: Text(
                     _statusLine(run),
-                    style: PT.body
-                        .copyWith(fontSize: 14.5, color: P.inkSecondary),
+                    style:
+                        PT.body.copyWith(fontSize: 14.5, color: P.inkSecondary),
                     textAlign: TextAlign.center,
                   ),
                 ),

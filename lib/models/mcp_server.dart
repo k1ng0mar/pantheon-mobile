@@ -30,10 +30,9 @@ class McpServer {
         command: j['command'] as String?,
         args: (j['args'] as List?)?.map((e) => e.toString()).toList() ?? [],
         url: j['url'] as String?,
-        requiresEnv: (j['requires_env'] as List?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            [],
+        requiresEnv:
+            (j['requires_env'] as List?)?.map((e) => e.toString()).toList() ??
+                [],
         enabled: j['enabled'] as bool? ?? true,
         readiness: j['readiness'] as String? ?? 'unknown',
         approved: j['approved'] as bool? ?? false,

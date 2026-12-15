@@ -161,12 +161,11 @@ class _GateReportSheet extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.priority_high_rounded,
-                          size: 14, color: P.err),
+                      Icon(Icons.priority_high_rounded, size: 14, color: P.err),
                       const SizedBox(width: 6),
                       Expanded(
-                        child: Text(item,
-                            style: PT.small.copyWith(color: P.ink)),
+                        child:
+                            Text(item, style: PT.small.copyWith(color: P.ink)),
                       ),
                     ],
                   ),
@@ -236,7 +235,8 @@ class _CountRow extends StatelessWidget {
   final String value;
   final Color tone;
 
-  const _CountRow({required this.label, required this.value, required this.tone});
+  const _CountRow(
+      {required this.label, required this.value, required this.tone});
 
   @override
   Widget build(BuildContext context) {
@@ -245,11 +245,11 @@ class _CountRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-              child: Text(label,
-                  style: PT.small.copyWith(color: P.inkSecondary))),
+              child:
+                  Text(label, style: PT.small.copyWith(color: P.inkSecondary))),
           Text(value,
-              style: PT.body.copyWith(
-                  color: tone, fontWeight: FontWeight.w600)),
+              style:
+                  PT.body.copyWith(color: tone, fontWeight: FontWeight.w600)),
         ],
       ),
     );

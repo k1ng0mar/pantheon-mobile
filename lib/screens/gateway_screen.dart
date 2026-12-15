@@ -32,7 +32,9 @@ class _GatewayScreenState extends State<GatewayScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.gatewayStatus());
+    setState(() {
+      _future = widget.api.gatewayStatus();
+    });
   }
 
   Future<void> _restart() async {
@@ -65,8 +67,8 @@ class _GatewayScreenState extends State<GatewayScreen> {
         title: const Text('Gateway'),
         actions: [
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -75,8 +77,7 @@ class _GatewayScreenState extends State<GatewayScreen> {
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
-            return  Center(
-                child: CircularProgressIndicator(color: P.accent));
+            return Center(child: CircularProgressIndicator(color: P.accent));
           }
           if (snap.hasError) {
             return EmptyState(
@@ -108,8 +109,7 @@ class _GatewayScreenState extends State<GatewayScreen> {
                               color: g.running
                                   ? P.ok.withValues(alpha: 0.12)
                                   : P.inkFaint.withValues(alpha: 0.12),
-                              borderRadius:
-                                  BorderRadius.circular(P.r14),
+                              borderRadius: BorderRadius.circular(P.r14),
                             ),
                             child: Icon(
                               Icons.hub_rounded,
@@ -121,13 +121,9 @@ class _GatewayScreenState extends State<GatewayScreen> {
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                    g.running
-                                        ? 'Running'
-                                        : 'Not running',
+                                Text(g.running ? 'Running' : 'Not running',
                                     style: PT.sectionTitle),
                                 const SizedBox(height: 2),
                                 Text(
@@ -145,8 +141,7 @@ class _GatewayScreenState extends State<GatewayScreen> {
                               height: 12,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                border: Border.all(
-                                    color: P.inkFaint, width: 2),
+                                border: Border.all(color: P.inkFaint, width: 2),
                               ),
                             ),
                         ],

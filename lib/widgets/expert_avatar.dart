@@ -23,11 +23,8 @@ Color hexColor(String? hex) {
 /// Initials for an avatar circle: first letters of the first two words,
 /// uppercased ("Ava Stone" → "AS").
 String initialsOf(String name) {
-  final parts = name
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((p) => p.isNotEmpty)
-      .toList();
+  final parts =
+      name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
   if (parts.isEmpty) return '?';
   final first = parts.first[0];
   final second = parts.length > 1 ? parts[1][0] : '';

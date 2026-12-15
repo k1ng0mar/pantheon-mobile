@@ -30,7 +30,9 @@ class _KeysScreenState extends State<KeysScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.envKeys());
+    setState(() {
+      _future = widget.api.envKeys();
+    });
   }
 
   Future<void> _add() async {
@@ -98,8 +100,8 @@ class _KeysScreenState extends State<KeysScreen> {
         title: const Text('Keys'),
         actions: [
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -109,8 +111,7 @@ class _KeysScreenState extends State<KeysScreen> {
         backgroundColor: P.accentDeep,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded, weight: 2),
-        label:
-            const Text('Add', style: TextStyle(fontWeight: FontWeight.w600)),
+        label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w600)),
       ),
       body: FutureBuilder<List<EnvKey>>(
         future: _future,
@@ -168,11 +169,9 @@ class _KeysScreenState extends State<KeysScreen> {
                 if (k.shadowedByProcessEnv)
                   const Padding(
                     padding: EdgeInsets.only(right: 8),
-                    child:
-                        StatusChip(label: 'SHADOWED', color: P.warn),
+                    child: StatusChip(label: 'SHADOWED', color: P.warn),
                   ),
-                Text(k.redacted,
-                    style: PT.mono.copyWith(color: P.inkFaint)),
+                Text(k.redacted, style: PT.mono.copyWith(color: P.inkFaint)),
               ],
             ),
             if (k.usedBy.isNotEmpty) ...[

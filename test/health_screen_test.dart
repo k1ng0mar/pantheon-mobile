@@ -143,8 +143,7 @@ void main() {
     expect(find.text('Unknown'), findsOneWidget);
   });
 
-  testWidgets('tapping a subsystem opens its check drill-down',
-      (tester) async {
+  testWidgets('tapping a subsystem opens its check drill-down', (tester) async {
     await _pump(tester, HealthScreen(api: _FakeApi()));
 
     await tester.scrollUntilVisible(find.text('Models & providers'), 300);
@@ -152,19 +151,15 @@ void main() {
     await tester.tap(find.text('Models & providers'));
     await tester.pumpAndSettle();
 
-    expect(
-        find.text(
-            'Default: credential OPENAI_API_KEY is not configured'),
+    expect(find.text('Default: credential OPENAI_API_KEY is not configured'),
         findsOneWidget);
-    expect(
-        find.text('Live authentication probe requires a newer dashboard.'),
+    expect(find.text('Live authentication probe requires a newer dashboard.'),
         findsOneWidget);
 
     // Expanding the failed check reveals remediation.
-    await tester.tap(find.text(
-        'Default: credential OPENAI_API_KEY is not configured'));
+    await tester
+        .tap(find.text('Default: credential OPENAI_API_KEY is not configured'));
     await tester.pumpAndSettle();
-    expect(find.text('Add OPENAI_API_KEY under More → Keys.'),
-        findsOneWidget);
+    expect(find.text('Add OPENAI_API_KEY under More → Keys.'), findsOneWidget);
   });
 }

@@ -8,8 +8,6 @@ class RunProject {
 
   factory RunProject.fromJson(Map<String, dynamic> j) => RunProject(
         name: j['name'] as String? ?? '',
-        runs: ((j['runs'] as List?) ?? const [])
-            .whereType<String>()
-            .toList(),
+        runs: ((j['runs'] as List?) ?? const []).whereType<String>().toList(),
       );
 }

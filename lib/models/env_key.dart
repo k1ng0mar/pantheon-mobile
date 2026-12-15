@@ -17,11 +17,8 @@ class EnvKey {
   factory EnvKey.fromJson(Map<String, dynamic> j) => EnvKey(
         key: j['key'] as String? ?? '',
         redacted: j['redacted'] as String? ?? '••••',
-        usedBy: (j['used_by'] as List?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            [],
-        shadowedByProcessEnv:
-            j['shadowed_by_process_env'] as bool? ?? false,
+        usedBy:
+            (j['used_by'] as List?)?.map((e) => e.toString()).toList() ?? [],
+        shadowedByProcessEnv: j['shadowed_by_process_env'] as bool? ?? false,
       );
 }

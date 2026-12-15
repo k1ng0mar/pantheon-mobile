@@ -163,41 +163,42 @@ class MessageContent extends StatelessWidget {
     );
   }
 
-  Widget _menuBuilder(BuildContext context, EditableTextState editableTextState) {
-        final value = editableTextState.currentTextEditingValue;
-        final selection = value.selection;
-        // Selection offsets map to the rendered text, so copy from the
-        // live value rather than the raw markdown source.
-        final selected = selection.isValid && !selection.isCollapsed
-            ? selection.textInside(value.text)
-            : value.text;
-        return AdaptiveTextSelectionToolbar.buttonItems(
-          anchors: editableTextState.contextMenuAnchors,
-          buttonItems: [
-            ContextMenuButtonItem(
-              label: 'Copy',
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: selected));
-                editableTextState.hideToolbar();
-              },
-            ),
-            ContextMenuButtonItem(
-              label: 'Copy Markdown',
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: text));
-                editableTextState.hideToolbar();
-              },
-            ),
-            if (onQuote != null)
-              ContextMenuButtonItem(
-                label: 'Quote in reply',
-                onPressed: () {
-                  editableTextState.hideToolbar();
-                  onQuote!(text);
-                },
-              ),
-          ],
-        );
+  Widget _menuBuilder(
+      BuildContext context, EditableTextState editableTextState) {
+    final value = editableTextState.currentTextEditingValue;
+    final selection = value.selection;
+    // Selection offsets map to the rendered text, so copy from the
+    // live value rather than the raw markdown source.
+    final selected = selection.isValid && !selection.isCollapsed
+        ? selection.textInside(value.text)
+        : value.text;
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: editableTextState.contextMenuAnchors,
+      buttonItems: [
+        ContextMenuButtonItem(
+          label: 'Copy',
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: selected));
+            editableTextState.hideToolbar();
+          },
+        ),
+        ContextMenuButtonItem(
+          label: 'Copy Markdown',
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: text));
+            editableTextState.hideToolbar();
+          },
+        ),
+        if (onQuote != null)
+          ContextMenuButtonItem(
+            label: 'Quote in reply',
+            onPressed: () {
+              editableTextState.hideToolbar();
+              onQuote!(text);
+            },
+          ),
+      ],
+    );
   }
 }
 
@@ -230,13 +231,11 @@ class _WritingCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               children: [
                 Text('WRITING',
-                    style: PT.monoEyebrow
-                        .copyWith(color: P.inkSecondary)),
+                    style: PT.monoEyebrow.copyWith(color: P.inkSecondary)),
                 const Spacer(),
                 GestureDetector(
                   onTap: () {

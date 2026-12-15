@@ -30,7 +30,9 @@ class _PluginsScreenState extends State<PluginsScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.plugins());
+    setState(() {
+      _future = widget.api.plugins();
+    });
   }
 
   String _key(Plugin p) => '${p.kind}:${p.name}';
@@ -129,8 +131,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
                     children: [
                       Expanded(
                         child: TonalButton(
-                            label: 'Cancel',
-                            onTap: () => Navigator.pop(ctx)),
+                            label: 'Cancel', onTap: () => Navigator.pop(ctx)),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -141,8 +142,8 @@ class _PluginsScreenState extends State<PluginsScreen> {
                               : () async {
                                   final url = urlCtrl.text.trim();
                                   if (url.isEmpty) {
-                                    setSheet(() => urlError =
-                                        'Enter a plugin URL first.');
+                                    setSheet(() =>
+                                        urlError = 'Enter a plugin URL first.');
                                     return;
                                   }
                                   setSheet(() => busy = true);
@@ -237,7 +238,10 @@ class _PluginsScreenState extends State<PluginsScreen> {
 
     var ack = false;
     // Malicious findings are listed expanded from the start.
-    final expanded = <int>{if (isMalicious) for (var i = 0; i < findings.length; i++) i};
+    final expanded = <int>{
+      if (isMalicious)
+        for (var i = 0; i < findings.length; i++) i
+    };
 
     await showPSheet<void>(
       context,
@@ -262,8 +266,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
                   children: [
                     Expanded(
                       child: Text(name,
-                          style:
-                              PT.mono.copyWith(color: P.ink, fontSize: 14)),
+                          style: PT.mono.copyWith(color: P.ink, fontSize: 14)),
                     ),
                     StatusChip(label: kind.toUpperCase(), color: P.info),
                   ],
@@ -276,13 +279,12 @@ class _PluginsScreenState extends State<PluginsScreen> {
                 Text('SCAN RESULT', style: PT.overline),
                 const SizedBox(height: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
                     color: scanColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(P.r12),
-                    border:
-                        Border.all(color: scanColor.withValues(alpha: 0.5)),
+                    border: Border.all(color: scanColor.withValues(alpha: 0.5)),
                   ),
                   child: Row(
                     children: [
@@ -451,8 +453,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
                     ),
                   Expanded(
                     child: Text(rule,
-                        style: PT.mono
-                            .copyWith(color: P.ink, fontSize: 12)),
+                        style: PT.mono.copyWith(color: P.ink, fontSize: 12)),
                   ),
                   Icon(
                       expanded
@@ -464,8 +465,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
               ),
               if (expanded) ...[
                 const SizedBox(height: 8),
-                if (desc != null && desc.isNotEmpty)
-                  Text(desc, style: PT.meta),
+                if (desc != null && desc.isNotEmpty) Text(desc, style: PT.meta),
                 if (file != null && file.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(line != null ? '$file:$line' : file, style: PT.faint),
@@ -491,8 +491,8 @@ class _PluginsScreenState extends State<PluginsScreen> {
             onPressed: _import,
           ),
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -550,8 +550,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
 
   Widget _card(Plugin p) {
     final busy = _busy.contains(_key(p));
-    final statusColor =
-        !p.enabled ? P.inkFaint : (!p.approved ? P.warn : P.ok);
+    final statusColor = !p.enabled ? P.inkFaint : (!p.approved ? P.warn : P.ok);
     final statusLabel =
         !p.enabled ? 'DISABLED' : (!p.approved ? 'PENDING' : 'ACTIVE');
     return Padding(
@@ -585,7 +584,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
             ],
             const SizedBox(height: 10),
             if (busy)
-               SizedBox(
+              SizedBox(
                 height: 36,
                 child: Center(
                     child: SizedBox(

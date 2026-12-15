@@ -95,6 +95,7 @@ class AppearanceScreen extends StatelessWidget {
               valueListenable: prefs.bodyFont,
               builder: (_, font, __) => SegmentedButton<String>(
                 segments: const [
+                  ButtonSegment(value: 'Satoshi', label: Text('Satoshi')),
                   ButtonSegment(value: 'Inter', label: Text('Inter')),
                   ButtonSegment(
                       value: 'SpaceGrotesk', label: Text('Space Grotesk')),
@@ -120,8 +121,8 @@ class AppearanceScreen extends StatelessWidget {
                       max: 1.4,
                       divisions: 12,
                       label: '${(scale * 100).round()}%',
-                      onChanged: (v) => prefs.setTextScale(
-                          double.parse(v.toStringAsFixed(2))),
+                      onChanged: (v) => prefs
+                          .setTextScale(double.parse(v.toStringAsFixed(2))),
                     ),
                   ),
                   Text('A', style: PT.rowTitle),
@@ -211,8 +212,8 @@ class AppearanceScreen extends StatelessWidget {
                   subtitle: 'Show a time under each message',
                   dotColor: P.info,
                   onTap: () => prefs.setShowTimestamps(!show),
-                  trailing: Switch(
-                      value: show, onChanged: prefs.setShowTimestamps),
+                  trailing:
+                      Switch(value: show, onChanged: prefs.setShowTimestamps),
                 ),
               ],
             ),
@@ -244,8 +245,8 @@ class AppearanceScreen extends StatelessWidget {
                   subtitle: 'Day separator rows in chat',
                   dotColor: P.info,
                   onTap: () => prefs.setDateDividers(!dividers),
-                  trailing: Switch(
-                      value: dividers, onChanged: prefs.setDateDividers),
+                  trailing:
+                      Switch(value: dividers, onChanged: prefs.setDateDividers),
                 ),
               ],
             ),
@@ -318,31 +319,27 @@ class AppearanceScreen extends StatelessWidget {
           const Overline('Density'),
           ValueListenableBuilder<bool>(
             valueListenable: prefs.compactDensity,
-            builder: (_, compact, __) => PRowCard(
-              rows: [
-                PRow(
-                  title: 'Comfortable',
-                  subtitle: 'Roomier rows and spacing',
-                  dotColor: P.ok,
-                  onTap: () => prefs.setCompactDensity(false),
-                  trailing: Radio<bool>(
-                    value: false,
-                    groupValue: compact,
-                    onChanged: (_) => prefs.setCompactDensity(false),
+            builder: (_, compact, __) => RadioGroup<bool>(
+              groupValue: compact,
+              onChanged: (v) => prefs.setCompactDensity(v ?? false),
+              child: PRowCard(
+                rows: [
+                  PRow(
+                    title: 'Comfortable',
+                    subtitle: 'Roomier rows and spacing',
+                    dotColor: P.ok,
+                    onTap: () => prefs.setCompactDensity(false),
+                    trailing: const Radio<bool>(value: false),
                   ),
-                ),
-                PRow(
-                  title: 'Compact',
-                  subtitle: 'Denser rows, more on screen',
-                  dotColor: P.info,
-                  onTap: () => prefs.setCompactDensity(true),
-                  trailing: Radio<bool>(
-                    value: true,
-                    groupValue: compact,
-                    onChanged: (_) => prefs.setCompactDensity(true),
+                  PRow(
+                    title: 'Compact',
+                    subtitle: 'Denser rows, more on screen',
+                    dotColor: P.info,
+                    onTap: () => prefs.setCompactDensity(true),
+                    trailing: const Radio<bool>(value: true),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           const Overline('Motion & feedback'),
@@ -355,8 +352,8 @@ class AppearanceScreen extends StatelessWidget {
                   subtitle: 'Disable entrance animations and transitions',
                   dotColor: P.warn,
                   onTap: () => prefs.setReduceMotion(!reduce),
-                  trailing: Switch(
-                      value: reduce, onChanged: prefs.setReduceMotion),
+                  trailing:
+                      Switch(value: reduce, onChanged: prefs.setReduceMotion),
                 ),
               ],
             ),
@@ -442,8 +439,7 @@ class _AgentProfileRowState extends State<_AgentProfileRow> {
           ),
           if (path != null)
             TextButton(
-              onPressed: () =>
-                  AppPreferences.instance.setAgentAvatarPath(null),
+              onPressed: () => AppPreferences.instance.setAgentAvatarPath(null),
               child: Text('Remove', style: PT.label.copyWith(color: P.warn)),
             ),
           TonalButton(
@@ -476,8 +472,8 @@ class _HexColorFieldState extends State<_HexColorField> {
 
   static String _hexOf(Color? c) {
     if (c == null) return '';
-    final v = c.value.toRadixString(16).padLeft(8, '0').toUpperCase();
-    return '#${c.alpha == 0xFF ? v.substring(2) : v}';
+    final v = c.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase();
+    return '#${(c.a * 255).round() == 0xFF ? v.substring(2) : v}';
   }
 
   static Color? _parse(String s) {
@@ -550,8 +546,8 @@ class _HexColorFieldState extends State<_HexColorField> {
                 decoration: InputDecoration(
                   hintText: '#8B5CFF',
                   errorText: _error,
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 10),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
                 onSubmitted: (_) => _apply(),
               ),

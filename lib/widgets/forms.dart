@@ -57,15 +57,13 @@ Future<String?> promptText(
                 children: [
                   Expanded(
                     child: TonalButton(
-                        label: 'Cancel',
-                        onTap: () => Navigator.pop(context)),
+                        label: 'Cancel', onTap: () => Navigator.pop(context)),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: GradientButton(
                       label: confirmLabel,
-                      onTap: () =>
-                          Navigator.pop(context, ctrl.text.trim()),
+                      onTap: () => Navigator.pop(context, ctrl.text.trim()),
                     ),
                   ),
                 ],
@@ -74,8 +72,7 @@ Future<String?> promptText(
           ),
         ),
       ),
-    ).then((v) =>
-        (v == null || (v.isEmpty && !allowEmpty)) ? null : v);
+    ).then((v) => (v == null || (v.isEmpty && !allowEmpty)) ? null : v);
   } finally {
     ctrl.dispose();
   }
@@ -184,8 +181,8 @@ class _DangerButton extends StatelessWidget {
           border: Border.all(color: color.withValues(alpha: 0.5)),
         ),
         alignment: Alignment.center,
-        child: Text(label,
-            style: PT.label.copyWith(color: color, fontSize: 15)),
+        child:
+            Text(label, style: PT.label.copyWith(color: color, fontSize: 15)),
       ),
     );
   }
@@ -206,7 +203,8 @@ void toastError(BuildContext context, Object e) {
 /// Microphone-permission denial sheet: explains the block and offers a
 /// one-tap path to the OS app settings. Use instead of a bare toast
 /// wherever recording is gated on mic permission.
-Future<void> micDeniedSheet(BuildContext context, {required String what}) async {
+Future<void> micDeniedSheet(BuildContext context,
+    {required String what}) async {
   await showPSheet(
     context,
     SafeArea(
@@ -277,9 +275,7 @@ class PStepper extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: Icon(icon,
-              size: 18,
-              color: disabled ? P.inkFaint : P.ink,
-              weight: 2),
+              size: 18, color: disabled ? P.inkFaint : P.ink, weight: 2),
         ),
       );
     }
@@ -290,8 +286,8 @@ class PStepper extends StatelessWidget {
         step(Icons.remove_rounded, value - 1, value <= min),
         SizedBox(
           width: 44,
-          child: Text('$value',
-              textAlign: TextAlign.center, style: PT.rowTitle),
+          child:
+              Text('$value', textAlign: TextAlign.center, style: PT.rowTitle),
         ),
         step(Icons.add_rounded, value + 1, value >= max),
       ],

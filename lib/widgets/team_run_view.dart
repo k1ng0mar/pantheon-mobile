@@ -134,8 +134,7 @@ class _ExpertMessage extends StatelessWidget {
               MemberAvatar(name: name, colorHex: colorHex, size: 30),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(name,
-                    style: PT.rowTitle.copyWith(fontSize: 13.5)),
+                child: Text(name, style: PT.rowTitle.copyWith(fontSize: 13.5)),
               ),
               if (isLead)
                 Container(
@@ -143,8 +142,7 @@ class _ExpertMessage extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                        color: P.accent.withValues(alpha: 0.5)),
+                    border: Border.all(color: P.accent.withValues(alpha: 0.5)),
                   ),
                   child: Text('LEAD',
                       style: PT.label.copyWith(
@@ -307,6 +305,7 @@ class _TeamRunViewState extends State<TeamRunView> {
     void push(String n) {
       if (n.isNotEmpty && !names.contains(n)) names.add(n);
     }
+
     push(leadAgent['name']?.toString() ?? '');
     for (final s in stages) {
       final members = (s as Map)['members'] as List? ?? [];
@@ -403,8 +402,7 @@ class _TeamRunViewState extends State<TeamRunView> {
                     ? P.accent
                     : P.inkMuted;
             return Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
                 color: current ? P.accentSoft : Colors.transparent,
@@ -459,16 +457,14 @@ class _TeamRunViewState extends State<TeamRunView> {
       final s = stages[i] as Map;
       final members =
           ((s['members'] as List?) ?? []).map((e) => e.toString()).toList();
-      final shown =
-          members.where((n) => byName.containsKey(n)).toList();
+      final shown = members.where((n) => byName.containsKey(n)).toList();
       if (shown.isEmpty) continue;
       widgets.add(Padding(
         padding: const EdgeInsets.only(top: 6, bottom: 8),
         child: Row(
           children: [
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
                 color: i == stageIdx ? P.accentSoft : P.tonal,
@@ -501,8 +497,9 @@ class _TeamRunViewState extends State<TeamRunView> {
       }
       if (i + 1 < stages.length) {
         final next = stages[i + 1] as Map;
-        final nextMembers =
-            ((next['members'] as List?) ?? []).map((e) => e.toString()).toList();
+        final nextMembers = ((next['members'] as List?) ?? [])
+            .map((e) => e.toString())
+            .toList();
         if (nextMembers.isNotEmpty) {
           widgets.add(_HandoffRow(
             label: 'stage ${i + 1} hands off to stage ${i + 2}',
@@ -559,8 +556,7 @@ class _TeamRunViewState extends State<TeamRunView> {
 
   /// A log line with @-mention chips for every expert named in it.
   Widget _logLine(String line, List<String> names, Color color) {
-    final sorted = names.toList()
-      ..sort((a, b) => b.length.compareTo(a.length));
+    final sorted = names.toList()..sort((a, b) => b.length.compareTo(a.length));
     final spans = <InlineSpan>[];
     var rest = line;
     while (rest.isNotEmpty) {

@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:pantheon_mobile/models/approval.dart';
 import 'package:pantheon_mobile/models/models.dart';
 import 'package:pantheon_mobile/services/pantheon_api.dart';
 import 'package:pantheon_mobile/services/slash_commands.dart';
@@ -25,8 +24,7 @@ class _FakeApi extends PantheonApi {
   Future<List<Approval>> approvals() async => pending;
 
   @override
-  Future<void> decideApproval(String id, bool grant,
-      {String? mode}) async {
+  Future<void> decideApproval(String id, bool grant, {String? mode}) async {
     decided.add((id, grant));
   }
 
@@ -99,8 +97,7 @@ class _FakeApi extends PantheonApi {
   Future<Checkpoint> createCheckpoint(String id, {String? name}) async {
     if (checkpointError != null) throw checkpointError!;
     lastCheckpointName = name;
-    return createdCheckpoint ??
-        Checkpoint(name: name ?? 'auto-1', turnNo: 3);
+    return createdCheckpoint ?? Checkpoint(name: name ?? 'auto-1', turnNo: 3);
   }
 
   RestoreResult? restoreResult;
@@ -143,8 +140,7 @@ class _FakeApi extends PantheonApi {
   Object? bgError;
 
   @override
-  Future<BackgroundTask> startBackgroundTask(
-      String id, String prompt) async {
+  Future<BackgroundTask> startBackgroundTask(String id, String prompt) async {
     if (bgError != null) throw bgError!;
     startedPrompt = prompt;
     return startedTask ??
@@ -172,6 +168,7 @@ class _FakeHost implements SlashCommandHost {
   _FakeHost(this._api);
 
   List<ChatCommand> commands = ChatCommand.fallbackChatCommands;
+  @override
   String runId = 'r1';
 
   final List<String> toasts = [];
@@ -249,16 +246,14 @@ class _FakeHost implements SlashCommandHost {
   Future<void> steerSend(String text) async => steered.add(text);
 
   @override
-  Future<String?> promptFor(String title,
-      {bool allowEmpty = false}) async {
+  Future<String?> promptFor(String title, {bool allowEmpty = false}) async {
     promptAllowEmpty = allowEmpty;
     return promptAnswer;
   }
 
   @override
   Future<bool> confirm(String title, String body,
-          {String confirmLabel = 'Confirm',
-          bool destructive = false}) async {
+      {String confirmLabel = 'Confirm', bool destructive = false}) async {
     confirmTitles.add(title);
     this.confirmLabel = confirmLabel;
     confirmDestructive = destructive;
@@ -290,8 +285,7 @@ class _FakeHost implements SlashCommandHost {
   }
 }
 
-Approval _approval(String id) =>
-    Approval(id: id, runId: 'r1', runCreatedMs: 0);
+Approval _approval(String id) => Approval(id: id, runId: 'r1', runCreatedMs: 0);
 
 void main() {
   group('ChatCommand catalog', () {
@@ -342,8 +336,7 @@ void main() {
         const ChatCommand(name: 'yank', desc: 'copy last answer'),
         const ChatCommand(name: 'stats', desc: 'usage stats'),
       ]);
-      expect(
-          merged.map((c) => c.name), ['yank', 'stats', 'cancel', 'mode']);
+      expect(merged.map((c) => c.name), ['yank', 'stats', 'cancel', 'mode']);
     });
 
     test('mergeWithMobile never duplicates a backend-listed mobile command',
@@ -431,7 +424,8 @@ void main() {
       final host = _FakeHost(api)
         ..messages.add(SlashChatMessage(
             role: 'assistant',
-            content: 'first:\n```dart\nprint(1);\n```\nsecond:\n```dart\nprint(2);\n```'));
+            content:
+                'first:\n```dart\nprint(1);\n```\nsecond:\n```dart\nprint(2);\n```'));
       await SlashCommandDispatcher(host).dispatch('yank', '2');
       expect(host.copied, 'print(2);');
       expect(host.toasts, ['Copied code block 2.']);
@@ -461,7 +455,8 @@ void main() {
     test('/remember stores a plain memory', () async {
       final api = _FakeApi();
       final host = _FakeHost(api);
-      await SlashCommandDispatcher(host).dispatch('remember', 'the sky is blue');
+      await SlashCommandDispatcher(host)
+          .dispatch('remember', 'the sky is blue');
       expect(api.memoryText, 'the sky is blue');
       expect(api.memoryKind, isNull);
       expect(host.toasts, ['Remembered.']);
@@ -574,8 +569,7 @@ void main() {
 
     test('declined confirm does nothing', () async {
       final api = _FakeApi()
-        ..rewindResult =
-            const RewindResult(rewoundTurnId: 't9', draft: 'x');
+        ..rewindResult = const RewindResult(rewoundTurnId: 't9', draft: 'x');
       final host = _FakeHost(api)..confirmAnswer = false;
       await SlashCommandDispatcher(host).dispatch('undo', '');
       expect(host.hideLastTurnCalls, 0);
@@ -624,8 +618,7 @@ void main() {
       expect(host.toasts.single, contains('canceled'));
     });
 
-    test('reset without a canceled turn still toasts the kept state',
-        () async {
+    test('reset without a canceled turn still toasts the kept state', () async {
       final host = _FakeHost(_FakeApi());
       await SlashCommandDispatcher(host).dispatch('reset', '');
       expect(host.clearTranscriptCalls, 1);

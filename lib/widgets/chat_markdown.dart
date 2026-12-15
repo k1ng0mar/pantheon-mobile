@@ -62,8 +62,8 @@ class ChatMarkdown extends StatelessWidget {
         final url = m.group(5)!;
         spans.add(TextSpan(
           text: m.group(4),
-          style: TextStyle(
-              color: P.accent, decoration: TextDecoration.underline),
+          style:
+              TextStyle(color: P.accent, decoration: TextDecoration.underline),
           recognizer: TapGestureRecognizer()..onTap = () => _openUrl(url),
         ));
       } else {
@@ -175,14 +175,18 @@ class ChatMarkdown extends StatelessWidget {
   }
 
   Widget _heading(int level, String raw) {
-    final size = level == 1 ? 20.0 : level == 2 ? 17.0 : 15.0;
+    final size = level == 1
+        ? 20.0
+        : level == 2
+            ? 17.0
+            : 15.0;
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 6),
       child: SelectableText.rich(
         TextSpan(
           children: _inline(raw.trim()),
-          style: textStyle.copyWith(
-              fontSize: size, fontWeight: FontWeight.w700),
+          style:
+              textStyle.copyWith(fontSize: size, fontWeight: FontWeight.w700),
         ),
         contextMenuBuilder: contextMenuBuilder,
       ),
@@ -212,8 +216,7 @@ class ChatMarkdown extends StatelessWidget {
                   ),
                   Expanded(
                     child: SelectableText.rich(
-                      TextSpan(
-                          children: _inline(it.text), style: textStyle),
+                      TextSpan(children: _inline(it.text), style: textStyle),
                       contextMenuBuilder: contextMenuBuilder,
                     ),
                   ),
@@ -236,17 +239,14 @@ class ChatMarkdown extends StatelessWidget {
     }
 
     TableRow row(List<String> cells, {required bool head}) {
-      final style = head
-          ? textStyle.copyWith(fontWeight: FontWeight.w700)
-          : textStyle;
+      final style =
+          head ? textStyle.copyWith(fontWeight: FontWeight.w700) : textStyle;
       return TableRow(
-        decoration:
-            head ? BoxDecoration(color: P.tonal) : null,
+        decoration: head ? BoxDecoration(color: P.tonal) : null,
         children: [
           for (final c in pad(cells))
             Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Text.rich(
                 TextSpan(children: _inline(c), style: style),
               ),

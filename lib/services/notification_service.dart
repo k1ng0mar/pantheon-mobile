@@ -36,8 +36,7 @@ class NotificationService {
     if (_ready) return;
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const ios = DarwinInitializationSettings();
-    const settings =
-        InitializationSettings(android: android, iOS: ios);
+    const settings = InitializationSettings(android: android, iOS: ios);
     await _plugin.initialize(settings);
     _ready = true;
   }
@@ -92,8 +91,7 @@ class NotificationService {
         android: AndroidNotificationDetails(
           'pantheon_events',
           'Pantheon events',
-          channelDescription:
-              'Run, approval, schedule and nightly alerts',
+          channelDescription: 'Run, approval, schedule and nightly alerts',
           playSound: sound,
           enableVibration: sound,
         ),

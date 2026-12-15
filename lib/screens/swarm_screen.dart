@@ -58,7 +58,8 @@ class _SwarmView {
       status: j['status']?.toString() ?? 'running',
       round: (j['round'] as num?)?.toInt() ?? 1,
       agents: agents,
-      verdict: v is Map ? _SwarmVerdict.fromJson(v.cast<String, dynamic>()) : null,
+      verdict:
+          v is Map ? _SwarmVerdict.fromJson(v.cast<String, dynamic>()) : null,
     );
   }
 }
@@ -186,8 +187,7 @@ class _SwarmScreenState extends State<SwarmScreen> {
     _poll = null;
   }
 
-  bool _isLive(String status) =>
-      status == 'running' || status == 'judging';
+  bool _isLive(String status) => status == 'running' || status == 'judging';
 
   Future<void> _pollOnce() async {
     final id = _swarmId;
@@ -317,14 +317,13 @@ class _SwarmScreenState extends State<SwarmScreen> {
         actions: [
           if (live)
             IconButton(
-              icon: Icon(Icons.add_rounded,
-                  color: P.inkSecondary, weight: 1.6),
+              icon: Icon(Icons.add_rounded, color: P.inkSecondary, weight: 1.6),
               tooltip: 'New task',
               onPressed: _newTask,
             ),
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: () => live ? _pollOnce() : _loadProfiles(),
           ),
         ],
@@ -446,8 +445,8 @@ class _SwarmScreenState extends State<SwarmScreen> {
                 style: PT.meta),
           ),
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _loadProfiles,
           ),
         ],
@@ -471,8 +470,8 @@ class _SwarmScreenState extends State<SwarmScreen> {
   Widget _profileChip(String name, String? avatar) {
     final sel = _selected.contains(name);
     return GestureDetector(
-      onTap: () => setState(
-          () => sel ? _selected.remove(name) : _selected.add(name)),
+      onTap: () =>
+          setState(() => sel ? _selected.remove(name) : _selected.add(name)),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
@@ -480,8 +479,7 @@ class _SwarmScreenState extends State<SwarmScreen> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
           color: sel ? P.accentSoft : Colors.transparent,
-          border: Border.all(
-              color: sel ? P.accent : P.borderStrong, width: 1),
+          border: Border.all(color: sel ? P.accent : P.borderStrong, width: 1),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -490,8 +488,7 @@ class _SwarmScreenState extends State<SwarmScreen> {
             const SizedBox(width: 8),
             Text(name,
                 style: PT.label.copyWith(
-                    fontSize: 13,
-                    color: sel ? P.ink : P.inkSecondary)),
+                    fontSize: 13, color: sel ? P.ink : P.inkSecondary)),
             if (sel) ...[
               const SizedBox(width: 4),
               Icon(Icons.check_rounded, size: 14, color: P.accent),
@@ -539,8 +536,7 @@ class _SwarmScreenState extends State<SwarmScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: Text('Round ${view.round}',
-                        style: PT.cardTitle),
+                    child: Text('Round ${view.round}', style: PT.cardTitle),
                   ),
                   _overallPill(view.status),
                 ],
@@ -635,9 +631,7 @@ class _SwarmScreenState extends State<SwarmScreen> {
       child: Row(
         children: [
           ProfilePicture(
-              avatar: _avatarFor(agent.profile),
-              name: agent.profile,
-              size: 44),
+              avatar: _avatarFor(agent.profile), name: agent.profile, size: 44),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -672,8 +666,7 @@ class _SwarmScreenState extends State<SwarmScreen> {
           children: [
             const LiveDot(),
             const SizedBox(width: 6),
-            Text('Working',
-                style: PT.monoEyebrow.copyWith(color: P.accent)),
+            Text('Working', style: PT.monoEyebrow.copyWith(color: P.accent)),
           ],
         );
       case 'done':
@@ -701,12 +694,11 @@ class _SwarmScreenState extends State<SwarmScreen> {
             Container(
               width: 8,
               height: 8,
-              decoration: BoxDecoration(
-                  shape: BoxShape.circle, color: P.inkFaint),
+              decoration:
+                  BoxDecoration(shape: BoxShape.circle, color: P.inkFaint),
             ),
             const SizedBox(width: 6),
-            Text('Waiting',
-                style: PT.monoEyebrow.copyWith(color: P.inkFaint)),
+            Text('Waiting', style: PT.monoEyebrow.copyWith(color: P.inkFaint)),
           ],
         );
     }
@@ -768,8 +760,8 @@ class _TranscriptSheetState extends State<_TranscriptSheet> {
   Future<void> _fetch() async {
     if (!mounted) return;
     try {
-      final j = await widget.api
-          .swarmTranscript(widget.swarmId, widget.agent.name);
+      final j =
+          await widget.api.swarmTranscript(widget.swarmId, widget.agent.name);
       if (!mounted) return;
       final t = j['transcript']?.toString() ?? '';
       final s = j['status']?.toString() ?? _status;
@@ -827,8 +819,7 @@ class _TranscriptSheetState extends State<_TranscriptSheet> {
               const SizedBox(height: 12),
               Expanded(
                 child: _loading && _transcript == null
-                    ? Center(
-                        child: CircularProgressIndicator(color: P.accent))
+                    ? Center(child: CircularProgressIndicator(color: P.accent))
                     : (_transcript == null || _transcript!.isEmpty)
                         ? Text('No output yet.',
                             style: PT.meta.copyWith(color: P.inkFaint))
@@ -837,9 +828,7 @@ class _TranscriptSheetState extends State<_TranscriptSheet> {
                             child: SelectableText(
                               _transcript!,
                               style: PT.mono.copyWith(
-                                  fontSize: 12.5,
-                                  color: P.ink,
-                                  height: 1.5),
+                                  fontSize: 12.5, color: P.ink, height: 1.5),
                             ),
                           ),
               ),

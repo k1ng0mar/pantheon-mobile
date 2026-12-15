@@ -276,8 +276,8 @@ class _DesktopScreenState extends State<DesktopScreen> {
         title: const Text('Bot Screen'),
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _reloadStatus,
           ),
         ],
@@ -286,8 +286,7 @@ class _DesktopScreenState extends State<DesktopScreen> {
         future: _statusFuture,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
-            return Center(
-                child: CircularProgressIndicator(color: P.accent));
+            return Center(child: CircularProgressIndicator(color: P.accent));
           }
           if (snap.hasError) {
             return EmptyState(
@@ -335,8 +334,7 @@ class _DesktopScreenState extends State<DesktopScreen> {
                           : st.taken
                               ? 'Controlled by ${st.controller}'
                               : 'Agent-driven · ${st.viewers} watching',
-                      style: TextStyle(
-                          fontSize: 13, color: P.inkSecondary),
+                      style: TextStyle(fontSize: 13, color: P.inkSecondary),
                     ),
                   ],
                 ),
@@ -359,20 +357,17 @@ class _DesktopScreenState extends State<DesktopScreen> {
           const SizedBox(height: 8),
           Text(
             'Takeover is disabled while ${st.controller} holds the lease.',
-            style:
-                TextStyle(fontSize: 12, color: P.inkSecondary),
+            style: TextStyle(fontSize: 12, color: P.inkSecondary),
           ),
         ],
         if (_heartbeatError != null) ...[
           const SizedBox(height: 8),
-          Text(_heartbeatError!,
-              style: TextStyle(fontSize: 12, color: P.warn)),
+          Text(_heartbeatError!, style: TextStyle(fontSize: 12, color: P.warn)),
         ],
         if (_releaseSummary != null) ...[
           const SizedBox(height: 8),
           PCard(
-            child: Text(_releaseSummary!,
-                style: const TextStyle(fontSize: 13)),
+            child: Text(_releaseSummary!, style: const TextStyle(fontSize: 13)),
           ),
         ],
         const SizedBox(height: 12),
@@ -417,14 +412,12 @@ class _DesktopScreenState extends State<DesktopScreen> {
                   )
                 : LayoutBuilder(
                     builder: (context, box) => GestureDetector(
-                      onTapDown: controlling
-                          ? (d) => _onTapImage(d, box)
-                          : null,
+                      onTapDown:
+                          controlling ? (d) => _onTapImage(d, box) : null,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(12),
                         child: Image.memory(frame,
-                            fit: BoxFit.fill,
-                            gaplessPlayback: true),
+                            fit: BoxFit.fill, gaplessPlayback: true),
                       ),
                     ),
                   ),
@@ -444,8 +437,7 @@ class _DesktopScreenState extends State<DesktopScreen> {
               child: Row(
                 children: [
                   Text('fps',
-                      style:
-                          TextStyle(fontSize: 12, color: P.inkSecondary)),
+                      style: TextStyle(fontSize: 12, color: P.inkSecondary)),
                   Expanded(
                     child: Slider(
                       value: _fps,

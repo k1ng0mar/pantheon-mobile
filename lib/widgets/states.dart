@@ -137,7 +137,7 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
       animation: _c,
       builder: (_, __) => ShaderMask(
         shaderCallback: (bounds) => LinearGradient(
-          colors:  [P.tonal, P.borderStrong, P.tonal],
+          colors: [P.tonal, P.borderStrong, P.tonal],
           stops: [0.0, _c.value, 1.0],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,

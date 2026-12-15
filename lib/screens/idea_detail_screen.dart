@@ -57,8 +57,8 @@ class _IdeaDetailScreenState extends State<IdeaDetailScreen> {
           IconButton(
             icon: Icon(Icons.more_vert_rounded, color: P.inkSecondary),
             tooltip: 'Idea actions',
-            onPressed: () => showIdeaActions(context, widget.api, idea,
-                onChanged: () {
+            onPressed: () =>
+                showIdeaActions(context, widget.api, idea, onChanged: () {
               widget.onChanged?.call();
               if (mounted) setState(() {});
             }),
@@ -163,9 +163,8 @@ class _IdeaDetailScreenState extends State<IdeaDetailScreen> {
                   for (final e in idea.schedule!.entries)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: KvRow(
-                          e.key, e.value?.toString() ?? '—',
-                          mono: true),
+                      child:
+                          KvRow(e.key, e.value?.toString() ?? '—', mono: true),
                     ),
                 ],
               ),
@@ -187,8 +186,7 @@ class _IdeaDetailScreenState extends State<IdeaDetailScreen> {
     }
     final accepted = idea.status == 'accepted';
     return PCard(
-      borderColor:
-          (accepted ? P.ok : P.inkFaint).withValues(alpha: 0.35),
+      borderColor: (accepted ? P.ok : P.inkFaint).withValues(alpha: 0.35),
       child: Row(
         children: [
           Icon(

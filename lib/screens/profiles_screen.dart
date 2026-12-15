@@ -37,7 +37,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.getConfig());
+    setState(() {
+      _future = widget.api.getConfig();
+    });
   }
 
   @override
@@ -47,11 +49,11 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         title: const Text('Profiles'),
         actions: [
           IconButton(
-            icon: Icon(Icons.add_rounded,
-                color: P.accent, weight: 1.6),
+            icon: Icon(Icons.add_rounded, color: P.accent, weight: 1.6),
             tooltip: 'New profile',
             onPressed: () async {
               final names = (await _future)?.agents.keys.toSet() ?? {};
+              if (!context.mounted) return;
               final created = await showPSheet<bool>(
                 context,
                 _CreateProfileSheet(api: widget.api, existing: names),
@@ -60,8 +62,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
             },
           ),
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -88,8 +90,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
             return EmptyState(
               icon: Icons.person_outline_rounded,
               title: 'No profiles declared',
-              body:
-                  'This install has no [agents] table in its config yet. '
+              body: 'This install has no [agents] table in its config yet. '
                   'Tap + to create the first profile.',
               ctaLabel: 'New profile',
               onCta: () async {
@@ -113,8 +114,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                 final name = names[i];
                 return StaggerItem(
                     index: i,
-                    child: _profileCard(
-                        name, agents[name] ?? {}, active == name));
+                    child:
+                        _profileCard(name, agents[name] ?? {}, active == name));
               },
             ),
           );
@@ -278,8 +279,8 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
   Future<void> _saveUserFile() async {
     setState(() => _busy = true);
     try {
-      await widget.api
-          .putConfig({'agents.${widget.name}.user_file': _userFile.text.trim()});
+      await widget.api.putConfig(
+          {'agents.${widget.name}.user_file': _userFile.text.trim()});
       widget.onChanged();
       if (mounted) toast(context, 'User file saved');
     } catch (e) {
@@ -310,8 +311,7 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: P.surface,
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text("Delete '$name'?", style: PT.cardTitle),
         content: Text(
           "This removes the profile and its settings. This can't be undone.",
@@ -320,8 +320,7 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child:
-                Text('Cancel', style: PT.label.copyWith(color: P.inkMuted)),
+            child: Text('Cancel', style: PT.label.copyWith(color: P.inkMuted)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -468,13 +467,11 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
             SizedBox(
               width: double.infinity,
               child: TextButton(
-                onPressed:
-                    widget.active || _busy ? null : _deleteProfile,
+                onPressed: widget.active || _busy ? null : _deleteProfile,
                 child: Text(
                   'Delete profile',
                   style: PT.label.copyWith(
-                    color:
-                        widget.active || _busy ? P.inkFaint : P.err,
+                    color: widget.active || _busy ? P.inkFaint : P.err,
                   ),
                 ),
               ),
@@ -514,8 +511,7 @@ class _AvatarPickerState extends State<_AvatarPicker> {
     if (_picking) return;
     setState(() => _picking = true);
     try {
-      final file =
-          await ImagePicker().pickImage(source: ImageSource.gallery);
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
       if (file == null) return;
       // ImagePicker hands back a temp/cache path the OS can purge, so
       // copy the image into our own documents directory and persist
@@ -525,8 +521,8 @@ class _AvatarPickerState extends State<_AvatarPicker> {
       await avatars.create(recursive: true);
       final ext =
           file.name.contains('.') ? '.${file.name.split('.').last}' : '.jpg';
-      final target =
-          File('${avatars.path}/avatar-${DateTime.now().millisecondsSinceEpoch}$ext');
+      final target = File(
+          '${avatars.path}/avatar-${DateTime.now().millisecondsSinceEpoch}$ext');
       await File(file.path).copy(target.path);
       if (mounted) Navigator.pop(context, target.path);
     } catch (e) {
@@ -597,8 +593,8 @@ class _AvatarPickerState extends State<_AvatarPicker> {
                             child: SizedBox(
                                 width: 24,
                                 height: 24,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2)))
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2)))
                         : Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -606,8 +602,8 @@ class _AvatarPickerState extends State<_AvatarPicker> {
                                   color: P.inkSecondary, size: 26),
                               const SizedBox(height: 4),
                               Text('Upload',
-                                  style: PT.meta
-                                      .copyWith(color: P.inkSecondary)),
+                                  style:
+                                      PT.meta.copyWith(color: P.inkSecondary)),
                             ],
                           ),
                   ),
@@ -688,8 +684,7 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
       return;
     }
     if (!_slug.hasMatch(name)) {
-      toast(context,
-          'Name must be a slug: lowercase letters, digits, - and _');
+      toast(context, 'Name must be a slug: lowercase letters, digits, - and _');
       return;
     }
     if (widget.existing.contains(name)) {
@@ -702,8 +697,7 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
       final changes = <String, dynamic>{
         // Always send display_name so the table is created even when
         // every other field is left blank.
-        '$prefix.display_name':
-            _display.text.trim().ifEmpty(name),
+        '$prefix.display_name': _display.text.trim().ifEmpty(name),
       };
       void put(String key, String value) {
         final v = value.trim();
@@ -739,8 +733,7 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
         controller: c,
         style: PT.body,
         keyboardType: keyboard,
-        decoration:
-            InputDecoration(labelText: label, hintText: hint),
+        decoration: InputDecoration(labelText: label, hintText: hint),
       ),
     );
   }
@@ -755,7 +748,7 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
           Text(label, style: PT.meta),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
-            value: value,
+            initialValue: value,
             items: options
                 .map((o) => DropdownMenuItem(
                     value: o.isEmpty ? null : o,
@@ -814,7 +807,9 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
             _field(_display, 'Display name', 'e.g. Nyx'),
             _dropdown('Inherits', _inherits, inheritsOptions,
                 (v) => setState(() => _inherits = v)),
-            _dropdown('Policy', _policy,
+            _dropdown(
+                'Policy',
+                _policy,
                 const ['', 'reader', 'coder', 'coder_memory'],
                 (v) => setState(() => _policy = v)),
             Row(
@@ -825,8 +820,7 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
                 Expanded(child: _field(_model, 'Model', 'optional')),
               ],
             ),
-            _field(_namespace, 'Memory namespace',
-                'defaults to agent:<name>'),
+            _field(_namespace, 'Memory namespace', 'defaults to agent:<name>'),
             _field(_soul, 'Persona file', 'path to SOUL.md equivalent'),
             _field(_userFile, 'User file', 'path to USER.md equivalent'),
             _field(_agentsFile, 'Instructions file',
@@ -936,9 +930,8 @@ class _PersonaFileCardState extends State<_PersonaFileCard> {
                               : preview.split('\n').take(2).join('\n'),
                   style: PT.monoSm.copyWith(
                     fontSize: 11,
-                    color: preview?.isEmpty != false
-                        ? P.inkFaint
-                        : P.inkSecondary,
+                    color:
+                        preview?.isEmpty != false ? P.inkFaint : P.inkSecondary,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -947,8 +940,7 @@ class _PersonaFileCardState extends State<_PersonaFileCard> {
             ),
           ),
           const SizedBox(width: 8),
-          Icon(Icons.chevron_right_rounded,
-              color: P.inkFaint, weight: 1.6),
+          Icon(Icons.chevron_right_rounded, color: P.inkFaint, weight: 1.6),
         ],
       ),
     );
@@ -1017,8 +1009,8 @@ class _PersonaFileEditorState extends State<_PersonaFileEditor> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      await widget.api.saveProfileFile(
-          widget.profileName, widget.file, _controller.text);
+      await widget.api
+          .saveProfileFile(widget.profileName, widget.file, _controller.text);
       if (!mounted) return;
       toast(context, '${widget.title} saved');
       Navigator.pop(context, true);
@@ -1048,7 +1040,8 @@ class _PersonaFileEditorState extends State<_PersonaFileEditor> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Discard', style: TextStyle(color: Colors.red.shade300)),
+            child:
+                Text('Discard', style: TextStyle(color: Colors.red.shade300)),
           ),
         ],
       ),
@@ -1092,8 +1085,8 @@ class _PersonaFileEditorState extends State<_PersonaFileEditor> {
                     if (_path != null) ...[
                       Text(
                         _path!,
-                        style: PT.monoSm.copyWith(
-                            fontSize: 10, color: P.inkFaint),
+                        style:
+                            PT.monoSm.copyWith(fontSize: 10, color: P.inkFaint),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),

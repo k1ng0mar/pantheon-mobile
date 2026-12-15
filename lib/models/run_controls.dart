@@ -1,6 +1,7 @@
 /// Run-control constructs the dashboard exposes for the TUI's
 /// rewind/checkpoint/goal/background-task commands, now also reachable
 /// from the mobile chat slash commands.
+library;
 
 /// `POST /api/runs/:id/rewind` → `{"ok": true, "rewound_turn_id",
 /// "draft"}`. `draft` is the dropped user message, restored into the
@@ -78,8 +79,7 @@ class RunGoal {
       {required this.text, required this.iterationsUsed, this.maxIterations});
 
   factory RunGoal.fromJson(Map<String, dynamic> j) {
-    int? asInt(Object? v) =>
-        v is num ? v.toInt() : int.tryParse(v.toString());
+    int? asInt(Object? v) => v is num ? v.toInt() : int.tryParse(v.toString());
     return RunGoal(
       text: j['text']?.toString() ?? '',
       iterationsUsed: asInt(j['iterations_used']) ?? 0,

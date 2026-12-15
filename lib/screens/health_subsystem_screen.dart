@@ -60,15 +60,15 @@ class _CheckTileState extends State<_CheckTile> {
       'not_applicable' => (Icons.info_outline_rounded, P.inkFaint),
       _ => (Icons.remove_circle_outline_rounded, P.inkFaint),
     };
-    final hasMore = c.details.isNotEmpty ||
-        c.impact.isNotEmpty ||
-        c.remediation.isNotEmpty;
+    final hasMore =
+        c.details.isNotEmpty || c.impact.isNotEmpty || c.remediation.isNotEmpty;
     return PCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           InkWell(
-            onTap: hasMore ? () => setState(() => _expanded = !_expanded) : null,
+            onTap:
+                hasMore ? () => setState(() => _expanded = !_expanded) : null,
             borderRadius: BorderRadius.circular(P.r16),
             splashColor: P.accentSoft,
             highlightColor: P.accentSoft,
@@ -85,8 +85,8 @@ class _CheckTileState extends State<_CheckTile> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(c.summary,
-                          style: PT.rowTitle.copyWith(
-                              color: c.ran ? P.ink : P.inkMuted)),
+                          style: PT.rowTitle
+                              .copyWith(color: c.ran ? P.ink : P.inkMuted)),
                       if (c.durationNs > 0) ...[
                         const SizedBox(height: 2),
                         Text(_formatDuration(c.durationNs), style: PT.meta),
@@ -106,8 +106,7 @@ class _CheckTileState extends State<_CheckTile> {
           ),
           if (_expanded && hasMore) ...[
             const SizedBox(height: 12),
-            if (c.details.isNotEmpty)
-              _detailRow('Details', c.details),
+            if (c.details.isNotEmpty) _detailRow('Details', c.details),
             if (c.impact.isNotEmpty) ...[
               const SizedBox(height: 8),
               _detailRow('Impact', c.impact),

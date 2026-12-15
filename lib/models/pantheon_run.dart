@@ -115,13 +115,12 @@ class TranscriptItem {
               doc.id.isEmpty && doc.root.component is UiUnsupported;
           uiDocument = doc.isSupported && !rootEmpty
               ? doc
-              : UiDocument.unsupportedVersion(
-                  doc.id.isEmpty ? (uiId ?? '') : doc.id,
+              : UiDocument.unsupportedVersion(doc.id.isEmpty ? uiId : doc.id,
                   doc.isSupported ? -1 : doc.version);
         } catch (_) {
           // A malformed document degrades to an explanatory note rather
           // than breaking the chat screen.
-          uiDocument = UiDocument.unsupportedVersion(uiId ?? '', -1);
+          uiDocument = UiDocument.unsupportedVersion(uiId, -1);
         }
       }
     }

@@ -36,6 +36,7 @@ import '../widgets/transcript_window.dart';
 import '../widgets/todos_sheet.dart';
 import '../widgets/ui_components.dart';
 import '../widgets/voice_note_pill.dart';
+import 'activity_screen.dart';
 import 'agent_activity_screen.dart';
 import 'approvals_screen.dart';
 import 'experts_screen.dart';
@@ -921,6 +922,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       final effective = await widget.api.setRunMode(widget.runId, mode);
       if (!mounted) return;
       await _load();
+      if (!mounted) return;
       toast(
           context,
           effective == 'plan'
@@ -1351,9 +1353,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       }
     }
     if (cutAt == null) return;
+    final cut = cutAt;
     setState(() {
-      final removed = _messages.sublist(cutAt!);
-      _messages.removeRange(cutAt!, _messages.length);
+      final removed = _messages.sublist(cut);
+      _messages.removeRange(cut, _messages.length);
       _pending.removeWhere(removed.contains);
     });
   }
@@ -1392,6 +1395,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     try {
       await widget.api.renameRun(widget.runId, title);
       await _load();
+      if (!mounted) return;
       toast(context, 'Renamed.');
     } catch (e) {
       if (mounted) toastError(context, e);
@@ -3148,7 +3152,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 'model.model': opt['model'] ?? '',
               });
             } catch (e) {
-              if (mounted) toastError(context, e);
+              if (context.mounted) toastError(context, e);
               return;
             }
             provider = opt['provider'] ?? '';
@@ -3157,7 +3161,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             if (mounted) {
               final line = await _safeModelLine();
               if (mounted) setState(() => _modelLine = line);
-              toast(context, 'Model updated');
+              if (context.mounted) toast(context, 'Model updated');
             }
           }
 
@@ -3165,7 +3169,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             try {
               await widget.api.putConfig({'model.reasoning': level});
             } catch (e) {
-              if (mounted) toastError(context, e);
+              if (context.mounted) toastError(context, e);
               return;
             }
             setSheetState(() => reasoning = level);
@@ -3369,6 +3373,20 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                             Icons.search_rounded,
                             'Find in chat',
                             _openFind,
+                          ),
+                          _popRow(
+                            ctx,
+                            Icons.link_rounded,
+                            'Files, links, search',
+                            () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => SessionExtrasScreen(
+                                  api: widget.api,
+                                  runId: widget.runId,
+                                  title: run?.displayTitle ?? 'Session',
+                                ),
+                              ),
+                            ),
                           ),
                           _popRow(
                             ctx,
@@ -3885,7 +3903,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     try {
       bytes = await File(path).readAsBytes();
     } catch (e) {
-      toastError(context, 'Could not re-read the file: $e');
+      if (mounted) toastError(context, 'Could not re-read the file: $e');
       return;
     }
     await _runUpload(pending, bytes);

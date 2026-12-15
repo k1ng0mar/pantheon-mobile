@@ -277,19 +277,20 @@ class _DesignViewerScreenState extends State<DesignViewerScreen> {
                       Expanded(
                         child: TonalButton(
                           label: 'Gate report',
-                          onTap: () => showDesignGateSheet(context,
-                              block: _block),
+                          onTap: () =>
+                              showDesignGateSheet(context, block: _block),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TonalButton(
                           label: 'Pick variant',
-                          onTap: _sending ? null : () => _pages.nextPage(
-                                duration:
-                                    const Duration(milliseconds: 250),
-                                curve: Curves.easeOut,
-                              ),
+                          onTap: _sending
+                              ? null
+                              : () => _pages.nextPage(
+                                    duration: const Duration(milliseconds: 250),
+                                    curve: Curves.easeOut,
+                                  ),
                         ),
                       ),
                     ],
@@ -319,16 +320,14 @@ class _VariantPage extends StatelessWidget {
       future: DesignStillCache.stillBytes(api, variant.still),
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
-          return const Center(
-              child: CircularProgressIndicator.adaptive());
+          return const Center(child: CircularProgressIndicator.adaptive());
         }
         if (snap.data == null) {
           return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.broken_image_outlined,
-                    size: 40, color: P.inkFaint),
+                Icon(Icons.broken_image_outlined, size: 40, color: P.inkFaint),
                 const SizedBox(height: 8),
                 Text("Couldn't load this still.",
                     style: PT.small.copyWith(color: P.inkSecondary)),
@@ -383,15 +382,13 @@ class _VariantDots extends StatelessWidget {
                       block.variants[i].displayLabel(),
                       style: PT.small.copyWith(
                         color: i == current ? P.accent : P.inkSecondary,
-                        fontWeight: i == current
-                            ? FontWeight.w600
-                            : FontWeight.normal,
+                        fontWeight:
+                            i == current ? FontWeight.w600 : FontWeight.normal,
                       ),
                     ),
                     if (block.variants[i].id == block.judgePick) ...[
                       const SizedBox(width: 4),
-                      Icon(Icons.verified_rounded,
-                          size: 12, color: P.accent),
+                      Icon(Icons.verified_rounded, size: 12, color: P.accent),
                     ],
                   ],
                 ),

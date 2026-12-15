@@ -21,8 +21,7 @@ class SessionsScreen extends StatefulWidget {
   /// Wired from main.dart's `_pendingApprovals`.
   final ValueNotifier<int>? pendingApprovals;
 
-  const SessionsScreen(
-      {super.key, required this.api, this.pendingApprovals});
+  const SessionsScreen({super.key, required this.api, this.pendingApprovals});
 
   @override
   State<SessionsScreen> createState() => _SessionsScreenState();
@@ -93,8 +92,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
         title: const Text('Sessions'),
         actions: [
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -119,13 +118,12 @@ class _SessionsScreenState extends State<SessionsScreen> {
               style: PT.body,
               decoration: InputDecoration(
                 hintText: 'Search sessions…',
-                prefixIcon:  Icon(Icons.search_rounded,
-                    color: P.inkFaint, weight: 1.6),
+                prefixIcon:
+                    Icon(Icons.search_rounded, color: P.inkFaint, weight: 1.6),
                 suffixIcon: _search.text.isEmpty
                     ? null
                     : IconButton(
-                        icon:  Icon(Icons.clear_rounded,
-                            color: P.inkFaint),
+                        icon: Icon(Icons.clear_rounded, color: P.inkFaint),
                         onPressed: () {
                           _search.clear();
                           _load();
@@ -138,8 +136,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
             height: 48,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               children: [
                 _filterChip(null, 'all'),
                 for (final s in _statuses)
@@ -168,7 +165,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
                   return const EmptyState(
                     icon: Icons.forum_outlined,
                     title: 'No sessions yet',
-                    body: 'Start a conversation in the TUI and it will show up here.',
+                    body:
+                        'Start a conversation in the TUI and it will show up here.',
                   );
                 }
                 return RefreshIndicator(
@@ -215,11 +213,9 @@ class _SessionsScreenState extends State<SessionsScreen> {
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
         child: Row(
           children: [
-            Icon(Icons.push_pin_rounded,
-                size: 13, color: P.accent, weight: 2),
+            Icon(Icons.push_pin_rounded, size: 13, color: P.accent, weight: 2),
             const SizedBox(width: 6),
-            Text('PINNED',
-                style: PT.overline.copyWith(color: P.accent)),
+            Text('PINNED', style: PT.overline.copyWith(color: P.accent)),
           ],
         ),
       ));
@@ -280,7 +276,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
                     color: P.accentSoft,
                     border: Border.all(color: P.borderStrong),
                   ),
-                  child:  Icon(Icons.hub_outlined,
+                  child: Icon(Icons.hub_outlined,
                       color: P.accent, size: 26, weight: 1.6),
                 ),
                 if (live)
@@ -343,8 +339,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.push_pin_rounded,
-              size: 11, color: P.accent, weight: 2),
+          Icon(Icons.push_pin_rounded, size: 11, color: P.accent, weight: 2),
           const SizedBox(width: 3),
           Text(
             'PINNED',
@@ -400,6 +395,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
         if (title == null || title.isEmpty || !mounted) return;
         try {
           await widget.api.renameRun(s.id, title);
+          if (!mounted) return;
           toast(context, 'Renamed.');
           _load();
         } catch (e) {
@@ -420,11 +416,10 @@ class _SessionsScreenState extends State<SessionsScreen> {
           final forked = await widget.api.forkRun(s.id);
           if (!mounted) return;
           toast(context, 'Forked.');
-          await Navigator.of(context).push(buildDetailRoute(
-              SessionDetailScreen(
-                  api: widget.api,
-                  runId: forked.id,
-                  pendingApprovals: widget.pendingApprovals)));
+          await Navigator.of(context).push(buildDetailRoute(SessionDetailScreen(
+              api: widget.api,
+              runId: forked.id,
+              pendingApprovals: widget.pendingApprovals)));
           _load();
         } catch (e) {
           if (mounted) toastError(context, e);
@@ -441,6 +436,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
         if (ok && mounted) {
           try {
             await widget.api.deleteRun(s.id);
+            if (!mounted) return;
             toast(context, 'Deleted.');
             _load();
           } catch (e) {
@@ -464,8 +460,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
             Icon(icon, size: 20, color: color),
             const SizedBox(width: 14),
             Text(label,
-                style: PT.rowTitle.copyWith(
-                    fontSize: 15, color: color)),
+                style: PT.rowTitle.copyWith(fontSize: 15, color: color)),
           ],
         ),
       ),
@@ -493,8 +488,18 @@ String _dayLabel(int tsMs) {
   if (diff == 0) return 'Today';
   if (diff == 1) return 'Yesterday';
   const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec'
   ];
   final m = months[d.month - 1];
   return d.year == now.year ? '$m ${d.day}' : '$m ${d.day}, ${d.year}';

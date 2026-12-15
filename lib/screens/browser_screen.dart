@@ -49,7 +49,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   bool _sending = false;
 
   /// True once a live session's stream has ended (error or disconnect).
-  /// Drives the "Completed · <session>" panel: the browser session may
+  /// Drives the "Completed" panel: the browser session may
   /// still be open server-side (there is no server-side stop endpoint —
   /// only GET status, GET stream, POST input), so this panel offers
   /// take-control or a plain disconnect of the local stream.
@@ -173,9 +173,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   Future<void> _connect() async {
     await _disconnect();
-    final session = _sessionCtrl.text.trim().isEmpty
-        ? 'default'
-        : _sessionCtrl.text.trim();
+    final session =
+        _sessionCtrl.text.trim().isEmpty ? 'default' : _sessionCtrl.text.trim();
     final client = BrowserStreamClient(
       baseUrl: widget.api.baseUrl,
       token: widget.api.token,
@@ -236,9 +235,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
     }
   }
 
-  String get _session => _sessionCtrl.text.trim().isEmpty
-      ? 'default'
-      : _sessionCtrl.text.trim();
+  String get _session =>
+      _sessionCtrl.text.trim().isEmpty ? 'default' : _sessionCtrl.text.trim();
 
   Future<void> _sendInput(Map<String, dynamic> body) async {
     if (_sending) return;
@@ -288,8 +286,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
         title: const Text('Browser'),
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _reloadStatus,
           ),
         ],
@@ -298,8 +296,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
         future: _statusFuture,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
-            return Center(
-                child: CircularProgressIndicator(color: P.accent));
+            return Center(child: CircularProgressIndicator(color: P.accent));
           }
           if (snap.hasError) {
             return EmptyState(
@@ -342,7 +339,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      live ? 'Live · ${_session}' : 'Session',
+                      live ? 'Live · $_session' : 'Session',
                       style: PT.cardTitle.copyWith(fontSize: 15),
                     ),
                   ),
@@ -399,8 +396,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 const SizedBox(height: 4),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: TonalButton(
-                      label: 'Disconnect', onTap: _disconnect),
+                  child: TonalButton(label: 'Disconnect', onTap: _disconnect),
                 ),
               ],
             ],
@@ -414,14 +410,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.check_circle_rounded,
-                        color: P.ok, size: 20),
+                    Icon(Icons.check_circle_rounded, color: P.ok, size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Completed · $_session',
-                        style:
-                            PT.cardTitle.copyWith(fontSize: 15),
+                        style: PT.cardTitle.copyWith(fontSize: 15),
                       ),
                     ),
                   ],
@@ -432,8 +426,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   'still be open server-side. Take control to keep '
                   'watching it, or disconnect — disconnecting only '
                   'closes this view, not the session.',
-                  style: PT.small
-                      .copyWith(color: P.inkSecondary),
+                  style: PT.small.copyWith(color: P.inkSecondary),
                 ),
                 const SizedBox(height: 12),
                 GradientButton(
@@ -446,8 +439,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   child: TextButton(
                     onPressed: _disconnect,
                     child: Text('Disconnect',
-                        style: PT.label
-                            .copyWith(color: P.err)),
+                        style: PT.label.copyWith(color: P.err)),
                   ),
                 ),
               ],
@@ -459,8 +451,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
           PCard(
             child: Row(
               children: [
-                Icon(Icons.warning_amber_rounded,
-                    color: P.warn, size: 20),
+                Icon(Icons.warning_amber_rounded, color: P.warn, size: 20),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -495,8 +486,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   Widget _buildViewer() {
     final frame = _frame;
-    final connecting =
-        _streamState == BrowserStreamState.connecting;
+    final connecting = _streamState == BrowserStreamState.connecting;
     // On stream error the last frame lingers: dim it and mark it stale
     // so it can't be mistaken for a live view.
     final stale = frame != null &&
@@ -530,17 +520,14 @@ class _BrowserScreenState extends State<BrowserScreen> {
                         ? Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              CircularProgressIndicator(
-                                  color: P.accent),
+                              CircularProgressIndicator(color: P.accent),
                               const SizedBox(height: 12),
-                              Text('Getting control…',
-                                  style: PT.label),
+                              Text('Getting control…', style: PT.label),
                               const SizedBox(height: 4),
                               Text(_session, style: PT.meta),
                             ],
                           )
-                        : Text('Waiting for frames…',
-                            style: PT.meta),
+                        : Text('Waiting for frames…', style: PT.meta),
                   ),
                 ),
               if (stale)
@@ -554,8 +541,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
                       decoration: BoxDecoration(
                         color: Colors.black87,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                            color: P.warn.withValues(alpha: 0.6)),
+                        border:
+                            Border.all(color: P.warn.withValues(alpha: 0.6)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -587,8 +574,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
               style: PT.body,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _sendType(),
-              decoration:
-                  _fieldDecoration('Type into the page…'),
+              decoration: _fieldDecoration('Type into the page…'),
             ),
           ),
           const SizedBox(width: 10),
@@ -605,22 +591,19 @@ class _BrowserScreenState extends State<BrowserScreen> {
     return PCard(
       child: Row(
         children: [
-          Expanded(
-              child: Text('Scroll', style: PT.label)),
+          Expanded(child: Text('Scroll', style: PT.label)),
           _ControlButton(
             icon: Icons.keyboard_arrow_up_rounded,
             onTap: _sending
                 ? null
-                : () => _sendInput(
-                    {'action': 'scroll', 'dx': 0, 'dy': -400}),
+                : () => _sendInput({'action': 'scroll', 'dx': 0, 'dy': -400}),
           ),
           const SizedBox(width: 10),
           _ControlButton(
             icon: Icons.keyboard_arrow_down_rounded,
             onTap: _sending
                 ? null
-                : () => _sendInput(
-                    {'action': 'scroll', 'dx': 0, 'dy': 400}),
+                : () => _sendInput({'action': 'scroll', 'dx': 0, 'dy': 400}),
           ),
         ],
       ),
@@ -657,9 +640,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
               _NavAction(
                   icon: Icons.arrow_back_rounded,
                   label: 'Back',
-                  onTap: _sending
-                      ? null
-                      : () => _sendInput({'action': 'back'})),
+                  onTap:
+                      _sending ? null : () => _sendInput({'action': 'back'})),
               _NavAction(
                   icon: Icons.arrow_forward_rounded,
                   label: 'Forward',
@@ -669,9 +651,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
               _NavAction(
                   icon: Icons.refresh_rounded,
                   label: 'Reload',
-                  onTap: _sending
-                      ? null
-                      : () => _sendInput({'action': 'reload'})),
+                  onTap:
+                      _sending ? null : () => _sendInput({'action': 'reload'})),
             ],
           ),
         ],
@@ -685,8 +666,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
       hintStyle: PT.meta,
       filled: true,
       fillColor: P.tonal,
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(P.r12),
         borderSide: BorderSide(color: P.border),
@@ -738,13 +718,11 @@ class _ControlButton extends StatelessWidget {
           shape: BoxShape.circle,
           color: onTap == null ? P.tonal : P.accentSoft,
           border: Border.all(
-              color: onTap == null
-                  ? P.border
-                  : P.accent.withValues(alpha: 0.4)),
+              color:
+                  onTap == null ? P.border : P.accent.withValues(alpha: 0.4)),
         ),
-        child: Icon(icon,
-            size: 20,
-            color: onTap == null ? P.inkFaint : P.accent),
+        child:
+            Icon(icon, size: 20, color: onTap == null ? P.inkFaint : P.accent),
       ),
     );
   }
@@ -754,8 +732,7 @@ class _NavAction extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
-  const _NavAction(
-      {required this.icon, required this.label, this.onTap});
+  const _NavAction({required this.icon, required this.label, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -763,19 +740,16 @@ class _NavAction extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon,
-                size: 22,
-                color: onTap == null ? P.inkFaint : P.inkSecondary),
+                size: 22, color: onTap == null ? P.inkFaint : P.inkSecondary),
             const SizedBox(height: 2),
             Text(label,
-                style: PT.meta.copyWith(
-                    color:
-                        onTap == null ? P.inkFaint : P.inkMuted)),
+                style: PT.meta
+                    .copyWith(color: onTap == null ? P.inkFaint : P.inkMuted)),
           ],
         ),
       ),

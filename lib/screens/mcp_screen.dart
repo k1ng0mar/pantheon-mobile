@@ -31,7 +31,9 @@ class _McpScreenState extends State<McpScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.mcpServers());
+    setState(() {
+      _future = widget.api.mcpServers();
+    });
   }
 
   Future<void> _toggle(McpServer s) async {
@@ -54,7 +56,8 @@ class _McpScreenState extends State<McpScreen> {
       final res = await widget.api.testMcpServer(s.name);
       if (!mounted) return;
       final ok = res['ok'] == true;
-      toast(context, ok ? '“${s.name}” reachable.' : 'Test: ${res['error'] ?? res}');
+      toast(context,
+          ok ? '“${s.name}” reachable.' : 'Test: ${res['error'] ?? res}');
     } catch (e) {
       if (mounted) toastError(context, e);
     } finally {
@@ -126,7 +129,7 @@ class _McpScreenState extends State<McpScreen> {
                 children: [
                   const SheetHandle(),
                   const SizedBox(height: 8),
-                   Text('Add MCP server', style: PT.sectionTitle),
+                  Text('Add MCP server', style: PT.sectionTitle),
                   const SizedBox(height: 16),
                   TextField(
                     controller: nameCtrl,
@@ -137,7 +140,7 @@ class _McpScreenState extends State<McpScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                   Text('TRANSPORT', style: PT.overline),
+                  Text('TRANSPORT', style: PT.overline),
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -148,8 +151,7 @@ class _McpScreenState extends State<McpScreen> {
                             child: PillChip(
                               label: t,
                               selected: transport == t,
-                              onTap: () =>
-                                  setSheet(() => transport = t),
+                              onTap: () => setSheet(() => transport = t),
                             ),
                           ),
                         ),
@@ -252,13 +254,13 @@ class _McpScreenState extends State<McpScreen> {
         actions: [
           IconButton(
             tooltip: 'Reload MCP',
-            icon:  Icon(Icons.cached_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.cached_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _reload,
           ),
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -268,8 +270,7 @@ class _McpScreenState extends State<McpScreen> {
         backgroundColor: P.accentDeep,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded, weight: 2),
-        label:
-            const Text('Add', style: TextStyle(fontWeight: FontWeight.w600)),
+        label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w600)),
       ),
       body: FutureBuilder<
           ({List<McpServerGroup> groups, List<String> pending, String? note})>(
@@ -368,9 +369,8 @@ class _McpScreenState extends State<McpScreen> {
 
   Widget _card(McpServer s) {
     final busy = _busy.contains(s.name);
-    final statusColor = !s.enabled
-        ? P.inkFaint
-        : (s.readiness == 'ready' ? P.ok : P.warn);
+    final statusColor =
+        !s.enabled ? P.inkFaint : (s.readiness == 'ready' ? P.ok : P.warn);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: PCard(
@@ -384,17 +384,13 @@ class _McpScreenState extends State<McpScreen> {
                       style: PT.mono.copyWith(color: P.ink, fontSize: 13)),
                 ),
                 StatusChip(
-                    label: s.enabled
-                        ? s.readiness.toUpperCase()
-                        : 'DISABLED',
+                    label: s.enabled ? s.readiness.toUpperCase() : 'DISABLED',
                     color: statusColor),
               ],
             ),
             const SizedBox(height: 6),
             Text(s.describe,
-                style: PT.monoSm,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis),
+                style: PT.monoSm, maxLines: 2, overflow: TextOverflow.ellipsis),
             if (s.requiresEnv.isNotEmpty) ...[
               const SizedBox(height: 6),
               Wrap(
@@ -407,7 +403,7 @@ class _McpScreenState extends State<McpScreen> {
             ],
             const SizedBox(height: 10),
             if (busy)
-               SizedBox(
+              SizedBox(
                 height: 36,
                 child: Center(
                     child: SizedBox(

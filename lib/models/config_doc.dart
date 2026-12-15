@@ -19,8 +19,7 @@ class ConfigDoc {
   Map<String, Map<String, dynamic>> get agents {
     final a = values['agents'];
     if (a is! Map) return {};
-    return a.map((k, v) => MapEntry(
-        k.toString(),
+    return a.map((k, v) => MapEntry(k.toString(),
         v is Map ? v.cast<String, dynamic>() : <String, dynamic>{}));
   }
 
@@ -40,18 +39,13 @@ class ConfigField {
   final List<String>? enumValues;
 
   ConfigField(
-      {required this.path,
-      required this.type,
-      this.value,
-      this.enumValues});
+      {required this.path, required this.type, this.value, this.enumValues});
 
   factory ConfigField.fromJson(Map<String, dynamic> j) => ConfigField(
         path: j['path'] as String? ?? '',
         type: j['type'] as String? ?? 'unknown',
         value: j['value'],
-        enumValues: (j['enum'] as List?)
-            ?.map((e) => e.toString())
-            .toList(),
+        enumValues: (j['enum'] as List?)?.map((e) => e.toString()).toList(),
       );
 }
 

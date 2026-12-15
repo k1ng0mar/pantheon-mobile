@@ -41,8 +41,7 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
     var future = LinkPreviewCard._cache[widget.url];
     if (future == null) {
       if (LinkPreviewCard._cache.length >= LinkPreviewCard._maxCacheEntries) {
-        LinkPreviewCard._cache
-            .remove(LinkPreviewCard._cache.keys.first);
+        LinkPreviewCard._cache.remove(LinkPreviewCard._cache.keys.first);
       }
       future = widget.api.fetchLinkPreview(widget.url);
       LinkPreviewCard._cache[widget.url] = future;
@@ -50,8 +49,7 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
     return FutureBuilder<LinkPreview?>(
       future: future,
       builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done ||
-            snap.data == null) {
+        if (snap.connectionState != ConnectionState.done || snap.data == null) {
           return const SizedBox.shrink();
         }
         final preview = snap.data!;
@@ -61,9 +59,8 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
           });
         }
         final host = _hostOf(widget.url);
-        final domain = (preview.siteName?.isNotEmpty ?? false)
-            ? preview.siteName!
-            : host;
+        final domain =
+            (preview.siteName?.isNotEmpty ?? false) ? preview.siteName! : host;
         return AnimatedOpacity(
           opacity: _visible ? 1 : 0,
           duration: const Duration(milliseconds: 250),
@@ -90,8 +87,7 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
                           preview.image!,
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stack) {
-                            WidgetsBinding.instance
-                                .addPostFrameCallback((_) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
                               if (mounted) {
                                 setState(() => _imageOk = false);
                               }

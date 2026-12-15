@@ -42,8 +42,8 @@ class _HealthScreenState extends State<HealthScreen> {
         title: const Text('Health'),
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -52,8 +52,7 @@ class _HealthScreenState extends State<HealthScreen> {
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
-            return Center(
-                child: CircularProgressIndicator(color: P.accent));
+            return Center(child: CircularProgressIndicator(color: P.accent));
           }
           if (snap.hasError) {
             return EmptyState(
@@ -96,8 +95,7 @@ class _HealthScreenState extends State<HealthScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(s.status.label,
-                              style: PT.label
-                                  .copyWith(color: s.status.color)),
+                              style: PT.label.copyWith(color: s.status.color)),
                           const SizedBox(width: 4),
                           Icon(Icons.chevron_right_rounded,
                               size: 20, color: P.inkFaint),
@@ -131,25 +129,21 @@ class _HealthScreenState extends State<HealthScreen> {
       children: [
         Row(
           children: [
-            Expanded(
-                child: Text('System status', style: PT.sectionTitle)),
+            Expanded(child: Text('System status', style: PT.sectionTitle)),
             Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: overall.color.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(pillLabel,
-                  style: PT.label
-                      .copyWith(color: overall.color, fontSize: 13)),
+                  style: PT.label.copyWith(color: overall.color, fontSize: 13)),
             ),
           ],
         ),
         if (report.summary.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(report.summary,
-              style: PT.small.copyWith(color: P.inkSecondary)),
+          Text(report.summary, style: PT.small.copyWith(color: P.inkSecondary)),
         ],
       ],
     );
@@ -164,10 +158,9 @@ class _HealthScreenState extends State<HealthScreen> {
       HealthStatus.unknown => Icons.help_outline_rounded,
     };
     final n = report.issueCount;
-    final issuesColor =
-        n == 0 ? P.ok : (report.issues.any((i) => i.severity == 'error')
-            ? P.err
-            : P.warn);
+    final issuesColor = n == 0
+        ? P.ok
+        : (report.issues.any((i) => i.severity == 'error') ? P.err : P.warn);
     return Row(
       children: [
         Expanded(
@@ -254,8 +247,7 @@ class _HealthScreenState extends State<HealthScreen> {
                 ],
                 if (issue.hint.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Text(issue.hint,
-                      style: PT.small.copyWith(color: P.ink)),
+                  Text(issue.hint, style: PT.small.copyWith(color: P.ink)),
                 ],
               ],
             ),

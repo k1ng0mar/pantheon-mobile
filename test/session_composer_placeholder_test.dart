@@ -28,8 +28,7 @@ Widget _composerHarness(String agentName) {
           minLines: 1,
           maxLines: 5,
           style: PT.body.copyWith(fontSize: 14),
-          decoration:
-              sessionComposerDecoration(context, agentName: agentName),
+          decoration: sessionComposerDecoration(context, agentName: agentName),
         ),
       ),
     ),
@@ -65,12 +64,10 @@ void main() {
     expect(field.minLines, 1);
     expect(field.maxLines, 5);
 
-    await tester.enterText(
-        find.byType(TextField), 'first line\nsecond line');
+    await tester.enterText(find.byType(TextField), 'first line\nsecond line');
     await tester.pump();
 
-    final editable =
-        tester.widget<EditableText>(find.byType(EditableText));
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
     expect(editable.controller.text, 'first line\nsecond line');
     // Multi-line capacity is unchanged: the ellipsis only constrained
     // the placeholder, never the editable field.

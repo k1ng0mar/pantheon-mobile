@@ -57,14 +57,12 @@ class Idea {
           : IdeaKind.general,
       status: j['status'] as String? ?? 'pending',
       createdDay: j['created_day'] as String?,
-      schedule:
-          sched is Map ? sched.cast<String, dynamic>() : null,
+      schedule: sched is Map ? sched.cast<String, dynamic>() : null,
     );
   }
 
   bool get isPending => status == 'pending';
   bool get isScheduledTask => kind == IdeaKind.scheduledTask;
 
-  String get kindLabel =>
-      isScheduledTask ? 'Scheduled task' : 'Idea';
+  String get kindLabel => isScheduledTask ? 'Scheduled task' : 'Idea';
 }

@@ -27,6 +27,7 @@ Future<bool> useTeamAndOpenSession(
       }
       return null;
     }
+
     // run_id is the lead's coordination run — the user-facing session.
     final sessionId = pick(['run_id', 'swarm_id', 'session_id', 'id']);
     if (sessionId == null) {
@@ -137,8 +138,7 @@ class _ExpertDetailScreenState extends State<ExpertDetailScreen> {
                     SafeArea(
                       top: false,
                       child: Padding(
-                        padding:
-                            const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                         child: GradientButton(
                           label: _using ? 'Starting…' : 'Use team',
                           onTap: _using ? null : _use,
@@ -211,8 +211,7 @@ class _ExpertDetailScreenState extends State<ExpertDetailScreen> {
               children: [
                 if (team.topologyLabel.isNotEmpty)
                   StatusChip(
-                      label: team.topologyLabel.toUpperCase(),
-                      color: P.accent),
+                      label: team.topologyLabel.toUpperCase(), color: P.accent),
                 if (team.lead != null) ...[
                   const SizedBox(height: 10),
                   Row(
@@ -230,8 +229,8 @@ class _ExpertDetailScreenState extends State<ExpertDetailScreen> {
                               children: [
                                 Flexible(
                                   child: Text(team.lead!.name,
-                                      style: PT.rowTitle
-                                          .copyWith(fontSize: 13.5)),
+                                      style:
+                                          PT.rowTitle.copyWith(fontSize: 13.5)),
                                 ),
                                 const SizedBox(width: 6),
                                 Container(
@@ -240,8 +239,7 @@ class _ExpertDetailScreenState extends State<ExpertDetailScreen> {
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(999),
                                     border: Border.all(
-                                        color: P.accent
-                                            .withValues(alpha: 0.5)),
+                                        color: P.accent.withValues(alpha: 0.5)),
                                   ),
                                   child: Text('LEAD',
                                       style: PT.label.copyWith(
@@ -254,8 +252,7 @@ class _ExpertDetailScreenState extends State<ExpertDetailScreen> {
                               ],
                             ),
                             const SizedBox(height: 2),
-                            Text('Only the lead talks to you.',
-                                style: PT.meta),
+                            Text('Only the lead talks to you.', style: PT.meta),
                           ],
                         ),
                       ),
@@ -300,8 +297,7 @@ class _ExpertDetailScreenState extends State<ExpertDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
                 color: P.tonal,

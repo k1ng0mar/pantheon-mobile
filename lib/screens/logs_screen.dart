@@ -71,17 +71,16 @@ class _LogsScreenState extends State<LogsScreen> {
             const SheetHandle(),
             const SizedBox(height: 8),
             ListTile(
-              leading: Icon(Icons.copy_rounded,
-                  color: P.inkSecondary, weight: 1.6),
+              leading:
+                  Icon(Icons.copy_rounded, color: P.inkSecondary, weight: 1.6),
               title: Text('Copy error', style: PT.rowTitle),
               onTap: () => Navigator.of(context).pop('copy'),
             ),
             ListTile(
-              leading: Icon(Icons.smart_toy_outlined,
-                  color: P.accent, weight: 1.6),
+              leading:
+                  Icon(Icons.smart_toy_outlined, color: P.accent, weight: 1.6),
               title: Text('Ask the agent', style: PT.rowTitle),
-              subtitle: Text(
-                  'Open the Home session with this error attached',
+              subtitle: Text('Open the Home session with this error attached',
                   style: PT.meta),
               onTap: () => Navigator.of(context).pop('ask'),
             ),
@@ -123,8 +122,7 @@ class _LogsScreenState extends State<LogsScreen> {
     final draft =
         'This error showed up in the logs — can you take a look?\n\n```\n$line\n```';
     Navigator.of(context).push(buildDetailRoute(
-      SessionDetailScreen(
-          api: widget.api, runId: home.id, initialDraft: draft),
+      SessionDetailScreen(api: widget.api, runId: home.id, initialDraft: draft),
     ));
   }
 
@@ -143,8 +141,8 @@ class _LogsScreenState extends State<LogsScreen> {
         title: const Text('Logs'),
         actions: [
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -155,8 +153,7 @@ class _LogsScreenState extends State<LogsScreen> {
             height: 48,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               children: [
                 for (final s in _sources)
                   Padding(
@@ -171,7 +168,10 @@ class _LogsScreenState extends State<LogsScreen> {
                     ),
                   ),
                 Container(
-                    width: 1, height: 24, color: P.border, margin: const EdgeInsets.symmetric(horizontal: 4)),
+                    width: 1,
+                    height: 24,
+                    color: P.border,
+                    margin: const EdgeInsets.symmetric(horizontal: 4)),
                 for (final l in _levels)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -197,13 +197,12 @@ class _LogsScreenState extends State<LogsScreen> {
               style: PT.mono.copyWith(color: P.ink),
               decoration: InputDecoration(
                 hintText: 'grep…',
-                prefixIcon:  Icon(Icons.search_rounded,
-                    color: P.inkFaint, weight: 1.6),
+                prefixIcon:
+                    Icon(Icons.search_rounded, color: P.inkFaint, weight: 1.6),
                 suffixIcon: _grep.text.isEmpty
                     ? null
                     : IconButton(
-                        icon:  Icon(Icons.clear_rounded,
-                            color: P.inkFaint),
+                        icon: Icon(Icons.clear_rounded, color: P.inkFaint),
                         onPressed: () {
                           _grep.clear();
                           _load();
@@ -269,13 +268,11 @@ class _LogsScreenState extends State<LogsScreen> {
                               child: isErr
                                   ? Text(
                                       line,
-                                      style:
-                                          PT.mono.copyWith(fontSize: 11),
+                                      style: PT.mono.copyWith(fontSize: 11),
                                     )
                                   : SelectableText(
                                       line,
-                                      style:
-                                          PT.mono.copyWith(fontSize: 11),
+                                      style: PT.mono.copyWith(fontSize: 11),
                                     ),
                             ),
                           ],
@@ -305,10 +302,7 @@ class _LogsScreenState extends State<LogsScreen> {
       itemCount: 12,
       itemBuilder: (_, i) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Shimmer(
-            width: double.infinity,
-            height: 14,
-            radius: 4),
+        child: Shimmer(width: double.infinity, height: 14, radius: 4),
       ),
     );
   }

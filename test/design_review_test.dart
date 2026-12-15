@@ -7,7 +7,6 @@
 library;
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,8 +92,7 @@ void main() {
 
     test('malformed JSON -> null', () {
       expect(
-        DrafthouseGateBlock.parseFirst(
-            '```drafthouse-gate\n{not json}\n```'),
+        DrafthouseGateBlock.parseFirst('```drafthouse-gate\n{not json}\n```'),
         isNull,
       );
     });
@@ -138,14 +136,13 @@ Here's the contract:
       final block = DrafthouseGateBlock.parseFirst(_shipText)!;
       expect(block.gate.visionComposite, isNull);
       expect(block.needsHuman, isFalse);
-      expect(block.gateSummary(),
-          'P0=0 · 5-dim min=5 · tokens=pass');
+      expect(block.gateSummary(), 'P0=0 · 5-dim min=5 · tokens=pass');
     });
 
     test('gate summary is the one-line spec string', () {
       final block = DrafthouseGateBlock.parseFirst(_fixtureText)!;
-      expect(block.gateSummary(),
-          'P0=0 · 5-dim min=3 · tokens=pass · vision 8.4');
+      expect(
+          block.gateSummary(), 'P0=0 · 5-dim min=3 · tokens=pass · vision 8.4');
     });
 
     test('picked variant falls back sensibly', () {
@@ -184,10 +181,8 @@ Here's the contract:
     testWidgets('card renders title, summary, and pill from the block',
         (tester) async {
       final block = DrafthouseGateBlock.parseFirst(_fixtureText)!;
-      await _pump(
-          tester,
-          DesignReviewCard(
-              block: block, api: _FakeApi(), runId: 'run-1'));
+      await _pump(tester,
+          DesignReviewCard(block: block, api: _FakeApi(), runId: 'run-1'));
       expect(find.text('Design · landing-v3.html · round 3'), findsOneWidget);
       expect(find.text('P0=0 · 5-dim min=3 · tokens=pass · vision 8.4'),
           findsOneWidget);
@@ -206,10 +201,8 @@ Here's the contract:
 
     testWidgets('tap opens the viewer', (tester) async {
       final block = DrafthouseGateBlock.parseFirst(_fixtureText)!;
-      await _pump(
-          tester,
-          DesignReviewCard(
-              block: block, api: _FakeApi(), runId: 'run-1'));
+      await _pump(tester,
+          DesignReviewCard(block: block, api: _FakeApi(), runId: 'run-1'));
       await tester.tap(find.byType(DesignReviewCard));
       await tester.pumpAndSettle();
       expect(find.text('landing-v3.html · round 3'), findsWidgets);
@@ -217,6 +210,11 @@ Here's the contract:
 
     testWidgets('MessageContent composes the card below the body',
         (tester) async {
+      // The card below the body is taller than the default test
+      // surface; in the app it sits in the scrolling transcript.
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
       await _pump(
         tester,
         MessageContent(
@@ -229,8 +227,7 @@ Here's the contract:
       expect(find.byType(DesignReviewCard), findsOneWidget);
     });
 
-    testWidgets('MessageContent without runId renders no card',
-        (tester) async {
+    testWidgets('MessageContent without runId renders no card', (tester) async {
       await _pump(
         tester,
         MessageContent(text: _fixtureText, textStyle: PT.body, api: _FakeApi()),
@@ -238,13 +235,10 @@ Here's the contract:
       expect(find.byType(DesignReviewCard), findsNothing);
     });
 
-    testWidgets('viewer shows all variants, judge pick marked',
-        (tester) async {
+    testWidgets('viewer shows all variants, judge pick marked', (tester) async {
       final block = DrafthouseGateBlock.parseFirst(_fixtureText)!;
-      await _pump(
-          tester,
-          DesignViewerScreen(
-              block: block, api: _FakeApi(), runId: 'run-1'));
+      await _pump(tester,
+          DesignViewerScreen(block: block, api: _FakeApi(), runId: 'run-1'));
       // Variant dots + labels for all three variants.
       expect(find.text('A · Conservative'), findsOneWidget);
       expect(find.text('B · Strong-fit'), findsOneWidget);
@@ -258,10 +252,8 @@ Here's the contract:
 
     testWidgets('viewer opens on the judge pick page', (tester) async {
       final block = DrafthouseGateBlock.parseFirst(_fixtureText)!;
-      await _pump(
-          tester,
-          DesignViewerScreen(
-              block: block, api: _FakeApi(), runId: 'run-1'));
+      await _pump(tester,
+          DesignViewerScreen(block: block, api: _FakeApi(), runId: 'run-1'));
       // Judge pick is B: no "differs from judge" confirm row on open.
       expect(find.textContaining('instead of the judge pick'), findsNothing);
     });
@@ -269,11 +261,13 @@ Here's the contract:
     testWidgets('gate report sheet shows dims, counts, tokens, vision',
         (tester) async {
       final block = DrafthouseGateBlock.parseFirst(_fixtureText)!;
-      await _pump(
-          tester,
-          DesignViewerScreen(
-              block: block, api: _FakeApi(), runId: 'run-1'));
+      await _pump(tester,
+          DesignViewerScreen(block: block, api: _FakeApi(), runId: 'run-1'));
       await tester.tap(find.text('Gate report'));
+      await tester.pumpAndSettle();
+      // The sheet is a lazy list; Tokens sits below the fold.
+      await tester.scrollUntilVisible(find.text('Tokens'), 120,
+          scrollable: find.byType(Scrollable).last);
       await tester.pumpAndSettle();
       expect(find.text('Gate report · round 3'), findsOneWidget);
       expect(find.text('5-dimension scores'), findsOneWidget);
