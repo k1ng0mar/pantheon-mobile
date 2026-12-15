@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
@@ -202,6 +204,19 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
           }
           final goals = all.where((c) => !c.isHabit).toList();
           final habits = all.where((c) => c.isHabit).toList();
+          String summary(List<Commitment> cs, String noun) {
+            final active = cs.where((c) => c.status == 'active').length;
+            final queued = cs.where((c) => c.status == 'queued').length;
+            final paused = cs.where((c) => c.status == 'paused').length;
+            final done = cs.where((c) => c.status == 'done').length;
+            return [
+              '$noun, $active active',
+              if (queued > 0) '$queued queued',
+              if (paused > 0) '$paused paused',
+              if (done > 0) '$done done',
+            ].join(', ');
+          }
+
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
@@ -210,11 +225,11 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
               children: [
                 if (goals.isNotEmpty) ...[
-                  Overline('Goals, ${goals.length}'),
+                  Overline(summary(goals, 'Goals')),
                   for (final c in goals) _card(c),
                 ],
                 if (habits.isNotEmpty) ...[
-                  Overline('Habits, ${habits.length}'),
+                  Overline(summary(habits, 'Habits')),
                   for (final c in habits) _card(c),
                 ],
               ],
@@ -223,6 +238,41 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
         },
       ),
     );
+  }
+
+  /// Pace from what the server actually records: status, streak, and
+  /// last check-in. No invented progress percentage.
+  String _paceLabel(Commitment c) {
+    if (c.status == 'done') return 'Done';
+    if (c.status == 'paused') return 'Paused';
+    if (c.status == 'queued') return 'Queued, not started yet';
+    if (c.isHabit) {
+      if (c.checkedInToday) return 'On pace · done today';
+      final last = c.lastCheckinMs;
+      if (last == null) return 'Not started · no check-in yet';
+      final days = DateTime.now()
+          .difference(DateTime.fromMillisecondsSinceEpoch(last))
+          .inDays;
+      if (days <= 1) return 'Due today · streak at risk tonight';
+      return 'Off pace · last check-in ${timeAgo(last)}';
+    }
+    final ageDays = c.createdMs == 0
+        ? null
+        : DateTime.now()
+            .difference(DateTime.fromMillisecondsSinceEpoch(c.createdMs))
+            .inDays;
+    return ageDays == null
+        ? 'Active'
+        : 'Active · started ${ageDays == 0 ? 'today' : '$ageDays ${ageDays == 1 ? 'day' : 'days'} ago'}';
+  }
+
+  Color _paceColor(Commitment c) {
+    final label = _paceLabel(c);
+    if (label.startsWith('On pace') || label == 'Done') return P.ok;
+    if (label.startsWith('Off pace') || label.startsWith('Due')) {
+      return P.warn;
+    }
+    return P.inkMuted;
   }
 
   Widget _card(Commitment c) {
@@ -243,7 +293,11 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
                         : '${c.streak} day streak',
                     color: c.checkedInToday ? P.ok : P.warn,
                   ),
-                if (c.status == 'done') StatusChip(label: 'done', color: P.ok),
+                if (c.status != 'active')
+                  StatusChip(
+                    label: c.status,
+                    color: c.status == 'done' ? P.ok : P.warn,
+                  ),
                 IconButton(
                   icon: Icon(Icons.edit_outlined, color: P.inkFaint),
                   tooltip: 'Edit',
@@ -264,6 +318,8 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
               const SizedBox(height: 4),
               Text(c.schedule, style: PT.meta),
             ],
+            const SizedBox(height: 4),
+            Text(_paceLabel(c), style: PT.meta.copyWith(color: _paceColor(c))),
             if (c.isHabit) ...[
               const SizedBox(height: 12),
               PillButton(
@@ -436,6 +492,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
                         '${r.messages.length} messages',
                       ].join(' · '),
                       dotColor: P.accent,
+                      supporting: r.members.isEmpty
+                          ? null
+                          : r.members.map((m) => '@$m').join(' '),
                       onTap: () async {
                         await Navigator.of(context).push(MaterialPageRoute(
                             builder: (_) =>
@@ -467,6 +526,11 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   final _text = TextEditingController();
   bool _busy = false;
 
+  /// Who the next message is addressed to. Mentions are how the room
+  /// routes, so selected recipients are written into the message as
+  /// @name; @all addresses everyone.
+  final Set<String> _recipients = {};
+
   @override
   void dispose() {
     _text.dispose();
@@ -474,8 +538,13 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   }
 
   Future<void> _send() async {
-    final text = _text.text.trim();
-    if (text.isEmpty || _busy) return;
+    final raw = _text.text.trim();
+    if (raw.isEmpty || _busy) return;
+    final mentions = [
+      for (final r in _recipients)
+        if (!raw.contains('@$r')) '@$r',
+    ];
+    final text = mentions.isEmpty ? raw : '${mentions.join(' ')} $raw';
     setState(() => _busy = true);
     try {
       await widget.api.postRoomMessage(_room.id, text);
@@ -484,6 +553,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         setState(() {
           _room = fresh;
           _text.clear();
+          _recipients.clear();
         });
       }
     } catch (e) {
@@ -569,6 +639,42 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               ],
             ),
           ),
+          if (_room.members.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('To', style: PT.meta),
+                  for (final m in _room.members)
+                    PillChip(
+                      label: _recipients.contains(m) ? '@$m ✕' : '@$m',
+                      selected: _recipients.contains(m),
+                      onTap: () => setState(() {
+                        _recipients.remove('all');
+                        _recipients.contains(m)
+                            ? _recipients.remove(m)
+                            : _recipients.add(m);
+                      }),
+                    ),
+                  PillChip(
+                    label: _recipients.contains('all') ? '@all ✕' : '@all',
+                    selected: _recipients.contains('all'),
+                    onTap: () => setState(() {
+                      if (_recipients.contains('all')) {
+                        _recipients.remove('all');
+                      } else {
+                        _recipients
+                          ..clear()
+                          ..add('all');
+                      }
+                    }),
+                  ),
+                ],
+              ),
+            ),
           SafeArea(
             top: false,
             child: Padding(
@@ -1024,6 +1130,10 @@ class MemoryGraphScreen extends StatefulWidget {
 class _MemoryGraphScreenState extends State<MemoryGraphScreen> {
   Future<MemoryGraph>? _future;
 
+  /// Kind filter: All, or one node kind the server reported.
+  String _filter = 'All';
+  String? _selectedId;
+
   @override
   void initState() {
     super.initState();
@@ -1058,10 +1168,22 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> {
                   'once the agent has something to remember.',
             );
           }
-          final byKind = <String, List<dynamic>>{};
-          for (final n in graph.nodes) {
-            byKind.putIfAbsent(n.kind ?? 'other', () => []).add(n);
-          }
+          final kinds = <String>{
+            for (final n in graph.nodes) n.kind ?? 'other',
+          }.toList()
+            ..sort();
+          final visible = _filter == 'All'
+              ? graph.nodes
+              : graph.nodes
+                  .where((n) => (n.kind ?? 'other') == _filter)
+                  .toList();
+          final visibleIds = visible.map((n) => n.id).toSet();
+          final edges = graph.edges
+              .where((e) =>
+                  visibleIds.contains(e.from) && visibleIds.contains(e.to))
+              .toList();
+          final selected =
+              visible.where((n) => n.id == _selectedId).firstOrNull;
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
@@ -1071,30 +1193,71 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> {
               children: [
                 Text(
                   '${graph.nodes.length} records in ${graph.namespace}, '
-                  '${graph.edges.length} shared facts.',
+                  '${graph.edges.length} shared facts. Tap a node.',
                   style: PT.small,
                 ),
-                for (final entry in byKind.entries) ...[
-                  Overline('${entry.key}, ${entry.value.length}'),
-                  PRowCard(rows: [
-                    for (final n in entry.value)
-                      PRow(
-                        title: n.label as String,
-                        subtitle: (n.preview as String).isEmpty
-                            ? null
-                            : n.preview as String,
-                        dotColor: P.accent,
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    PillChip(
+                      label: 'All types',
+                      selected: _filter == 'All',
+                      onTap: () => setState(() => _filter = 'All'),
+                    ),
+                    for (final k in kinds)
+                      PillChip(
+                        label: k,
+                        selected: _filter == k,
+                        onTap: () => setState(() => _filter = k),
                       ),
-                  ]),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _GraphCanvas(
+                  nodes: visible,
+                  edges: edges,
+                  selectedId: _selectedId,
+                  onTapNode: (id) => setState(() => _selectedId = id),
+                ),
+                if (selected != null) ...[
+                  const Overline('Selected'),
+                  PCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(selected.label, style: PT.rowTitle),
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            selected.kind ?? 'other',
+                            if (selected.preview.isNotEmpty) selected.preview,
+                          ].join(' · '),
+                          style: PT.small.copyWith(height: 1.5),
+                        ),
+                        for (final e in graph.edges.where((e) =>
+                            e.from == selected.id || e.to == selected.id))
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Linked to ${e.from == selected.id ? e.to : e.from}: ${e.why}',
+                              style: PT.meta,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ],
-                if (graph.edges.isNotEmpty) ...[
+                if (edges.isNotEmpty) ...[
                   const Overline('Connections'),
                   PRowCard(rows: [
-                    for (final e in graph.edges)
+                    for (final e in edges)
                       PRow(
                         title: '${e.from} and ${e.to}',
                         subtitle: e.why,
                         dotColor: P.ok,
+                        onTap: () => setState(() => _selectedId = e.from),
                       ),
                   ]),
                 ],
@@ -1105,6 +1268,148 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> {
       ),
     );
   }
+}
+
+/// Deterministic node canvas: nodes on a ring (largest first at the
+/// centre when there are many), edges as lines. Positions are layout
+/// only; every edge drawn is a shared fact the server reported.
+class _GraphCanvas extends StatelessWidget {
+  final List<({String id, String label, String? kind, String preview})> nodes;
+  final List<({String from, String to, String why})> edges;
+  final String? selectedId;
+  final ValueChanged<String> onTapNode;
+
+  const _GraphCanvas({
+    required this.nodes,
+    required this.edges,
+    required this.selectedId,
+    required this.onTapNode,
+  });
+
+  Map<String, Offset> _positions(Size size) {
+    final centre = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 34;
+    final pos = <String, Offset>{};
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes.length == 1) {
+        pos[nodes[i].id] = centre;
+      } else {
+        final angle = -math.pi / 2 + (2 * math.pi * i / nodes.length);
+        // Alternate radii so labels do not collide on dense graphs.
+        final r = nodes.length > 10 && i.isOdd ? radius * 0.62 : radius;
+        pos[nodes[i].id] =
+            centre + Offset(math.cos(angle) * r, math.sin(angle) * r);
+      }
+    }
+    return pos;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 320,
+      decoration: BoxDecoration(
+        color: P.surface,
+        borderRadius: BorderRadius.circular(P.r16),
+        border: Border.all(color: P.border),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = Size(constraints.maxWidth, 320);
+          final pos = _positions(size);
+          return GestureDetector(
+            onTapDown: (details) {
+              String? best;
+              var bestDist = 44.0;
+              for (final e in pos.entries) {
+                final d = (e.value - details.localPosition).distance;
+                if (d < bestDist) {
+                  bestDist = d;
+                  best = e.key;
+                }
+              }
+              if (best != null) onTapNode(best);
+            },
+            child: CustomPaint(
+              size: size,
+              painter: _GraphPainter(
+                nodes: nodes,
+                edges: edges,
+                positions: pos,
+                selectedId: selectedId,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _GraphPainter extends CustomPainter {
+  final List<({String id, String label, String? kind, String preview})> nodes;
+  final List<({String from, String to, String why})> edges;
+  final Map<String, Offset> positions;
+  final String? selectedId;
+
+  _GraphPainter({
+    required this.nodes,
+    required this.edges,
+    required this.positions,
+    required this.selectedId,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final edgePaint = Paint()
+      ..color = P.accent.withValues(alpha: 0.35)
+      ..strokeWidth = 1.4;
+    for (final e in edges) {
+      final a = positions[e.from];
+      final b = positions[e.to];
+      if (a != null && b != null) canvas.drawLine(a, b, edgePaint);
+    }
+    for (final n in nodes) {
+      final c = positions[n.id];
+      if (c == null) continue;
+      final selected = n.id == selectedId;
+      canvas.drawCircle(
+        c,
+        selected ? 13 : 10,
+        Paint()..color = selected ? P.accent : P.accentSoft,
+      );
+      canvas.drawCircle(
+        c,
+        selected ? 13 : 10,
+        Paint()
+          ..color = P.accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = selected ? 2.4 : 1.4,
+      );
+      final label =
+          n.label.length > 18 ? '${n.label.substring(0, 18)}…' : n.label;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: TextStyle(
+            color: P.ink,
+            fontSize: 10.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: 110);
+      tp.paint(canvas, c + Offset(-tp.width / 2, 14));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GraphPainter old) =>
+      old.nodes != nodes ||
+      old.edges != edges ||
+      old.selectedId != selectedId ||
+      old.positions != positions;
 }
 
 /// Run projects from `GET /api/projects`, with the project meta

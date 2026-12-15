@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/active_profile_avatar.dart';
 import '../widgets/session_timeline.dart';
 import '../widgets/states.dart';
+import 'session_overview_screen.dart';
 
 /// Session-scoped agent activity: tap the agent avatar in chat and this
 /// shows the agent's profile header (avatar, display name, live status,
@@ -129,8 +130,13 @@ class _AgentActivityScreenState extends State<AgentActivityScreen> {
                 _stat('${run.turns}', 'turns'),
                 _stat('${run.toolCalls}', 'tools'),
                 _stat(compactNum(run.totalTokens), 'tokens'),
+                _stat(money(run.costUsd), 'cost'),
               ],
             ),
+            if (run.status == 'failed') ...[
+              const SizedBox(height: 16),
+              RunFailureCard(api: widget.api, run: run),
+            ],
             const SizedBox(height: 20),
             if (run.timeline.isEmpty)
               const EmptyState(
