@@ -13,6 +13,7 @@ import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/profile_picture.dart';
 import '../widgets/states.dart';
+import 'mobile_surfaces_screen.dart';
 
 /// Agent profiles: the `[agents]` table of the runtime config.
 ///
@@ -28,7 +29,11 @@ class ProfilesScreen extends StatefulWidget {
 }
 
 class _ProfilesScreenState extends State<ProfilesScreen> {
-  Future<ConfigDoc>? _future;
+  Future<(ConfigDoc, List<PantheonRun>, List<ScheduledJob>, List<RunProject>)>?
+      _future;
+
+  /// All | Working | Idle | Projects, as the design has it.
+  String _filter = 'All';
 
   @override
   void initState() {
@@ -38,22 +43,47 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
 
   void _load() {
     setState(() {
-      _future = widget.api.getConfig();
+      _future = () async {
+        final doc = await widget.api.getConfig();
+        // Runs carry no agent attribution on the server, so working
+        // state, current task, cost, and last active can only be
+        // stated for the active agent. Jobs do name their agent.
+        List<PantheonRun> runs = const [];
+        List<ScheduledJob> jobs = const [];
+        List<RunProject> projects = const [];
+        try {
+          runs = await widget.api.runs(limit: 50);
+        } catch (_) {}
+        try {
+          jobs = await widget.api.scheduleJobs();
+        } catch (_) {}
+        try {
+          projects = await widget.api.getProjects();
+        } catch (_) {}
+        return (doc, runs, jobs, projects);
+      }();
     });
   }
+
+  bool _isWorking(String name, String? active, List<PantheonRun> runs) =>
+      name == active &&
+      runs.any((r) =>
+          r.status == 'running' ||
+          r.status == 'awaiting_approval' ||
+          r.status == 'awaiting_input');
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Profiles'),
+        title: const Text('Agents'),
         actions: [
           IconButton(
             icon: Icon(Icons.add_rounded, color: P.accent, weight: 1.6),
             tooltip: 'New profile',
             onPressed: () async {
               final ctx = context;
-              final names = (await _future)?.agents.keys.toSet() ?? {};
+              final names = (await _future)?.$1.agents.keys.toSet() ?? {};
               if (!context.mounted) return;
               final created = await showPSheet<bool>(
                 ctx,
@@ -70,7 +100,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<ConfigDoc>(
+      body: FutureBuilder<
+          (ConfigDoc, List<PantheonRun>, List<ScheduledJob>, List<RunProject>)>(
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
@@ -85,7 +116,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               onCta: _load,
             );
           }
-          final doc = snap.data!;
+          final (doc, runs, jobs, projects) = snap.data!;
           final agents = doc.agents;
           final active = doc.activeAgent;
           if (agents.isEmpty) {
@@ -104,21 +135,93 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               },
             );
           }
-          final names = agents.keys.toList()..sort();
+          final allNames = agents.keys.toList()..sort();
+          final names = switch (_filter) {
+            'Working' => [
+                for (final n in allNames)
+                  if (_isWorking(n, active, runs)) n
+              ],
+            'Idle' => [
+                for (final n in allNames)
+                  if (!_isWorking(n, active, runs)) n
+              ],
+            _ => allNames,
+          };
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
             backgroundColor: P.surface,
-            child: ListView.builder(
+            child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              itemCount: names.length,
-              itemBuilder: (context, i) {
-                final name = names[i];
-                return StaggerItem(
-                    index: i,
-                    child:
-                        _profileCard(name, agents[name] ?? {}, active == name));
-              },
+              children: [
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final f in const [
+                      'All',
+                      'Working',
+                      'Idle',
+                      'Projects'
+                    ])
+                      PillChip(
+                        label: f,
+                        selected: _filter == f,
+                        onTap: () => setState(() => _filter = f),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_filter == 'Projects') ...[
+                  if (projects.isEmpty)
+                    PCard(
+                      child: Text(
+                        'No projects yet. Move a session into a project '
+                        'and it shows up here.',
+                        style: PT.small,
+                      ),
+                    )
+                  else
+                    PRowCard(rows: [
+                      for (final project in projects)
+                        PRow(
+                          title: project.name,
+                          subtitle:
+                              '${project.runs.length} ${project.runs.length == 1 ? 'session' : 'sessions'}',
+                          dotColor: P.accent,
+                          trailing: Icon(Icons.chevron_right_rounded,
+                              color: P.inkFaint, size: 22),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ProjectsScreen(api: widget.api),
+                            ),
+                          ),
+                        ),
+                    ]),
+                ] else if (names.isEmpty)
+                  PCard(
+                    child: Text(
+                      _filter == 'Working'
+                          ? 'Nobody is working right now. Only the active '
+                              'agent can be tied to a running session; the '
+                              'server does not record which agent a run '
+                              'belongs to.'
+                          : 'No idle agents.',
+                      style: PT.small,
+                    ),
+                  )
+                else
+                  for (var i = 0; i < names.length; i++)
+                    StaggerItem(
+                      index: i,
+                      child: _profileCard(
+                        names[i],
+                        agents[names[i]] ?? {},
+                        active == names[i],
+                        runs: runs,
+                        jobs: jobs,
+                      ),
+                    ),
+              ],
             ),
           );
         },
@@ -126,7 +229,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     );
   }
 
-  Widget _profileCard(String name, Map<String, dynamic> p, bool isActive) {
+  Widget _profileCard(String name, Map<String, dynamic> p, bool isActive,
+      {List<PantheonRun> runs = const [], List<ScheduledJob> jobs = const []}) {
     final display = p['display_name'] as String?;
     final inherits = p['inherits'] as String?;
     final policy = p['policy'] as String?;
@@ -179,6 +283,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     Text('memory · $memoryNs',
                         style: PT.monoSm.copyWith(fontSize: 10)),
                   ],
+                  ..._agentActivityLines(name, isActive, runs, jobs),
                 ],
               ),
             ),
@@ -186,6 +291,46 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         ),
       ),
     );
+  }
+
+  /// Current task / cost / last active for the active agent (the only
+  /// agent runs can be tied to), next scheduled job for any agent the
+  /// job names. Nothing here is estimated.
+  List<Widget> _agentActivityLines(String name, bool isActive,
+      List<PantheonRun> runs, List<ScheduledJob> jobs) {
+    final lines = <String>[];
+    if (isActive && runs.isNotEmpty) {
+      final live = runs.where((r) => r.status == 'running').toList();
+      if (live.isNotEmpty) {
+        lines.add('Working · ${live.first.displayTitle}');
+      }
+      final today = DateTime.now();
+      final startOfDay =
+          DateTime(today.year, today.month, today.day).millisecondsSinceEpoch;
+      final costToday = runs
+          .where((r) => r.createdMs >= startOfDay)
+          .fold<double>(0, (a, r) => a + r.costUsd);
+      final lastMs = runs
+          .map((r) => r.updatedMs > 0 ? r.updatedMs : r.createdMs)
+          .fold<int>(0, (a, b) => b > a ? b : a);
+      lines.add('${money(costToday)} today · last active ${timeAgo(lastMs)}');
+    }
+    final mine = jobs.where((j) => j.agent == name && !j.paused).toList()
+      ..sort((a, b) =>
+          (a.nextFireMs ?? 1 << 62).compareTo(b.nextFireMs ?? 1 << 62));
+    if (mine.isNotEmpty) {
+      final j = mine.first;
+      lines.add(j.nextFireMs == null
+          ? 'Next job · ${j.task}'
+          : 'Next job · ${j.task}, ${timeAgo(j.nextFireMs!, future: true)}');
+    }
+    if (lines.isEmpty) return const [];
+    return [
+      const SizedBox(height: 4),
+      for (final line in lines)
+        Text(line,
+            style: PT.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+    ];
   }
 
   Future<void> _detail(
@@ -247,6 +392,8 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
   late String? _avatar;
   late final TextEditingController _userFile;
   bool _busy = false;
+  List<ScheduledJob> _jobs = const [];
+  List<PantheonRun> _runs = const [];
 
   @override
   void initState() {
@@ -254,6 +401,46 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
     _avatar = widget.profile['avatar'] as String?;
     _userFile = TextEditingController(
         text: widget.profile['user_file']?.toString() ?? '');
+    _loadActivity();
+  }
+
+  Future<void> _loadActivity() async {
+    try {
+      final jobs = await widget.api.scheduleJobs();
+      if (mounted) {
+        setState(
+            () => _jobs = jobs.where((j) => j.agent == widget.name).toList());
+      }
+    } catch (_) {}
+    if (widget.active) {
+      try {
+        final runs = await widget.api.runs(limit: 5);
+        if (mounted) setState(() => _runs = runs);
+      } catch (_) {}
+    }
+  }
+
+  /// There is no agent-pause endpoint on the server. What can be
+  /// paused honestly is this agent's scheduled jobs.
+  Future<void> _pauseJobs() async {
+    final live = _jobs.where((j) => !j.paused).toList();
+    if (live.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      for (final j in live) {
+        await widget.api.updateJob(j.id, {'paused': true});
+      }
+      widget.onChanged();
+      if (mounted) {
+        toast(context,
+            'Paused ${live.length} scheduled ${live.length == 1 ? 'job' : 'jobs'} for ${widget.name}.');
+      }
+      await _loadActivity();
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -415,6 +602,102 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
             TonalButton(
               label: _busy ? 'Working...' : 'Change picture',
               onTap: _busy ? null : _changePicture,
+            ),
+            const SizedBox(height: 16),
+            Text('Setup', style: PT.meta),
+            const SizedBox(height: 8),
+            KvRow(
+                'memory scope',
+                p['memory_namespace']?.toString() ??
+                    'agent:${widget.name} (default)',
+                mono: true),
+            KvRow('approvals', p['policy']?.toString() ?? 'runtime default'),
+            KvRow(
+                'sandbox',
+                p['sandbox']?.toString() ??
+                    'not set on this profile, runtime default applies'),
+            KvRow(
+                'tools',
+                p['tools'] is List
+                    ? (p['tools'] as List).join(', ')
+                    : p['tools']?.toString() ??
+                        'not listed on this profile, policy decides'),
+            const SizedBox(height: 12),
+            Text('Scheduled jobs', style: PT.meta),
+            const SizedBox(height: 6),
+            if (_jobs.isEmpty)
+              Text('No scheduled jobs name this agent.', style: PT.small)
+            else
+              for (final j in _jobs)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          j.task,
+                          style: PT.small,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        j.paused
+                            ? 'paused'
+                            : j.nextFireMs == null
+                                ? j.kind.display
+                                : 'next ${timeAgo(j.nextFireMs!, future: true)}',
+                        style: PT.meta,
+                      ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 12),
+            Text('Recent sessions', style: PT.meta),
+            const SizedBox(height: 6),
+            if (!widget.active)
+              Text(
+                'Sessions are not recorded against an agent on the '
+                'server, so recent sessions only show for the active '
+                'agent.',
+                style: PT.small,
+              )
+            else if (_runs.isEmpty)
+              Text('No sessions yet.', style: PT.small)
+            else
+              for (final r in _runs)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          r.displayTitle,
+                          style: PT.small,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        '${r.status.replaceAll('_', ' ')} · ${money(r.costUsd)}',
+                        style: PT.meta,
+                      ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 16),
+            TonalButton(
+              label: _jobs.any((j) => !j.paused)
+                  ? 'Pause scheduled jobs'
+                  : 'Pause agent',
+              onTap: _busy || !_jobs.any((j) => !j.paused) ? null : _pauseJobs,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'The server has no agent pause. Pausing here pauses this '
+              'agent\'s scheduled jobs; a running session keeps going '
+              'until you stop it in the chat.',
+              style: PT.meta.copyWith(color: P.inkFaint),
             ),
             const SizedBox(height: 16),
             Text('Persona files', style: PT.meta),

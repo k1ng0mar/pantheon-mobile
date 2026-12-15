@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../services/app_preferences.dart';
 import '../theme.dart';
@@ -61,21 +62,195 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// Centered loading indicator with a label.
+/// Centered loading indicator with a named stage. When the total is
+/// known, pass [done]/[total] and it shows real progress with its
+/// denominator ("3 of 12") instead of an indeterminate spinner; when
+/// it is not known, the stage name alone carries the state.
 class LoadingState extends StatelessWidget {
   final String label;
 
-  const LoadingState({super.key, this.label = 'Loading...'});
+  /// Named stage, e.g. "Reading sessions". Defaults to [label].
+  final String? stage;
+  final int? done;
+  final int? total;
+
+  const LoadingState(
+      {super.key, this.label = 'Loading...', this.stage, this.done, this.total});
+
+  bool get _hasProgress => done != null && total != null && total! > 0;
 
   @override
   Widget build(BuildContext context) {
     return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_hasProgress)
+              SizedBox(
+                width: 220,
+                child: LinearProgressIndicator(
+                  value: (done! / total!).clamp(0.0, 1.0),
+                  minHeight: 4,
+                  color: P.accent,
+                  backgroundColor: P.tonal,
+                ),
+              )
+            else
+              const CircularProgressIndicator(strokeWidth: 2.5),
+            const SizedBox(height: 12),
+            Text(stage ?? label, style: PT.small),
+            if (_hasProgress) ...[
+              const SizedBox(height: 4),
+              Text('$done of $total',
+                  style: PT.monoSm.copyWith(color: P.inkFaint)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The failure shapes the chat can act on differently. Classification
+/// is from the real error text the backend returned; anything that
+/// does not match a known shape stays [generic] and shows its text.
+enum TurnErrorKind { providerKey, modelUnavailable, rateLimited, generic }
+
+TurnErrorKind classifyTurnError(String text) {
+  final t = text.toLowerCase();
+  if (t.contains('rate limit') ||
+      t.contains('rate_limit') ||
+      t.contains('too many requests') ||
+      t.contains('429')) {
+    return TurnErrorKind.rateLimited;
+  }
+  if (t.contains('api key') ||
+      t.contains('api_key') ||
+      t.contains('unauthorized') ||
+      t.contains('invalid x-api-key') ||
+      t.contains('authentication') ||
+      t.contains('401') ||
+      t.contains('403')) {
+    return TurnErrorKind.providerKey;
+  }
+  if (t.contains('model') &&
+      (t.contains('not found') ||
+          t.contains('unavailable') ||
+          t.contains('does not exist') ||
+          t.contains('not available') ||
+          t.contains('404'))) {
+    return TurnErrorKind.modelUnavailable;
+  }
+  return TurnErrorKind.generic;
+}
+
+/// Error card for a failed turn: names the failure shape, shows the
+/// backend's own words, and offers the actions that can actually fix
+/// it (retry always; keys for a provider-key failure; model picker
+/// for an unavailable model). Actions the caller cannot provide are
+/// simply absent, never dead buttons.
+class TurnErrorCard extends StatelessWidget {
+  final String message;
+  final VoidCallback? onRetry;
+  final VoidCallback? onContinue;
+  final VoidCallback? onFixKeys;
+  final VoidCallback? onPickModel;
+  final bool retrying;
+
+  const TurnErrorCard({
+    super.key,
+    required this.message,
+    this.onRetry,
+    this.onContinue,
+    this.onFixKeys,
+    this.onPickModel,
+    this.retrying = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = classifyTurnError(message);
+    final (title, hint) = switch (kind) {
+      TurnErrorKind.providerKey => (
+          'Provider key rejected',
+          'The provider refused the key. Check it in Keys, then retry.'
+        ),
+      TurnErrorKind.modelUnavailable => (
+          'Model unavailable',
+          'That model did not answer. Pick another model, then retry.'
+        ),
+      TurnErrorKind.rateLimited => (
+          'Rate limited',
+          'The provider asked for a pause. Retry in a bit.'
+        ),
+      TurnErrorKind.generic => (
+          'The last turn failed',
+          'Retry it, or continue from the partial reply.'
+        ),
+    };
+    Widget action(String label, VoidCallback? onTap) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
+            child: Text(label,
+                style: PT.label.copyWith(
+                    color: onTap == null ? P.inkFaint : P.accent,
+                    fontSize: 13)),
+          ),
+        );
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: P.err.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(P.r16),
+        border: Border.all(color: P.err.withValues(alpha: 0.45)),
+      ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const CircularProgressIndicator(strokeWidth: 2.5),
-          const SizedBox(height: 12),
-          Text(label, style: PT.small),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.error_outline_rounded, size: 18, color: P.err),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: PT.label.copyWith(color: P.err)),
+                    Text(hint, style: PT.small),
+                    if (message.trim().isNotEmpty &&
+                        kind != TurnErrorKind.generic) ...[
+                      const SizedBox(height: 4),
+                      Text(message.trim(),
+                          style: PT.monoSm.copyWith(color: P.inkMuted),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 16,
+            children: [
+              if (kind == TurnErrorKind.providerKey && onFixKeys != null)
+                action('Open Keys', onFixKeys),
+              if (kind == TurnErrorKind.modelUnavailable &&
+                  onPickModel != null)
+                action('Pick model', onPickModel),
+              if (onRetry != null)
+                action(retrying ? 'Retrying...' : 'Retry turn',
+                    retrying ? null : onRetry),
+              if (onContinue != null) action('Continue', onContinue),
+            ],
+          ),
         ],
       ),
     );
@@ -201,8 +376,10 @@ class _StaggerItemState extends State<StaggerItem> {
   }
 }
 
-/// Animated count-up for KPI numbers.
-class CountUp extends StatelessWidget {
+/// Animated count for KPI numbers. Increases count up; a decrease
+/// springs down with a slight overshoot and settles (storyboard
+/// decrement), instead of rewinding flatly. Reduce-motion is still.
+class CountUp extends StatefulWidget {
   final num value;
   final String Function(num) format;
   final TextStyle style;
@@ -214,12 +391,68 @@ class CountUp extends StatelessWidget {
       required this.style});
 
   @override
+  State<CountUp> createState() => _CountUpState();
+}
+
+class _CountUpState extends State<CountUp>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  late double _from;
+  late double _to;
+
+  @override
+  void initState() {
+    super.initState();
+    _from = 0;
+    _to = widget.value.toDouble();
+    _c = AnimationController(vsync: this, value: 0);
+    _animate();
+  }
+
+  void _animate() {
+    if (AppPreferences.instance.reduceMotion.value) {
+      _c.value = 1;
+      return;
+    }
+    if (_to < _from) {
+      // Decrement: underdamped spring, overshoots below the target
+      // then settles on it.
+      _c.animateWith(SpringSimulation(
+        const SpringDescription(mass: 1, stiffness: 90, damping: 11),
+        0,
+        1,
+        0,
+      ));
+    } else {
+      _c.animateTo(1,
+          duration: const Duration(milliseconds: 900),
+          curve: Curves.easeOutCubic);
+    }
+  }
+
+  @override
+  void didUpdateWidget(CountUp old) {
+    super.didUpdateWidget(old);
+    if (old.value == widget.value) return;
+    _from = _from + (_to - _from) * _c.value;
+    _to = widget.value.toDouble();
+    _c.value = 0;
+    _animate();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: value.toDouble()),
-      duration: const Duration(milliseconds: 900),
-      curve: Curves.easeOutCubic,
-      builder: (_, v, __) => Text(format(v), style: style),
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, __) =>
+          Text(widget.format(_from + (_to - _from) * _c.value),
+              style: widget.style),
     );
   }
 }

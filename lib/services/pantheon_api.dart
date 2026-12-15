@@ -421,6 +421,18 @@ class PantheonApi {
   Future<GatewayStatus> gatewayStatus() async =>
       GatewayStatus.fromJson(await _get('/api/gateway/status'));
 
+  /// `GET /api/health/channels`: per-channel health the gateway
+  /// daemon reports (connected/degraded/dead, last error, last
+  /// successful poll). Empty when no daemon has reported a channel.
+  Future<List<ChannelHealth>> channelHealth() async {
+    final j = await _get('/api/health/channels');
+    final list = (j['channels'] as List?) ?? [];
+    return [
+      for (final c in list)
+        if (c is Map) ChannelHealth.fromJson(c.cast<String, dynamic>()),
+    ];
+  }
+
   // ------------------------------------------------------------------
   // Health
   // ------------------------------------------------------------------

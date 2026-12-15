@@ -22,7 +22,7 @@ class GatewayScreen extends StatefulWidget {
 }
 
 class _GatewayScreenState extends State<GatewayScreen> {
-  Future<GatewayStatus>? _future;
+  Future<(GatewayStatus, List<ChannelHealth>)>? _future;
   bool _restarting = false;
 
   @override
@@ -33,8 +33,53 @@ class _GatewayScreenState extends State<GatewayScreen> {
 
   void _load() {
     setState(() {
-      _future = widget.api.gatewayStatus();
+      _future = () async {
+        final g = await widget.api.gatewayStatus();
+        List<ChannelHealth> channels;
+        try {
+          channels = await widget.api.channelHealth();
+        } catch (_) {
+          // Older dashboard without the channels route: the gateway
+          // card still shows, channels honestly absent.
+          channels = const [];
+        }
+        return (g, channels);
+      }();
     });
+  }
+
+  Future<void> _addGateway() async {
+    await showPSheet<void>(
+      context,
+      SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Text('Add a gateway', style: PT.sectionTitle),
+              const SizedBox(height: 12),
+              Text(
+                'Channels like Telegram and Discord are set up on the '
+                'server, where their credentials live. The app cannot '
+                'add one from here. Once the gateway daemon reports a '
+                'channel, it appears on this screen with its health, '
+                'last error, and last successful poll.',
+                style: PT.small.copyWith(height: 1.5),
+              ),
+              const SizedBox(height: 16),
+              GradientButton(
+                label: 'Got it',
+                onTap: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _restart() async {
@@ -73,7 +118,7 @@ class _GatewayScreenState extends State<GatewayScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<GatewayStatus>(
+      body: FutureBuilder<(GatewayStatus, List<ChannelHealth>)>(
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
@@ -88,7 +133,7 @@ class _GatewayScreenState extends State<GatewayScreen> {
               onCta: _load,
             );
           }
-          final g = snap.data!;
+          final (g, channels) = snap.data!;
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
@@ -161,7 +206,49 @@ class _GatewayScreenState extends State<GatewayScreen> {
                     ],
                   ),
                 ),
+                const Overline('Channels'),
+                if (channels.isEmpty)
+                  PCard(
+                    child: Text(
+                      'No channel has reported yet. When the gateway '
+                      'daemon connects one, its health shows here.',
+                      style: PT.small,
+                    ),
+                  )
+                else
+                  PRowCard(rows: [
+                    for (final c in channels)
+                      PRow(
+                        title: c.name,
+                        subtitle: [
+                          c.label,
+                          if (c.consecutiveFailures > 0)
+                            '${c.consecutiveFailures} failures in a row',
+                          if (c.lastError != null) c.lastError!,
+                        ].join(' · '),
+                        supporting: c.lastSuccessMs == null
+                            ? 'no successful poll yet'
+                            : 'last ok ${timeAgo(c.lastSuccessMs!)}',
+                        dotColor: c.stale
+                            ? P.warn
+                            : switch (c.state) {
+                                'connected' => P.ok,
+                                'degraded' => P.warn,
+                                'dead' => P.err,
+                                _ => P.inkFaint,
+                              },
+                        dotHollow: c.stale,
+                      ),
+                  ]),
                 const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: TonalButton(
+                    label: 'Add a gateway',
+                    onTap: _addGateway,
+                  ),
+                ),
+                const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: GradientButton(

@@ -8,6 +8,7 @@ import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
 import '../widgets/temple_mark.dart';
 import 'activity_screen.dart';
+import 'library_screen.dart';
 import 'approvals_screen.dart';
 import 'nightly_screen.dart';
 import 'session_detail_screen.dart';
@@ -118,6 +119,30 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
                 _handledCard(data),
+                const SizedBox(height: 12),
+                PCard(
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => LibraryScreen(api: widget.api))),
+                  child: Row(
+                    children: [
+                      Icon(Icons.local_library_outlined,
+                          color: P.accent, size: 22),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Library', style: PT.rowTitle),
+                            const SizedBox(height: 2),
+                            Text('Memory, skills, plugins, experts.',
+                                style: PT.small),
+                          ],
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, color: P.inkFaint),
+                    ],
+                  ),
+                ),
                 if (NightShiftCard.show(data.nightly)) ...[
                   const SizedBox(height: 12),
                   NightShiftCard(

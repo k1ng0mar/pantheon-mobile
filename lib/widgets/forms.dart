@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../services/app_preferences.dart';
 import '../theme.dart';
 import 'buttons.dart';
 import 'states.dart';
@@ -126,9 +129,9 @@ Future<bool> confirmAction(
   return ok == true;
 }
 
-/// Press feedback matching the button language (0.88 opacity while
-/// pressed). Mirrors the private `_Pressable` in buttons.dart, which this
-/// file cannot import.
+/// Press feedback matching the button language (shrink + haptic tick
+/// while pressed). Mirrors the private `_Pressable` in buttons.dart,
+/// which this file cannot import.
 class _Pressable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -144,17 +147,29 @@ class _PressableState extends State<_Pressable> {
 
   @override
   Widget build(BuildContext context) {
+    final reduce = AppPreferences.instance.reduceMotion.value;
     return GestureDetector(
-      onTapDown:
-          widget.onTap == null ? null : (_) => setState(() => _down = true),
+      onTapDown: widget.onTap == null
+          ? null
+          : (_) {
+              if (AppPreferences.instance.hapticsEnabled.value) {
+                HapticFeedback.lightImpact();
+              }
+              setState(() => _down = true);
+            },
       onTapUp:
           widget.onTap == null ? null : (_) => setState(() => _down = false),
       onTapCancel: () => setState(() => _down = false),
       onTap: widget.onTap,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 120),
-        opacity: _down ? 0.88 : 1.0,
-        child: widget.child,
+      child: AnimatedScale(
+        duration: Duration(milliseconds: reduce ? 0 : 110),
+        curve: Curves.easeOutCubic,
+        scale: _down && !reduce ? 0.97 : 1.0,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 120),
+          opacity: _down ? 0.88 : 1.0,
+          child: widget.child,
+        ),
       ),
     );
   }
@@ -197,6 +212,102 @@ void toast(BuildContext context, String message) {
 void toastError(BuildContext context, Object e) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text('Failed: $e')),
+  );
+}
+
+/// Undo toast: check mark, message, Undo action, and a progress bar
+/// that drains over the 6s window the undo stays live. The bar is the
+/// honest clock: when it empties, the SnackBar (and the undo) is gone.
+void toastUndo(BuildContext context, String message,
+    {required VoidCallback onUndo}) {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      duration: const Duration(seconds: 6),
+      content: _UndoToastContent(message: message),
+      action: SnackBarAction(label: 'Undo', onPressed: onUndo),
+    ),
+  );
+}
+
+class _UndoToastContent extends StatefulWidget {
+  final String message;
+  const _UndoToastContent({required this.message});
+
+  @override
+  State<_UndoToastContent> createState() => _UndoToastContentState();
+}
+
+class _UndoToastContentState extends State<_UndoToastContent>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(
+        vsync: this, duration: const Duration(seconds: 6))
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.check_circle_rounded,
+                size: 18, color: Colors.white),
+            const SizedBox(width: 8),
+            Flexible(child: Text(widget.message)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        AnimatedBuilder(
+          animation: _c,
+          builder: (_, __) => LinearProgressIndicator(
+            value: 1 - _c.value,
+            minHeight: 2,
+            backgroundColor: Colors.white24,
+            color: Colors.white,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Action receipt: what just happened, with a check. Pass [onUndo]
+/// only when the action is genuinely reversible; the receipt then
+/// carries the same 6s undo window as [toastUndo].
+void actionReceipt(BuildContext context, String message,
+    {VoidCallback? onUndo}) {
+  if (onUndo != null) {
+    toastUndo(context, message, onUndo: onUndo);
+    return;
+  }
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.check_circle_rounded,
+              size: 18, color: Colors.white),
+          const SizedBox(width: 8),
+          Flexible(child: Text(message)),
+        ],
+      ),
+    ),
   );
 }
 
@@ -244,8 +355,10 @@ Future<void> micDeniedSheet(BuildContext context,
 }
 
 /// Numeric stepper: minus/plus round buttons around a centered value.
-/// Null [onChanged] disables both buttons.
-class PStepper extends StatelessWidget {
+/// Null [onChanged] disables both buttons. The value springs on change:
+/// a decrement dips and settles back (storyboard motion), an increment
+/// pops. Reduce-motion renders the value still.
+class PStepper extends StatefulWidget {
   final int value;
   final int min;
   final int max;
@@ -260,11 +373,54 @@ class PStepper extends StatelessWidget {
   });
 
   @override
+  State<PStepper> createState() => _PStepperState();
+}
+
+class _PStepperState extends State<PStepper>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this, value: 1);
+  }
+
+  @override
+  void didUpdateWidget(PStepper old) {
+    super.didUpdateWidget(old);
+    if (old.value == widget.value) return;
+    if (AppPreferences.instance.reduceMotion.value) return;
+    // Spring from a dip (decrement) or a pop (increment) back to 1,
+    // underdamped so it visibly settles instead of easing flat.
+    _c.value = widget.value < old.value ? 0.72 : 1.22;
+    _c.animateWith(SpringSimulation(
+      const SpringDescription(mass: 1, stiffness: 320, damping: 14),
+      _c.value,
+      1,
+      0,
+    ));
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     Widget step(IconData icon, int next, bool atLimit) {
-      final disabled = onChanged == null || atLimit;
+      final disabled = widget.onChanged == null || atLimit;
       return GestureDetector(
-        onTap: disabled ? null : () => onChanged!(next),
+        onTap: disabled
+            ? null
+            : () {
+                if (AppPreferences.instance.hapticsEnabled.value) {
+                  HapticFeedback.selectionClick();
+                }
+                widget.onChanged!(next);
+              },
         child: Container(
           width: 36,
           height: 36,
@@ -283,13 +439,18 @@ class PStepper extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        step(Icons.remove_rounded, value - 1, value <= min),
+        step(Icons.remove_rounded, widget.value - 1, widget.value <= widget.min),
         SizedBox(
           width: 44,
-          child:
-              Text('$value', textAlign: TextAlign.center, style: PT.rowTitle),
+          child: AnimatedBuilder(
+            animation: _c,
+            builder: (_, child) =>
+                Transform.scale(scale: _c.value, child: child),
+            child: Text('${widget.value}',
+                textAlign: TextAlign.center, style: PT.rowTitle),
+          ),
         ),
-        step(Icons.add_rounded, value + 1, value >= max),
+        step(Icons.add_rounded, widget.value + 1, widget.value >= widget.max),
       ],
     );
   }

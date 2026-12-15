@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../services/app_preferences.dart';
 import '../theme.dart';
 
-/// Buttons: 52dp tall, 20dp radius. Pressed = 0.88 opacity.
+/// Buttons: 52dp tall, 20dp radius. Pressed = shrink to 0.97 with a
+/// light haptic tick (both gated by the Appearance prefs), storyboard
+/// motion rather than a flat opacity dip.
 class _Pressable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -21,19 +25,30 @@ class _Pressable extends StatefulWidget {
 class _PressableState extends State<_Pressable> {
   bool _down = false;
 
+  void _press(bool down) {
+    if (down && AppPreferences.instance.hapticsEnabled.value) {
+      HapticFeedback.lightImpact();
+    }
+    setState(() => _down = down);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final reduce = AppPreferences.instance.reduceMotion.value;
     return GestureDetector(
-      onTapDown:
-          widget.onTap == null ? null : (_) => setState(() => _down = true),
-      onTapUp:
-          widget.onTap == null ? null : (_) => setState(() => _down = false),
+      onTapDown: widget.onTap == null ? null : (_) => _press(true),
+      onTapUp: widget.onTap == null ? null : (_) => _press(false),
       onTapCancel: () => setState(() => _down = false),
       onTap: widget.onTap,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 120),
-        opacity: _down ? 0.88 : 1.0,
-        child: widget.child,
+      child: AnimatedScale(
+        duration: Duration(milliseconds: reduce ? 0 : 110),
+        curve: Curves.easeOutCubic,
+        scale: _down && !reduce ? 0.97 : 1.0,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 120),
+          opacity: _down ? 0.88 : 1.0,
+          child: widget.child,
+        ),
       ),
     );
   }

@@ -8,6 +8,7 @@ import '../widgets/chips.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
+import 'mobile_surfaces_screen.dart';
 
 /// Memory: browse the agent layer and add new entries.
 class MemoryScreen extends StatefulWidget {
@@ -105,6 +106,12 @@ class _MemoryScreenState extends State<MemoryScreen> {
       appBar: AppBar(
         title: const Text('Memory'),
         actions: [
+          IconButton(
+            icon: Icon(Icons.hub_outlined, color: P.inkSecondary, weight: 1.6),
+            tooltip: 'Open graph view',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => MemoryGraphScreen(api: widget.api))),
+          ),
           IconButton(
             icon:
                 Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
