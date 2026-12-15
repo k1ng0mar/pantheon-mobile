@@ -98,13 +98,16 @@ class P {
     Color? surface,
     Color? tonal,
   }) {
-    _accentOv = accent;
+    // Brand ruling: purple #7223FF is the one primary, everywhere.
+    // A stored custom accent from an older build is ignored, never
+    // applied, so the accent cannot drift off-brand.
+    _accentOv = null;
     _bgOv = bg;
     _surfaceOv = surface;
     _tonalOv = tonal;
   }
 
-  // Brand (identical in both modes unless the user overrides the accent)
+  // Brand purple, locked by ruling (see setCustomColors).
   static Color get accent =>
       _accentOv ?? (isDark ? const Color(0xFF8B5CFF) : accentDeep);
   static Color get accentSoft =>

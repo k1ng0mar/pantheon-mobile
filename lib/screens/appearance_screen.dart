@@ -5,12 +5,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../services/app_preferences.dart';
+import '../services/native_bridge.dart';
 import '../theme.dart';
 import '../widgets/agent_avatar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
+import 'app_lock_screen.dart';
 
 /// Appearance: theme, custom colors, typography, chat, loading indicator,
 /// density, motion, and haptics.
@@ -30,6 +32,8 @@ class AppearanceScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
+          const Overline('Preview'),
+          const _AppearancePreview(),
           const Overline('Theme'),
           PCard(
             child: ValueListenableBuilder<ThemeMode>(
@@ -59,15 +63,33 @@ class AppearanceScreen extends StatelessWidget {
             ),
           ),
           const Overline('Custom colors'),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: P.accentDeep,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Accent is Pantheon purple #7223FF, locked. '
+                    'Background, surface and tonal stay yours.',
+                    style: PT.small,
+                  ),
+                ),
+              ],
+            ),
+          ),
           PCard(
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                _HexColorField(
-                    label: 'Accent',
-                    notifier: prefs.customAccent,
-                    onSet: prefs.setCustomAccent),
-                const Divider(height: 1, indent: 14, endIndent: 14),
                 _HexColorField(
                     label: 'Background',
                     notifier: prefs.customBg,
@@ -359,6 +381,11 @@ class AppearanceScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
+          const Overline('App icon'),
+          const _AppIconPicker(),
+          const Overline('App lock'),
+          const AppLockSettings(),
+          const Overline('Feedback'),
           ValueListenableBuilder<bool>(
             valueListenable: prefs.hapticsEnabled,
             builder: (_, haptics, __) => PRowCard(
@@ -564,6 +591,154 @@ class _HexColorFieldState extends State<_HexColorField> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Live preview: a miniature chat + button in the current theme,
+/// colors, font and bubble style, so changes are visible before
+/// leaving the screen. Rebuilds off the appearance notifier.
+class _AppearancePreview extends StatelessWidget {
+  const _AppearancePreview();
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = AppPreferences.instance;
+    return ListenableBuilder(
+      listenable: prefs.appearance,
+      builder: (_, __) => PCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const AgentAvatar(size: 30),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Pantheon', style: PT.rowTitle),
+                ),
+                Container(
+                  width: 9,
+                  height: 9,
+                  decoration:
+                      const BoxDecoration(shape: BoxShape.circle, color: P.ok),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 240),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  gradient: P.gradient,
+                  borderRadius: BorderRadius.circular(P.r18),
+                ),
+                child: Text('Summarise today',
+                    style: PT.body.copyWith(color: Colors.white, fontSize: 14)),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Three runs finished, one approval is waiting on you.',
+              style: PT.body.copyWith(fontSize: 14),
+            ),
+            const SizedBox(height: 14),
+            GradientButton(label: 'Ask Pantheon', onTap: () {}),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Alternate app icons: purple (default), black, white. The switch is
+/// native (Android activity-alias / iOS alternate icon); the picker
+/// reads the current icon back from the platform instead of trusting
+/// a stored guess.
+class _AppIconPicker extends StatefulWidget {
+  const _AppIconPicker();
+
+  @override
+  State<_AppIconPicker> createState() => _AppIconPickerState();
+}
+
+class _AppIconPickerState extends State<_AppIconPicker> {
+  String _current = 'default';
+  bool _busy = false;
+
+  static const _options = <(String, String, Color, Color)>[
+    ('default', 'Purple', P.accentDeep, Colors.white),
+    ('black', 'Black', Color(0xFF111111), Colors.white),
+    ('white', 'White', Colors.white, P.accentDeep),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    NativeBridge.instance.appIcon().then((v) {
+      if (mounted) setState(() => _current = v);
+    });
+  }
+
+  Future<void> _pick(String name) async {
+    if (_busy || name == _current) return;
+    setState(() => _busy = true);
+    final ok = await NativeBridge.instance.setAppIcon(name);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (ok) _current = name;
+    });
+    if (ok) {
+      actionReceipt(context, 'App icon changed. The launcher may take a moment.');
+    } else {
+      toast(context, 'This device would not change the icon.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PCard(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          for (final (name, label, bg, mark) in _options)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _pick(name),
+              child: Column(
+                children: [
+                  Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _current == name ? P.accent : P.borderStrong,
+                        width: _current == name ? 2.5 : 1,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(Icons.temple_buddhist_rounded,
+                        color: mark, size: 30),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(label,
+                      style: PT.meta.copyWith(
+                          color: _current == name ? P.accent : null,
+                          fontWeight: _current == name
+                              ? FontWeight.w700
+                              : null)),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
