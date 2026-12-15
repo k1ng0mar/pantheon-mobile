@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 import '../services/pantheon_api.dart';
+import '../services/surface_api.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
@@ -39,6 +40,12 @@ class _ModelsScreenState extends State<ModelsScreen> {
   /// is pending. Null = show the server value from the ConfigDoc; an
   /// absent key means no cap is configured.
   int? _childBudgetDraft;
+
+  /// Fallback-chain draft (null = show server value). Save is enabled
+  /// only when the draft differs from config.
+  List<Map<String, dynamic>>? _fallbackDraft;
+  String? _approvalDraft;
+  Future<({List<AuthPool> pools, String rotation})>? _authFuture;
   final _childBudgetCtrl = TextEditingController();
   final _childBudgetFocus = FocusNode();
 
@@ -87,6 +94,9 @@ class _ModelsScreenState extends State<ModelsScreen> {
   void _load() {
     setState(() {
       _future = widget.api.getConfig();
+      _authFuture = widget.api.authPools();
+      _fallbackDraft = null;
+      _approvalDraft = null;
     });
   }
 
@@ -125,87 +135,31 @@ class _ModelsScreenState extends State<ModelsScreen> {
     return out;
   }
 
+  /// Edit a slot through the real catalog picker (`GET /api/models`),
+  /// with manual entry and custom-provider creation inside the sheet.
   Future<void> _edit(ModelSlot slot) async {
-    final providerCtrl = TextEditingController(text: slot.provider ?? '');
-    final modelCtrl = TextEditingController(text: slot.model ?? '');
+    if (_busy.contains(slot.section)) return;
+    final picked = await showModelPickerSheet(
+      context,
+      widget.api,
+      title: 'Edit ${slot.title}',
+      currentProvider: slot.provider ?? '',
+      currentModel: slot.model ?? '',
+    );
+    if (picked == null || !mounted) return;
     setState(() => _busy.add(slot.section));
     try {
-      final saved = await showPSheet<bool>(
-        context,
-        StatefulBuilder(
-          builder: (ctx, setSheet) => SafeArea(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                  20, 8, 20, 24 + MediaQuery.of(ctx).viewInsets.bottom),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SheetHandle(),
-                  const SizedBox(height: 8),
-                  Text('Edit ${slot.title}', style: PT.sectionTitle),
-                  const SizedBox(height: 4),
-                  Text('[${slot.section}] in config.toml', style: PT.monoSm),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: providerCtrl,
-                    style: PT.body,
-                    decoration: const InputDecoration(
-                      labelText: 'Provider',
-                      hintText: 'e.g. anthropic, openai, groq',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: modelCtrl,
-                    style: PT.body,
-                    decoration: const InputDecoration(
-                      labelText: 'Model',
-                      hintText: 'e.g. claude-opus-4-6',
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TonalButton(
-                            label: 'Cancel',
-                            onTap: () => Navigator.pop(ctx, false)),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: GradientButton(
-                          label: 'Save',
-                          onTap: () async {
-                            final changes = <String, dynamic>{
-                              '${slot.section}.provider':
-                                  providerCtrl.text.trim(),
-                              '${slot.section}.model': modelCtrl.text.trim(),
-                            };
-                            try {
-                              await widget.api.putConfig(changes);
-                              if (ctx.mounted) Navigator.pop(ctx, true);
-                            } catch (e) {
-                              if (ctx.mounted) toastError(ctx, e);
-                            }
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-      if (saved == true && mounted) {
+      await widget.api.putConfig({
+        '${slot.section}.provider': picked.provider,
+        '${slot.section}.model': picked.model,
+      });
+      if (mounted) {
         toast(context, '${slot.title} model updated.');
         _load();
       }
+    } catch (e) {
+      if (mounted) toastError(context, e);
     } finally {
-      providerCtrl.dispose();
-      modelCtrl.dispose();
       if (mounted) setState(() => _busy.remove(slot.section));
     }
   }
@@ -266,6 +220,12 @@ class _ModelsScreenState extends State<ModelsScreen> {
                     style: PT.meta.copyWith(color: P.inkFaint),
                   ),
                 ),
+                const Overline('Model fallbacks'),
+                _fallbacksCard(snap.data!),
+                const Overline('Approval mode'),
+                _approvalCard(snap.data!),
+                const Overline('Provider keys'),
+                _keysCard(),
                 const Overline('Swarm'),
                 _swarmCard(snap.data!),
                 const Overline('Budget'),
@@ -276,6 +236,491 @@ class _ModelsScreenState extends State<ModelsScreen> {
         },
       ),
     );
+  }
+
+
+  // ---------------------------------------------------------- fallbacks --
+
+  List<Map<String, dynamic>> _serverFallbacks(ConfigDoc doc) {
+    final m = doc.values['model'];
+    final fb = m is Map ? m['fallbacks'] : null;
+    return [
+      if (fb is List)
+        for (final f in fb)
+          if (f is Map)
+            {
+              'provider': f['provider']?.toString() ?? '',
+              'model': f['model']?.toString() ?? '',
+              if (f['key_env'] != null) 'key_env': f['key_env'].toString(),
+            },
+    ].where((f) => (f['provider'] as String).isNotEmpty).toList();
+  }
+
+  bool _fallbacksDirty(ConfigDoc doc) {
+    final draft = _fallbackDraft;
+    if (draft == null) return false;
+    final server = _serverFallbacks(doc);
+    if (draft.length != server.length) return true;
+    for (var i = 0; i < draft.length; i++) {
+      if (draft[i]['provider'] != server[i]['provider'] ||
+          draft[i]['model'] != server[i]['model']) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Ordered fallback chain editor: reorder, remove, add from the
+  /// catalog picker, save via `PUT /api/config` (`model.fallbacks`).
+  /// Save stays off until something actually changed.
+  Widget _fallbacksCard(ConfigDoc doc) {
+    final list = _fallbackDraft ?? _serverFallbacks(doc);
+    final dirty = _fallbacksDirty(doc);
+    final busy = _busy.contains('model.fallbacks');
+    void mutate(void Function(List<Map<String, dynamic>>) fn) {
+      setState(() {
+        final draft = List<Map<String, dynamic>>.from(
+            (_fallbackDraft ?? _serverFallbacks(doc))
+                .map((e) => Map<String, dynamic>.from(e)));
+        fn(draft);
+        _fallbackDraft = draft;
+      });
+    }
+
+    return PCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'If the default model is down or rate limited, Pantheon '
+            'moves to the next one in this order and says so in chat.',
+            style: PT.meta.copyWith(color: P.inkFaint),
+          ),
+          const SizedBox(height: 12),
+          if (list.isEmpty)
+            Text('No fallbacks configured.', style: PT.small),
+          for (var i = 0; i < list.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: P.accentSoft, shape: BoxShape.circle),
+                    child: Text('${i + 1}',
+                        style: PT.meta.copyWith(
+                            color: P.accent, fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(list[i]['model']?.toString() ?? '',
+                            style: PT.rowTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                        Text(list[i]['provider']?.toString() ?? '',
+                            style: PT.monoSm),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.arrow_upward_rounded,
+                        size: 18,
+                        color: i == 0 ? P.inkFaint : P.inkSecondary),
+                    tooltip: 'Move up',
+                    onPressed: i == 0
+                        ? null
+                        : () => mutate((d) {
+                              final item = d.removeAt(i);
+                              d.insert(i - 1, item);
+                            }),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.arrow_downward_rounded,
+                        size: 18,
+                        color: i == list.length - 1
+                            ? P.inkFaint
+                            : P.inkSecondary),
+                    tooltip: 'Move down',
+                    onPressed: i == list.length - 1
+                        ? null
+                        : () => mutate((d) {
+                              final item = d.removeAt(i);
+                              d.insert(i + 1, item);
+                            }),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.close_rounded,
+                        size: 18, color: P.err),
+                    tooltip: 'Remove',
+                    onPressed: () => mutate((d) => d.removeAt(i)),
+                  ),
+                ],
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: TonalButton(
+                  label: 'Add a fallback',
+                  onTap: busy
+                      ? null
+                      : () async {
+                          final picked = await showModelPickerSheet(
+                              context, widget.api,
+                              title: 'Add a fallback');
+                          if (picked == null || !mounted) return;
+                          mutate((d) => d.add({
+                                'provider': picked.provider,
+                                'model': picked.model,
+                              }));
+                        },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: GradientButton(
+                  label: busy ? 'Saving...' : 'Save fallbacks',
+                  onTap: (!dirty || busy)
+                      ? null
+                      : () async {
+                          setState(() => _busy.add('model.fallbacks'));
+                          try {
+                            await widget.api.putConfig({
+                              'model.fallbacks': [
+                                for (final f in list)
+                                  {
+                                    'provider': f['provider'],
+                                    'model': f['model'],
+                                    if (f['key_env'] != null)
+                                      'key_env': f['key_env'],
+                                  },
+                              ],
+                            });
+                            if (mounted) {
+                              toast(context, 'Fallbacks saved.');
+                              _load();
+                            }
+                          } catch (e) {
+                            if (mounted) toastError(context, e);
+                          } finally {
+                            if (mounted) {
+                              setState(() => _busy.remove('model.fallbacks'));
+                            }
+                          }
+                        },
+                ),
+              ),
+            ],
+          ),
+          if (!dirty) ...[
+            const SizedBox(height: 8),
+            Text('Save is off because nothing changed yet.',
+                style: PT.meta.copyWith(color: P.inkFaint)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------- approval mode --
+
+  /// `permission_mode` in config: ask (default) | smart | allow_all.
+  Widget _approvalCard(ConfigDoc doc) {
+    final server = doc.values['permission_mode']?.toString() ?? 'ask';
+    final current = _approvalDraft ?? server;
+    final busy = _busy.contains('permission_mode');
+    const modes = [
+      (
+        'ask',
+        'Ask first',
+        'Anything irreversible, costly, or outward facing waits for '
+            'your yes. Reading and drafting never nag.'
+      ),
+      (
+        'smart',
+        'Smart',
+        'Pantheon judges risk per action. Routine work flows, '
+            'dangerous work asks. The judgement can be wrong, and '
+            'every call is logged.'
+      ),
+      (
+        'allow_all',
+        'Full access',
+        'Agents act without asking, including shell, sends, and '
+            'spend. Fast, and one bad instruction can do real damage '
+            'before you see it. Never the default.'
+      ),
+    ];
+    return PCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('How much agents may do alone',
+              style: PT.meta.copyWith(color: P.inkFaint)),
+          const SizedBox(height: 12),
+          for (final (value, label, desc) in modes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: InkWell(
+                onTap: (busy || value == current)
+                    ? null
+                    : () => _setApprovalMode(value, label),
+                borderRadius: BorderRadius.circular(P.r12),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: value == current ? P.accentSoft : P.tonal,
+                    borderRadius: BorderRadius.circular(P.r12),
+                    border: Border.all(
+                        color: value == current ? P.accent : P.border),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        value == current
+                            ? Icons.radio_button_checked_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        size: 20,
+                        color: value == current ? P.accent : P.inkFaint,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(label, style: PT.rowTitle),
+                                if (value == current) ...[
+                                  const SizedBox(width: 8),
+                                  Text('Current',
+                                      style: PT.meta.copyWith(color: P.accent)),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(desc, style: PT.small),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Text('Basic operations never ask in any mode.',
+              style: PT.meta.copyWith(color: P.inkFaint)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _setApprovalMode(String value, String label) async {
+    if (value == 'allow_all') {
+      final ok = await confirmAction(
+        context,
+        title: 'Full access?',
+        body: 'Agents will act without asking, including shell '
+            'commands, sends, and spend. A policy deny still holds, '
+            'but approval parks go away until you change this back.',
+        confirmLabel: 'Use full access',
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() {
+      _busy.add('permission_mode');
+      _approvalDraft = value;
+    });
+    try {
+      await widget.api.putConfig({'permission_mode': value});
+      if (mounted) {
+        toast(context, 'Approval mode: $label.');
+        _load();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _approvalDraft = null);
+        toastError(context, e);
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove('permission_mode'));
+    }
+  }
+
+  // -------------------------------------------------------- provider keys --
+
+  /// Key pools from `GET /api/auth`: masked previews, add/remove keys,
+  /// rotation policy. Keys are saved on the server, never shown back.
+  Widget _keysCard() {
+    return FutureBuilder<({List<AuthPool> pools, String rotation})>(
+      future: _authFuture,
+      builder: (ctx, snap) {
+        if (snap.connectionState == ConnectionState.waiting) {
+          return const PCard(
+              child: SizedBox(
+                  height: 48,
+                  child: Center(child: CircularProgressIndicator())));
+        }
+        if (snap.hasError) {
+          return PCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("Couldn't load key pools.", style: PT.small),
+                const SizedBox(height: 4),
+                Text(snap.error.toString(),
+                    style: PT.meta.copyWith(color: P.inkFaint)),
+              ],
+            ),
+          );
+        }
+        final pools = snap.data!.pools;
+        final rotation = snap.data!.rotation;
+        return PCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (pools.isEmpty)
+                Text('No provider keys saved yet.', style: PT.small),
+              for (final pool in pools) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(pool.provider, style: PT.rowTitle),
+                    ),
+                    Text('${pool.count} key${pool.count == 1 ? '' : 's'}',
+                        style: PT.meta),
+                    IconButton(
+                      icon: Icon(Icons.add_rounded,
+                          size: 19, color: P.accent),
+                      tooltip: 'Add a key for ${pool.provider}',
+                      onPressed: () => _addKey(pool.provider),
+                    ),
+                  ],
+                ),
+                for (var i = 0; i < pool.previews.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                            child: Text(pool.previews[i], style: PT.monoSm)),
+                        IconButton(
+                          icon: Icon(Icons.close_rounded,
+                              size: 16, color: P.err),
+                          tooltip: 'Remove this key',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _removeKey(pool, i),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 6),
+              ],
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Key rotation', style: PT.rowTitle),
+                        Text('How stacked keys are picked.',
+                            style: PT.meta.copyWith(color: P.inkFaint)),
+                      ],
+                    ),
+                  ),
+                  DropdownButton<String>(
+                    value: const ['fill_first', 'round_robin', 'random']
+                            .contains(rotation)
+                        ? rotation
+                        : 'fill_first',
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'fill_first', child: Text('Fill first')),
+                      DropdownMenuItem(
+                          value: 'round_robin', child: Text('Round robin')),
+                      DropdownMenuItem(value: 'random', child: Text('Random')),
+                    ],
+                    onChanged: (v) async {
+                      if (v == null) return;
+                      try {
+                        await widget.api.authSetRotation(v);
+                        if (mounted) _load();
+                      } catch (e) {
+                        if (mounted) toastError(context, e);
+                      }
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TonalButton(
+                label: 'Add a key for a provider',
+                onTap: () async {
+                  final provider = await promptText(context,
+                      title: 'Provider id',
+                      hint: 'e.g. anthropic, openai, groq',
+                      confirmLabel: 'Next');
+                  if (provider == null || provider.isEmpty || !mounted) {
+                    return;
+                  }
+                  await _addKey(provider.trim());
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _addKey(String provider) async {
+    final key = await promptText(context,
+        title: 'API key for $provider',
+        hint: 'Saved on your server, not on this phone',
+        obscure: true,
+        confirmLabel: 'Save key');
+    if (key == null || key.isEmpty || !mounted) return;
+    try {
+      await widget.api.authAddKey(provider, key.trim());
+      if (mounted) {
+        toast(context, 'Key saved for $provider.');
+        _load();
+      }
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  Future<void> _removeKey(AuthPool pool, int index) async {
+    final ok = await confirmAction(
+      context,
+      title: 'Remove this key?',
+      body: '${pool.previews[index]} leaves the ${pool.provider} pool. '
+          'Anything using it falls to the next key, or fails.',
+      confirmLabel: 'Remove key',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await widget.api.authRemoveKey(pool.provider, index);
+      if (mounted) {
+        toast(context, 'Key removed.');
+        _load();
+      }
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
   }
 
   /// The `[swarm]` coordination knobs: caps for subagent count, spawn
@@ -621,4 +1066,694 @@ class _ModelsScreenState extends State<ModelsScreen> {
 
 extension on String {
   String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}
+
+/// Provider/model picker over `GET /api/models`: search across
+/// providers and models, context sizes and capability tags from the
+/// catalog, key presence per provider, manual entry, and custom
+/// provider creation. Returns the picked pair, or null on cancel.
+///
+/// The backend does not expose a recommended flag today; the chip
+/// renders only when a provider row actually carries one.
+Future<({String provider, String model})?> showModelPickerSheet(
+  BuildContext context,
+  PantheonApi api, {
+  String title = 'Choose a model',
+  String currentProvider = '',
+  String currentModel = '',
+}) {
+  return showPSheet<({String provider, String model})>(
+    context,
+    _ModelPickerSheet(
+      api: api,
+      title: title,
+      currentProvider: currentProvider,
+      currentModel: currentModel,
+    ),
+  );
+}
+
+class _ModelPickerSheet extends StatefulWidget {
+  final PantheonApi api;
+  final String title;
+  final String currentProvider;
+  final String currentModel;
+
+  const _ModelPickerSheet({
+    required this.api,
+    required this.title,
+    required this.currentProvider,
+    required this.currentModel,
+  });
+
+  @override
+  State<_ModelPickerSheet> createState() => _ModelPickerSheetState();
+}
+
+class _ModelPickerSheetState extends State<_ModelPickerSheet> {
+  Future<List<CatalogProvider>>? _future;
+  final _search = TextEditingController();
+  final _manualProvider = TextEditingController();
+  final _manualModel = TextEditingController();
+  final Set<String> _expanded = {};
+  bool _manual = false;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _manualProvider.text = widget.currentProvider;
+    _manualModel.text = widget.currentModel;
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _manualProvider.dispose();
+    _manualModel.dispose();
+    super.dispose();
+  }
+
+  void _load() {
+    setState(() => _future = widget.api.modelsCatalog());
+  }
+
+  void _pick(String provider, String model) {
+    Navigator.pop(context, (provider: provider, model: model));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxH = MediaQuery.sizeOf(context).height * 0.86;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxH),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 8, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: Text(widget.title, style: PT.sectionTitle)),
+                  IconButton(
+                    icon: Icon(Icons.refresh_rounded,
+                        color: P.inkSecondary, size: 20),
+                    tooltip: 'Reload catalog',
+                    onPressed: _load,
+                  ),
+                ],
+              ),
+              if (widget.currentModel.isNotEmpty)
+                Text(
+                    'Current: ${widget.currentProvider} · ${widget.currentModel}',
+                    style: PT.monoSm),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _search,
+                style: PT.body.copyWith(fontSize: 14),
+                decoration: const InputDecoration(
+                  hintText: 'Search providers and models',
+                  prefixIcon: Icon(Icons.search_rounded, size: 19),
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                ),
+                onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+              ),
+              const SizedBox(height: 12),
+              Flexible(child: _body()),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TonalButton(
+                      label: 'Add a provider',
+                      onTap: () async {
+                        final picked = await showPSheet<
+                            ({String provider, String model})>(
+                          context,
+                          _CustomProviderSheet(api: widget.api),
+                        );
+                        if (picked != null && context.mounted) {
+                          Navigator.pop(context, picked);
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TonalButton(
+                      label: _manual ? 'Hide manual' : 'Enter manually',
+                      onTap: () => setState(() => _manual = !_manual),
+                    ),
+                  ),
+                ],
+              ),
+              if (_manual) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _manualProvider,
+                  style: PT.body.copyWith(fontSize: 14),
+                  decoration: const InputDecoration(
+                      labelText: 'Provider',
+                      hintText: 'e.g. anthropic, or a base URL'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _manualModel,
+                  style: PT.body.copyWith(fontSize: 14),
+                  decoration: const InputDecoration(
+                      labelText: 'Model', hintText: 'e.g. claude-opus-4-6'),
+                ),
+                const SizedBox(height: 12),
+                GradientButton(
+                  label: 'Use this model',
+                  onTap: () {
+                    final p = _manualProvider.text.trim();
+                    final m = _manualModel.text.trim();
+                    if (p.isEmpty || m.isEmpty) {
+                      toast(context, 'Provider and model are both needed.');
+                      return;
+                    }
+                    _pick(p, m);
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body() {
+    return FutureBuilder<List<CatalogProvider>>(
+      future: _future,
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting) {
+          return const SizedBox(
+            height: 160,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snap.hasError) {
+          return SizedBox(
+            height: 160,
+            child: EmptyState(
+              icon: Icons.cloud_off_outlined,
+              title: "Couldn't load the model catalog",
+              body: snap.error.toString(),
+              ctaLabel: 'Retry',
+              onCta: _load,
+            ),
+          );
+        }
+        final providers = snap.data!;
+        final rows = <Widget>[];
+        for (final provider in providers) {
+          final models = _visibleModels(provider);
+          if (models.isEmpty) continue;
+          rows.add(_providerHeader(provider));
+          for (final model in models) {
+            rows.add(_modelRow(provider, model));
+          }
+          final hidden = _hiddenCount(provider, models.length);
+          if (hidden > 0) {
+            rows.add(Padding(
+              padding: const EdgeInsets.only(left: 12, bottom: 10),
+              child: GestureDetector(
+                onTap: () => setState(() => _expanded.add(provider.id)),
+                child: Text('Show $hidden more models',
+                    style: PT.meta.copyWith(color: P.accent)),
+              ),
+            ));
+          }
+        }
+        if (rows.isEmpty) {
+          return SizedBox(
+            height: 120,
+            child: Center(
+              child: Text(
+                _query.isEmpty
+                    ? 'The server listed no providers.'
+                    : 'Nothing matches "$_query".',
+                style: PT.small,
+              ),
+            ),
+          );
+        }
+        return ListView(
+          shrinkWrap: true,
+          children: rows,
+        );
+      },
+    );
+  }
+
+  List<CatalogModel> _visibleModels(CatalogProvider provider) {
+    final q = _query;
+    var models = provider.models;
+    if (q.isNotEmpty) {
+      final providerHit = provider.label.toLowerCase().contains(q) ||
+          provider.id.toLowerCase().contains(q);
+      models = providerHit
+          ? models
+          : models.where((m) => m.id.toLowerCase().contains(q)).toList();
+    }
+    if (!_expanded.contains(provider.id) && models.length > 8) {
+      return models.take(8).toList();
+    }
+    return models;
+  }
+
+  int _hiddenCount(CatalogProvider provider, int shown) {
+    if (_expanded.contains(provider.id)) return 0;
+    final q = _query;
+    var total = provider.models.length;
+    if (q.isNotEmpty &&
+        !provider.label.toLowerCase().contains(q) &&
+        !provider.id.toLowerCase().contains(q)) {
+      total = provider.models
+          .where((m) => m.id.toLowerCase().contains(q))
+          .length;
+    }
+    return total > shown ? total - shown : 0;
+  }
+
+  Widget _providerHeader(CatalogProvider provider) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: P.accentSoft, borderRadius: BorderRadius.circular(9)),
+            child: Text(
+              provider.label.isEmpty
+                  ? '?'
+                  : provider.label.substring(0, 1).toUpperCase(),
+              style: PT.label.copyWith(color: P.accent),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(provider.label,
+                          style: PT.rowTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis),
+                    ),
+                    if (provider.recommended) ...[
+                      const SizedBox(width: 8),
+                      _tag('Recommended', P.ok),
+                    ],
+                  ],
+                ),
+                Text(
+                  provider.hasKey
+                      ? '${provider.keyCount} key${provider.keyCount == 1 ? '' : 's'} saved · ${provider.source} list'
+                      : 'No key saved · ${provider.source} list',
+                  style: PT.meta.copyWith(
+                      color: provider.hasKey ? P.inkFaint : P.warn),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: Icon(Icons.key_outlined, size: 18, color: P.accent),
+            tooltip: 'Add a key for ${provider.label}',
+            onPressed: () async {
+              final key = await promptText(context,
+                  title: 'API key for ${provider.label}',
+                  hint: 'Saved on your server, not on this phone',
+                  obscure: true,
+                  confirmLabel: 'Save key');
+              if (key == null || key.isEmpty || !mounted) return;
+              try {
+                await widget.api.authAddKey(provider.id, key.trim());
+                if (mounted) {
+                  toast(context, 'Key saved for ${provider.label}.');
+                  _load();
+                }
+              } catch (e) {
+                if (mounted) toastError(context, e);
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tag(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Text(label, style: PT.meta.copyWith(color: color, fontSize: 10)),
+    );
+  }
+
+  Widget _modelRow(CatalogProvider provider, CatalogModel model) {
+    final selected = provider.id == widget.currentProvider &&
+        model.id == widget.currentModel;
+    final tags = [
+      if (model.contextLimit != null)
+        '${fmtTokens(model.contextLimit!)} context',
+      if (model.reasoning) 'reasoning',
+      if (model.vision) 'vision',
+      if (model.video) 'video',
+    ];
+    return InkWell(
+      onTap: () => _pick(provider.id, model.id),
+      borderRadius: BorderRadius.circular(P.r8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(model.id,
+                      style: PT.body.copyWith(fontSize: 14),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  if (tags.isNotEmpty)
+                    Text(tags.join(' · '),
+                        style: PT.meta.copyWith(color: P.inkFaint)),
+                ],
+              ),
+            ),
+            if (!provider.hasKey)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: _tag('needs key', P.warn),
+              ),
+            if (selected)
+              Icon(Icons.check_rounded, size: 19, color: P.accent),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Custom provider: id, base URL, wire protocol, optional key, fetch
+/// the endpoint's own model list, then save to
+/// `[custom_providers.<id>]` in config (key via `/api/auth/add`).
+/// Fetching goes phone-to-endpoint because the backend has no route
+/// for probing an arbitrary URL; manual model entry always works.
+class _CustomProviderSheet extends StatefulWidget {
+  final PantheonApi api;
+  const _CustomProviderSheet({required this.api});
+
+  @override
+  State<_CustomProviderSheet> createState() => _CustomProviderSheetState();
+}
+
+class _CustomProviderSheetState extends State<_CustomProviderSheet> {
+  final _id = TextEditingController();
+  final _label = TextEditingController();
+  final _baseUrl = TextEditingController();
+  final _key = TextEditingController();
+  final _manualModel = TextEditingController();
+  String _protocol = 'openai';
+  bool _fetching = false;
+  bool _saving = false;
+  String? _fetchError;
+  List<CatalogModel> _fetched = const [];
+  String? _selectedModel;
+
+  @override
+  void dispose() {
+    _id.dispose();
+    _label.dispose();
+    _baseUrl.dispose();
+    _key.dispose();
+    _manualModel.dispose();
+    super.dispose();
+  }
+
+  String get _providerId => _id.text.trim().toLowerCase();
+
+  bool get _idOk => RegExp(r'^[a-z0-9][a-z0-9_-]*$').hasMatch(_providerId);
+  bool get _urlOk {
+    final uri = Uri.tryParse(_baseUrl.text.trim());
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
+  }
+
+  String get _model =>
+      (_selectedModel ?? _manualModel.text.trim()).trim();
+
+  Future<void> _fetch() async {
+    if (!_urlOk) {
+      setState(() => _fetchError = 'Enter a valid http(s) base URL first.');
+      return;
+    }
+    setState(() {
+      _fetching = true;
+      _fetchError = null;
+    });
+    try {
+      final models = await widget.api.fetchCustomModels(
+        baseUrl: _baseUrl.text.trim(),
+        protocol: _protocol,
+        apiKey: _key.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _fetched = models;
+        _selectedModel = models.first.id;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => _fetchError =
+            '${e.toString().replaceFirst('FormatException: ', '')} '
+            'You can still type a model id below.');
+      }
+    } finally {
+      if (mounted) setState(() => _fetching = false);
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_idOk) {
+      toast(context, 'Provider id: lowercase letters, numbers, - and _.');
+      return;
+    }
+    if (!_urlOk) {
+      toast(context, 'Enter a valid http(s) base URL.');
+      return;
+    }
+    if (_model.isEmpty) {
+      toast(context, 'Pick or type a model first.');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final id = _providerId;
+      await widget.api.putConfig({
+        'custom_providers.$id.base_url': _baseUrl.text.trim(),
+        'custom_providers.$id.api_mode': _protocol,
+        if (_label.text.trim().isNotEmpty)
+          'custom_providers.$id.label': _label.text.trim(),
+        'custom_providers.$id.models': [
+          for (final m in _fetched)
+            {
+              'id': m.id,
+              if (m.contextLimit != null) 'context_limit': m.contextLimit,
+            },
+          if (!_fetched.any((m) => m.id == _model)) {'id': _model},
+        ],
+      });
+      if (_key.text.trim().isNotEmpty) {
+        await widget.api.authAddKey(id, _key.text.trim());
+      }
+      if (mounted) {
+        Navigator.pop(context, (provider: id, model: _model));
+      }
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxH = MediaQuery.sizeOf(context).height * 0.88;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxH),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+              20, 8, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Text('Add a provider', style: PT.sectionTitle),
+              const SizedBox(height: 4),
+              Text(
+                'Saved to your server config. The key, if you add one, '
+                'is stored on the server, not on this phone.',
+                style: PT.meta,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _id,
+                style: PT.body.copyWith(fontSize: 14),
+                decoration: const InputDecoration(
+                    labelText: 'Provider id', hintText: 'e.g. llm-router'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _label,
+                style: PT.body.copyWith(fontSize: 14),
+                decoration: const InputDecoration(
+                    labelText: 'Display name (optional)',
+                    hintText: 'e.g. LLM Router'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _baseUrl,
+                style: PT.body.copyWith(fontSize: 14),
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                    labelText: 'Base URL',
+                    hintText: 'https://example.com/v1'),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Protocol', style: PT.rowTitle),
+                        Text('Wire format the endpoint speaks.',
+                            style: PT.meta.copyWith(color: P.inkFaint)),
+                      ],
+                    ),
+                  ),
+                  DropdownButton<String>(
+                    value: _protocol,
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'openai', child: Text('OpenAI-compatible')),
+                      DropdownMenuItem(
+                          value: 'anthropic', child: Text('Anthropic')),
+                    ],
+                    onChanged: (v) =>
+                        setState(() => _protocol = v ?? 'openai'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _key,
+                obscureText: true,
+                style: PT.body.copyWith(fontSize: 14),
+                decoration: const InputDecoration(
+                    labelText: 'API key (optional)',
+                    hintText: 'Sent to your server and this endpoint only'),
+              ),
+              const SizedBox(height: 14),
+              TonalButton(
+                label: _fetching ? 'Fetching models...' : 'Fetch models',
+                onTap: _fetching ? null : _fetch,
+              ),
+              if (_fetchError != null) ...[
+                const SizedBox(height: 8),
+                Text(_fetchError!,
+                    style: PT.small.copyWith(color: P.warn)),
+              ],
+              if (_fetched.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text('${_fetched.length} models from the endpoint',
+                    style: PT.label),
+                const SizedBox(height: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final m in _fetched)
+                        InkWell(
+                          onTap: () => setState(() => _selectedModel = m.id),
+                          child: Padding(
+                            padding:
+                                const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  _selectedModel == m.id
+                                      ? Icons.radio_button_checked_rounded
+                                      : Icons.radio_button_unchecked_rounded,
+                                  size: 19,
+                                  color: _selectedModel == m.id
+                                      ? P.accent
+                                      : P.inkFaint,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(m.id,
+                                      style: PT.body.copyWith(fontSize: 14),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
+                                ),
+                                if (m.contextLimit != null)
+                                  Text(
+                                      '${fmtTokens(m.contextLimit!)} context',
+                                      style: PT.meta),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _manualModel,
+                style: PT.body.copyWith(fontSize: 14),
+                decoration: const InputDecoration(
+                    labelText: 'Model id (manual)',
+                    hintText: 'Used when nothing above is picked'),
+                onChanged: (_) => setState(() => _selectedModel = null),
+              ),
+              const SizedBox(height: 16),
+              GradientButton(
+                label: _saving ? 'Saving...' : 'Save provider and use model',
+                onTap: _saving ? null : _save,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
