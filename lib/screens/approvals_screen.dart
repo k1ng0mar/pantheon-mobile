@@ -7,11 +7,16 @@ import '../services/notification_service.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
 import '../widgets/approval_actions.dart';
+import '../widgets/approval_detail.dart';
 import '../widgets/buttons.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
+import 'session_detail_screen.dart';
 
+/// The Waiting inbox: everything parked on the user, in one place —
+/// approvals to grant or deny, and clarification questions to answer.
+/// Standing grants (and revoking them) live behind the key icon.
 class ApprovalsScreen extends StatefulWidget {
   final PantheonApi api;
   final ValueNotifier<int> pendingApprovals;
@@ -26,6 +31,13 @@ class ApprovalsScreen extends StatefulWidget {
 class _ApprovalsScreenState extends State<ApprovalsScreen> {
   Future<List<Approval>>? _future;
   final Set<String> _busy = {};
+
+  /// Approval ids whose full detail the user has opened. Grant stays
+  /// inert for a truncatable detail until its id lands here.
+  final Set<String> _expanded = {};
+
+  /// Clarification questions parked on other sessions.
+  List<({PantheonRun run, PendingInput question})> _questions = const [];
   final Set<String> _leaving = {};
 
   /// Approvals can arrive from the dashboard, the TUI, or another
@@ -52,6 +64,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   }
 
   void _load() {
+    unawaited(_loadQuestions());
     setState(() {
       _leaving.clear();
       _future = widget.api.approvals().then((list) {
@@ -64,6 +77,31 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         return list;
       });
     });
+  }
+
+  /// Questions wait on sessions parked `awaiting_input`; the runs
+  /// list carries no question text, so detail is fetched only for
+  /// those sessions (capped — a waiting inbox is short by nature).
+  Future<void> _loadQuestions() async {
+    try {
+      final runs = await widget.api.runs(limit: 100);
+      final waiting = runs.where((r) => r.status == 'awaiting_input').take(20);
+      final found = <({PantheonRun run, PendingInput question})>[];
+      for (final r in waiting) {
+        try {
+          final detail = await widget.api.runDetail(r.id);
+          for (final q in detail.pendingInput) {
+            found.add((run: detail, question: q));
+          }
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      setState(() => _questions = found);
+      final approvals = await _future;
+      if (mounted && approvals != null) {
+        widget.pendingApprovals.value = approvals.length + found.length;
+      }
+    } catch (_) {}
   }
 
   /// Refresh the list without the loading skeleton: fetch first, then
@@ -89,6 +127,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         }
       }
       setState(() => _future = Future.value(list));
+      unawaited(_loadQuestions());
     } catch (_) {}
   }
 
@@ -155,13 +194,11 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                     style: PT.small),
                 const SizedBox(height: 16),
                 for (final tier in tiers) ...[
-                  _tierRow(
-                      context, tier, () => Navigator.pop(context, tier)),
+                  _tierRow(context, tier, () => Navigator.pop(context, tier)),
                   const SizedBox(height: 8),
                 ],
                 TonalButton(
-                    label: 'Cancel',
-                    onTap: () => Navigator.pop(context)),
+                    label: 'Cancel', onTap: () => Navigator.pop(context)),
               ],
             ),
           ),
@@ -279,8 +316,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                     child: ListView.separated(
                       shrinkWrap: true,
                       itemCount: grants.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(height: 8),
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
                       itemBuilder: (context, i) {
                         final g = grants[i];
                         return Container(
@@ -288,16 +324,14 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                               horizontal: 14, vertical: 12),
                           decoration: BoxDecoration(
                             color: P.tonal,
-                            borderRadius:
-                                BorderRadius.circular(P.r16),
+                            borderRadius: BorderRadius.circular(P.r16),
                             border: Border.all(color: P.border),
                           ),
                           child: Row(
                             children: [
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(g.tool, style: PT.rowTitle),
                                     if (g.argsPreview.isNotEmpty) ...[
@@ -305,37 +339,30 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                       Text(g.argsPreview,
                                           style: PT.monoSm,
                                           maxLines: 2,
-                                          overflow:
-                                              TextOverflow.ellipsis),
+                                          overflow: TextOverflow.ellipsis),
                                     ],
                                     const SizedBox(height: 2),
-                                    Text(
-                                        'granted ${timeAgo(g.createdMs)}',
+                                    Text('granted ${timeAgo(g.createdMs)}',
                                         style: PT.faint),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 8),
                               IconButton(
-                                icon: const Icon(
-                                    Icons.delete_outline_rounded,
+                                icon: const Icon(Icons.delete_outline_rounded,
                                     weight: 1.6),
                                 color: P.err,
                                 tooltip: 'Revoke',
                                 onPressed: () async {
                                   try {
-                                    await widget.api
-                                        .revokeGrant(g.id);
-                                    setSheetState(() =>
-                                        grants.removeAt(i));
+                                    await widget.api.revokeGrant(g.id);
+                                    setSheetState(() => grants.removeAt(i));
                                     if (context.mounted) {
-                                      toast(context,
-                                          'Grant revoked.');
+                                      toast(context, 'Grant revoked.');
                                     }
                                   } catch (e) {
                                     if (context.mounted) {
-                                      toast(context,
-                                          'Failed: $e');
+                                      toast(context, 'Failed: $e');
                                     }
                                   }
                                 },
@@ -358,17 +385,16 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Approvals'),
+        title: const Text('Waiting'),
         actions: [
           IconButton(
-            icon: Icon(Icons.key_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon: Icon(Icons.key_rounded, color: P.inkSecondary, weight: 1.6),
             tooltip: 'Standing grants',
             onPressed: _showGrants,
           ),
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon:
+                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
@@ -382,32 +408,91 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
           if (snap.hasError) {
             return EmptyState(
               icon: Icons.cloud_off_outlined,
-              title: 'Couldn\'t load approvals',
+              title: 'Couldn\'t load waiting items',
               body: snap.error.toString(),
               ctaLabel: 'Retry',
               onCta: _load,
             );
           }
           final list = snap.data!;
-          if (list.isEmpty) {
+          if (list.isEmpty && _questions.isEmpty) {
             return const EmptyState(
               icon: Icons.check_circle_outline_rounded,
               title: 'All clear',
-              body: 'No runs are waiting on your decision right now.',
+              body: 'Nothing is waiting on you right now.',
             );
           }
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
             backgroundColor: P.surface,
-            child: ListView.builder(
+            child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              itemCount: list.length,
-              itemBuilder: (context, i) =>
-                  StaggerItem(index: i, child: _card(list[i])),
+              children: [
+                if (list.isNotEmpty) ...[
+                  _sectionLabel('Approvals'),
+                  for (var i = 0; i < list.length; i++)
+                    StaggerItem(index: i, child: _card(list[i])),
+                ],
+                if (_questions.isNotEmpty) ...[
+                  _sectionLabel('Questions'),
+                  for (final item in _questions) _questionCard(item),
+                ],
+              ],
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _sectionLabel(String label) => Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 8),
+        child: Text(label.toUpperCase(),
+            style: PT.overline.copyWith(color: P.inkMuted)),
+      );
+
+  /// One parked question; tapping opens its session, where the
+  /// clarification card answers it in context.
+  Widget _questionCard(({PantheonRun run, PendingInput question}) item) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: PCard(
+        borderColor: P.warn.withValues(alpha: 0.55),
+        child: InkWell(
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => SessionDetailScreen(
+              api: widget.api,
+              runId: item.run.id,
+              pendingApprovals: widget.pendingApprovals,
+            ),
+          )),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('NEEDS YOUR INPUT',
+                  style: PT.overline.copyWith(color: P.warn)),
+              const SizedBox(height: 10),
+              Text(item.question.question, style: PT.rowTitle),
+              const SizedBox(height: 4),
+              Text(
+                item.run.displayTitle,
+                style: PT.meta,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (item.question.options.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  item.question.options.map((o) => o.label).join(' · '),
+                  style: PT.small,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -462,25 +547,17 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                 ),
                 if (a.args != null && a.args!.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: P.bg,
-                      borderRadius: BorderRadius.circular(P.r12),
-                      border: Border.all(color: P.border),
-                    ),
-                    child: Text(a.args!,
-                        style: PT.mono.copyWith(fontSize: 12),
-                        maxLines: 6,
-                        overflow: TextOverflow.ellipsis),
+                  ApprovalDetail(
+                    text: a.args!,
+                    onExpandedChanged: (open) => setState(() =>
+                        open ? _expanded.add(a.id) : _expanded.remove(a.id)),
                   ),
                 ],
                 const SizedBox(height: 6),
                 Text('requested ${timeAgo(a.runCreatedMs)}', style: PT.faint),
                 const SizedBox(height: 14),
                 if (busy)
-                   SizedBox(
+                  SizedBox(
                     height: 42,
                     child: Center(
                         child: SizedBox(
@@ -493,6 +570,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                   ApprovalActions(
                     tiers: a.availableTiers,
                     denyFilled: false,
+                    grantEnabled: approvalGrantReady(
+                        a.args ?? '', _expanded.contains(a.id)),
                     onDeny: () => _decide(a, false),
                     // The tier choice is confirmed in-sheet by _decide.
                     onGrant: (_) => _decide(a, true),

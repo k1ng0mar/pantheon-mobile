@@ -54,15 +54,18 @@ class TranscriptItem {
   final String type; // message | reasoning | ui
   final String? role;
   final String content;
+
   /// Milliseconds since epoch when present. The dashboard emits
   /// per-message timestamps; older entries may omit them, in which case
   /// this is null and the app falls back to hiding the time.
   final int? tsMs;
+
   /// Tool invocations requested by an assistant message. The backend
   /// serializes these as `tool_calls: [{id, name, arguments}]` on the
   /// assistant row; the tool result rows follow with `role: "tool"` and
   /// a matching `tool_call_id`. Never empty except on legacy rows.
   final List<ToolCallRef> toolCalls;
+
   /// Present on `role: "tool"` rows; matches the assistant tool_call id.
   final String? toolCallId;
 
@@ -108,8 +111,8 @@ class TranscriptItem {
           final doc = UiDocument.fromJson(docJson);
           // A document with no id and no usable root is malformed, not
           // merely unsupported — explain instead of showing "unknown".
-          final rootEmpty = doc.id.isEmpty &&
-              doc.root.component is UiUnsupported;
+          final rootEmpty =
+              doc.id.isEmpty && doc.root.component is UiUnsupported;
           uiDocument = doc.isSupported && !rootEmpty
               ? doc
               : UiDocument.unsupportedVersion(
@@ -192,6 +195,7 @@ class PantheonRun {
   final List<TranscriptItem> transcript;
   final List<TimelineItem> timeline;
   final List<PendingInput> pendingInput;
+
   /// FIFO list of follow-up messages parked while a turn runs, oldest
   /// first. Newer backends send a JSON array; older ones sent a single
   /// string or null (handled in [fromJson]).
@@ -248,11 +252,15 @@ class PantheonRun {
     }
 
     final ctx = j['context_tokens'];
-    // Backend sends `pending_input` as a single object or null
-    // (runs.rs:311-317); wrap the object so clarify cards render.
+    // `pending_inputs` carries every parked question; the legacy
+    // `pending_input` object is only its first entry. Prefer the full
+    // list so no question hides behind the first one.
+    final pis = j['pending_inputs'];
     final pi = j['pending_input'];
     final List<PendingInput> pendingInput;
-    if (pi is Map) {
+    if (pis is List && pis.isNotEmpty) {
+      pendingInput = listOf(pis, PendingInput.fromJson);
+    } else if (pi is Map) {
       pendingInput = [PendingInput.fromJson(pi.cast<String, dynamic>())];
     } else {
       pendingInput = listOf(pi, PendingInput.fromJson);

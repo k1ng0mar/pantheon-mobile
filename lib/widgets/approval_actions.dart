@@ -20,12 +20,18 @@ class ApprovalActions extends StatelessWidget {
     required this.onDeny,
     required this.onGrant,
     this.denyFilled = true,
+    this.grantEnabled = true,
   });
 
   final List<String> tiers;
   final VoidCallback onDeny;
   final ValueChanged<String?> onGrant;
   final bool denyFilled;
+
+  /// False while the full approval detail is still collapsed: grant
+  /// pills render dimmed and inert, deny stays live. The decision to
+  /// allow must be made on the full request, never the preview.
+  final bool grantEnabled;
 
   static String tierLabel(String tier) => switch (tier) {
         'once' => 'Allow once',
@@ -54,10 +60,13 @@ class ApprovalActions extends StatelessWidget {
         children: [
           deny,
           const SizedBox(width: 8),
-          PillButton(
-            label: 'Grant',
-            color: P.ok,
-            onTap: () => onGrant(null),
+          Opacity(
+            opacity: grantEnabled ? 1 : 0.4,
+            child: PillButton(
+              label: 'Grant',
+              color: P.ok,
+              onTap: grantEnabled ? () => onGrant(null) : null,
+            ),
           ),
         ],
       );
@@ -71,11 +80,14 @@ class ApprovalActions extends StatelessWidget {
       children: [
         deny,
         for (final tier in tiers)
-          PillButton(
-            label: tierLabel(tier),
-            color: P.ok,
-            filled: tier == 'once',
-            onTap: () => onGrant(tier),
+          Opacity(
+            opacity: grantEnabled ? 1 : 0.4,
+            child: PillButton(
+              label: tierLabel(tier),
+              color: P.ok,
+              filled: tier == 'once',
+              onTap: grantEnabled ? () => onGrant(tier) : null,
+            ),
           ),
       ],
     );
