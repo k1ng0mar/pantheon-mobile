@@ -17,6 +17,8 @@ import 'forms.dart';
 /// the parent disposes the recorder after [onDiscard]/[onFinished] fire.
 ///
 /// - Trash cancels the recording (file deleted) and calls [onDiscard].
+/// - Pause/resume holds the recording (timer and waveform hold too);
+///   the paused stretch is not in the file.
 /// - Send stops the recorder and calls [onFinished] with the file path.
 /// - Recordings auto-stop at [maxSeconds]: WAV 16 kHz mono 16-bit is
 ///   ~32 KB/s, so a full 3 minutes stays under the app's 8 MiB
@@ -50,6 +52,7 @@ class _VoiceNotePillState extends State<VoiceNotePill> {
   /// True while stopping/cancelling, the buttons lock so a double tap
   /// can't race the recorder.
   bool _busy = false;
+  bool _paused = false;
 
   bool get _reduceMotion => AppPreferences.instance.reduceMotion.value;
 
@@ -80,7 +83,7 @@ class _VoiceNotePillState extends State<VoiceNotePill> {
           .onAmplitudeChanged(const Duration(milliseconds: 120))
           .listen(_onAmplitude);
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted) return;
+        if (!mounted || _paused) return;
         setState(() => _seconds++);
         if (_seconds >= VoiceNotePill.maxSeconds) _send();
       });
@@ -95,7 +98,7 @@ class _VoiceNotePillState extends State<VoiceNotePill> {
   }
 
   void _onAmplitude(Amplitude amp) {
-    if (!mounted || _busy) return;
+    if (!mounted || _busy || _paused) return;
     // dBFS, roughly -60 (silence) .. 0 (loud). Floor the bar so it never
     // fully vanishes mid-recording.
     final level = ((amp.current + 55) / 55).clamp(0.0, 1.0);
@@ -103,6 +106,21 @@ class _VoiceNotePillState extends State<VoiceNotePill> {
       _levels.removeAt(0);
       _levels.add(0.15 + 0.85 * level);
     });
+  }
+
+  Future<void> _togglePause() async {
+    if (_busy) return;
+    _haptic(HapticFeedback.lightImpact);
+    try {
+      if (_paused) {
+        await widget.recorder.resume();
+      } else {
+        await widget.recorder.pause();
+      }
+      if (mounted) setState(() => _paused = !_paused);
+    } catch (_) {
+      if (mounted) toast(context, 'Could not pause recording.');
+    }
   }
 
   Future<void> _send() async {
@@ -160,6 +178,12 @@ class _VoiceNotePillState extends State<VoiceNotePill> {
         children: [
           _pillButton(
               Icons.delete_outline_rounded, 'Discard recording', _discard),
+          const SizedBox(width: 6),
+          _pillButton(
+            _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+            _paused ? 'Resume recording' : 'Pause recording',
+            _togglePause,
+          ),
           const SizedBox(width: 6),
           SizedBox(
             width: 46,

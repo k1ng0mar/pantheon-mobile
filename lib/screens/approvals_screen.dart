@@ -148,17 +148,13 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     setState(() => _leaving.add(a.id));
     await Future.delayed(const Duration(milliseconds: 280));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Saved for later. It still waits on you.'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () async {
-            await AppPreferences.instance.setLater(a.id, later: false);
-            if (mounted) _load();
-          },
-        ),
-      ),
+    toastUndo(
+      context,
+      'Saved for later. It still waits on you.',
+      onUndo: () async {
+        await AppPreferences.instance.setLater(a.id, later: false);
+        if (mounted) _load();
+      },
     );
     _load();
   }
@@ -250,9 +246,9 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       });
       await Future.delayed(const Duration(milliseconds: 280));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_decideToast(grant, mode))),
-      );
+      // Decision receipt. No undo: a recorded grant/deny cannot be
+      // un-decided from here, and the receipt must not pretend it can.
+      actionReceipt(context, _decideToast(grant, mode));
       _load();
     } catch (e) {
       if (!mounted) return;
@@ -390,7 +386,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                     await widget.api.revokeGrant(g.id);
                                     setSheetState(() => grants.removeAt(i));
                                     if (context.mounted) {
-                                      toast(context, 'Grant revoked.');
+                                      actionReceipt(context, 'Grant revoked.');
                                     }
                                   } catch (e) {
                                     if (context.mounted) {

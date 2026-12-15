@@ -3257,12 +3257,16 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     HapticFeedback.lightImpact();
   }
 
-  void _shareMessage(TranscriptItem t) {
-    showExportSheet(
-      context,
-      _run?.displayTitle ?? 'Message',
-      utf8.encode(t.content),
-    );
+  Future<void> _shareMessage(TranscriptItem t) async {
+    final ok = await NativeBridge.instance
+        .shareText(t.content, subject: _run?.displayTitle ?? 'Message');
+    if (!ok && mounted) {
+      showExportSheet(
+        context,
+        _run?.displayTitle ?? 'Message',
+        utf8.encode(t.content),
+      );
+    }
   }
 
   /// Message action sheet: copy, branch/fork from here, save to

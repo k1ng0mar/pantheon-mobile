@@ -10,6 +10,7 @@ import '../widgets/pantheon_card.dart';
 import '../widgets/temple_mark.dart';
 import 'activity_screen.dart';
 import 'mobile_surfaces_screen.dart';
+import 'privacy_screen.dart';
 
 /// Onboarding permissions, from the design's batch four: each row says
 /// why, Allow is per row, Not now is always there, and the summary
@@ -188,8 +189,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             const SizedBox(height: 24),
             if (!_summary) ...[
-              Text('$_decided of ${_categories.length} decided',
-                  style: PT.meta),
+              Row(
+                children: [
+                  Expanded(
+                    child: LinearProgressIndicator(
+                      value: _categories.isEmpty
+                          ? 0
+                          : _decided / _categories.length,
+                      minHeight: 4,
+                      color: P.accent,
+                      backgroundColor: P.tonal,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text('$_decided of ${_categories.length} decided',
+                      style: PT.meta),
+                ],
+              ),
               const SizedBox(height: 12),
               for (final category in _categories) ...[
                 _row(category),
@@ -197,7 +213,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ],
               PCard(
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => DeviceSharingScreen(api: widget.api))),
+                    builder: (_) => PrivacyScreen(api: widget.api))),
                 child: Row(
                   children: [
                     Icon(Icons.lock_outline_rounded, color: P.accent, size: 22),
@@ -246,7 +262,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   subtitle: 'Consent only, nothing sent yet',
                   dotColor: P.accent,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => DeviceSharingScreen(api: widget.api))),
+                      builder: (_) => PrivacyScreen(api: widget.api))),
                   trailing: Icon(Icons.chevron_right_rounded,
                       color: P.inkFaint, size: 22),
                 ),

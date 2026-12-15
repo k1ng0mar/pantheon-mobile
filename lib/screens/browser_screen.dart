@@ -653,6 +653,16 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   label: 'Reload',
                   onTap:
                       _sending ? null : () => _sendInput({'action': 'reload'})),
+              // Stop: Escape interrupts page loading/activity. There
+              // is no server-side agent-stop for a browser session
+              // (status carries no run id), so this stops the page,
+              // and the label says exactly that.
+              _NavAction(
+                  icon: Icons.stop_circle_outlined,
+                  label: 'Stop page',
+                  onTap: _sending
+                      ? null
+                      : () => _sendInput({'action': 'press', 'key': 'Escape'})),
             ],
           ),
         ],

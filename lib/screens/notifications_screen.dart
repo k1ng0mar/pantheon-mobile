@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/app_preferences.dart';
+import '../services/notification_service.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
+import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
+import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
 
@@ -173,6 +176,27 @@ class NotificationsScreen extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          TonalButton(
+            label: 'Send a test notification',
+            onTap: () async {
+              final service = NotificationService.instance;
+              if (!service.shouldNotify(
+                  event: NotificationService.eventApprovalParked)) {
+                toast(context,
+                    'Notifications are off above, so a test would not show.');
+                return;
+              }
+              await service.notify(
+                event: NotificationService.eventApprovalParked,
+                title: 'Pantheon test',
+                body: 'Notifications are reaching this device.',
+              );
+              if (context.mounted) {
+                actionReceipt(context, 'Test notification sent.');
+              }
+            },
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
