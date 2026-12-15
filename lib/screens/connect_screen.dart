@@ -95,6 +95,20 @@ class _ConnectScreenState extends State<ConnectScreen>
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
               children: [
+                // Pushed from Settings to edit the connection: there
+                // is somewhere to go back to. First run has no back.
+                if (Navigator.of(context).canPop()) ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      icon: Icon(Icons.arrow_back_rounded,
+                          color: P.inkSecondary, weight: 1.6),
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 _Delayed(
                     index: 0, child: Text('Pantheon', style: PT.screenTitle)),
                 _Delayed(

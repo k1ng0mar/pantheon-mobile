@@ -69,7 +69,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     setState(() {
       _leaving.clear();
       _future = widget.api.approvals().then((list) {
-        widget.pendingApprovals.value = list.length;
+        widget.pendingApprovals.value =
+            AppPreferences.instance.visibleApprovalCount(list.map((a) => a.id));
         // Seed the seen set so the initial load doesn't notify for
         // approvals that were already parked.
         _seenApprovalIds
@@ -112,10 +113,12 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     try {
       final list = await widget.api.approvals();
       if (!mounted) return;
-      widget.pendingApprovals.value = list.length;
+      widget.pendingApprovals.value =
+          AppPreferences.instance.visibleApprovalCount(list.map((a) => a.id));
       // Alertable event: newly parked approvals. The delivery path
       // consults the stored notification prefs before showing anything.
       for (final a in list) {
+        if (AppPreferences.instance.isLater(a.id)) continue;
         if (_seenApprovalIds.add(a.id)) {
           unawaited(NotificationService.instance.notify(
             event: NotificationService.eventApprovalParked,
@@ -133,11 +136,14 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   }
 
   /// Later: the signature interaction's other half. The card leaves
-  /// the queue for a few hours and the section count drops, but the
-  /// approval still waits on the server and still counts in the
-  /// badge. The receipt can undo it.
+  /// the queue for a few hours, the badge drops with it, and it
+  /// stays reachable in the Saved for later section below. The
+  /// approval still waits on the server. The receipt can undo it.
   Future<void> _later(Approval a) async {
     await AppPreferences.instance.setLater(a.id, later: true);
+    if (widget.pendingApprovals.value > 0) {
+      widget.pendingApprovals.value--;
+    }
     if (!mounted) return;
     setState(() => _leaving.add(a.id));
     await Future.delayed(const Duration(milliseconds: 280));
@@ -445,7 +451,11 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
             for (final a in all)
               if (!AppPreferences.instance.isLater(a.id)) a,
           ];
-          final laterCount = all.length - list.length;
+          final later = [
+            for (final a in all)
+              if (AppPreferences.instance.isLater(a.id)) a,
+          ];
+          final laterCount = later.length;
           if (list.isEmpty && _questions.isEmpty) {
             if (laterCount > 0) {
               return EmptyState(
@@ -486,6 +496,10 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                 if (_questions.isNotEmpty) ...[
                   _sectionLabel('Questions'),
                   for (final item in _questions) _questionCard(item),
+                ],
+                if (later.isNotEmpty) ...[
+                  _sectionLabel('Saved for later, ${later.length}'),
+                  for (final a in later) _laterCard(a),
                 ],
               ],
             ),
@@ -541,6 +555,42 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// A put-off approval, still reachable while others are pending:
+  /// what it is, and Show now to bring it back into the queue.
+  Widget _laterCard(Approval a) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: PCard(
+        child: Row(
+          children: [
+            Icon(Icons.schedule_rounded, color: P.inkMuted, size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(a.tool ?? 'tool call', style: PT.rowTitle),
+                  const SizedBox(height: 2),
+                  Text(a.displayRun,
+                      style: PT.meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                await AppPreferences.instance.setLater(a.id, later: false);
+                if (mounted) _load();
+              },
+              child: const Text('Show now'),
+            ),
+          ],
         ),
       ),
     );

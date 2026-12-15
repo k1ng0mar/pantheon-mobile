@@ -124,9 +124,10 @@ class SettingsScreen extends StatelessWidget {
         builder: (_) => ConnectScreen(
           initialBaseUrl: settings.baseUrl,
           initialToken: settings.token,
+          // The app root pops pushed routes on reconnect, since this
+          // screen and the connect screen both hold the old api.
           onConnected: (url, token) async {
             onReconnect(PantheonApi(baseUrl: url, token: token));
-            if (context.mounted) Navigator.of(context).pop();
           },
         ),
       ),

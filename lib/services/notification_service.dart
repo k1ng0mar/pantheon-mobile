@@ -10,12 +10,14 @@ import 'app_preferences.dart';
 /// and per-session mute ([AppPreferences.isSessionMuted]). Nothing fires
 /// when the user has not opted in.
 ///
-/// Call sites are the existing event ingress points: the run poller in
-/// the session detail screen (run completed / failed, approval parked)
-/// and the approvals screen poller (new parked approvals). Schedule and
-/// nightly events expose the same toggles but have no polling ingress
-/// point yet, so they have no call sites, wiring them needs a
-/// background poller.
+/// Call sites are the event ingress points: the run poller in the
+/// session detail screen (run completed / failed, approval parked)
+/// and the app shell watcher in main.dart (new parked approvals,
+/// scheduled task results including the morning brief, and nightly
+/// repair reports), so alerts fire even when no screen is open on
+/// them. Delivery is local only while the app runs; there is no push
+/// relay yet. Quiet hours never suppress an approval: a parked run
+/// is waiting on a person, not reporting news.
 class NotificationService {
   NotificationService._();
 
@@ -27,6 +29,7 @@ class NotificationService {
   static const eventApprovalParked = 'approval_parked';
   static const eventScheduleResults = 'schedule_results';
   static const eventNightlyRepair = 'nightly_repair';
+  static const eventMorningBrief = 'morning_brief';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -53,6 +56,8 @@ class NotificationService {
         return prefs.notifScheduleResults.value;
       case eventNightlyRepair:
         return prefs.notifNightlyRepair.value;
+      case eventMorningBrief:
+        return prefs.notifMorningBrief.value;
       default:
         return false;
     }
@@ -65,7 +70,8 @@ class NotificationService {
     final prefs = AppPreferences.instance;
     if (!prefs.notificationsEnabled.value) return false;
     if (!_eventEnabled(prefs, event)) return false;
-    if (prefs.isQuietNow()) return false;
+    // Quiet hours hold back reports, never approvals.
+    if (event != eventApprovalParked && prefs.isQuietNow()) return false;
     if (sessionId != null && prefs.isSessionMuted(sessionId)) return false;
     return true;
   }

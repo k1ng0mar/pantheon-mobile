@@ -12,10 +12,12 @@ import '../widgets/states.dart';
 ///
 /// Persisted locally and consulted by [NotificationService] before every
 /// local notification: master switch, per-event toggles, quiet hours
-/// (`isQuietNow()`), per-session mute (`isSessionMuted(id)`), and sound.
-/// There is no push (FCM/APNs) path, delivery is local notifications
-/// only, so events are observed while the app polls (run poller,
-/// approvals poller).
+/// (`isQuietNow()`, approvals exempt), per-session mute
+/// (`isSessionMuted(id)`), and sound. There is no push (FCM/APNs)
+/// path, delivery is local notifications only, so events are
+/// observed while the app polls: the run poller in a session, and
+/// the shell watcher for approvals, scheduled results, the morning
+/// brief and nightly reports.
 class NotificationsScreen extends StatelessWidget {
   final PantheonApi api;
 
@@ -33,9 +35,9 @@ class NotificationsScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
             child: Text(
               'Choose what the app may tell you about. '
-              'Delivery is local notifications (no push): the app checks '
-              'these preferences, master switch, quiet hours, '
-              'per-session mute, before showing anything.',
+              'Delivery is local notifications while the app runs '
+              '(no push yet): the app checks these preferences '
+              'before showing anything.',
               style: PT.meta.copyWith(height: 1.4),
             ),
           ),
@@ -79,6 +81,19 @@ class NotificationsScreen extends StatelessWidget {
                   'Nightly repair reports',
                   'What the nightly loop fixed',
                   P.accent),
+              _eventRow(
+                  prefs.notifMorningBrief,
+                  prefs.setNotifMorningBrief,
+                  'Morning brief',
+                  'When a scheduled morning brief job reports back',
+                  P.warn),
+              PRow(
+                title: 'Live progress',
+                subtitle: 'Shown in the app while a run is open. '
+                    'No background alerts for progress yet.',
+                dotColor: P.inkFaint,
+                trailing: const Text('in-app only'),
+              ),
             ],
           ),
           const Overline('Quiet hours'),
@@ -88,7 +103,8 @@ class NotificationsScreen extends StatelessWidget {
               rows: [
                 PRow(
                   title: 'Quiet hours',
-                  subtitle: 'No notifications during this window',
+                  subtitle: 'Reports wait until morning. Approvals '
+                      'still come through.',
                   dotColor: P.inkFaint,
                   onTap: () => prefs.setQuietHoursEnabled(!enabled),
                   trailing: Switch(
@@ -161,8 +177,9 @@ class NotificationsScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
             child: Text(
-              'Quiet hours, session mutes, and the sound toggle are checked '
-              'by the delivery path before anything fires.',
+              'Quiet hours hold back reports, never approvals. '
+              'Session mutes and the sound toggle are checked before '
+              'anything fires.',
               style: PT.faint.copyWith(height: 1.4),
             ),
           ),

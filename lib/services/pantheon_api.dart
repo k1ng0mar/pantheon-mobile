@@ -941,12 +941,26 @@ class PantheonApi {
   Future<UsageStats> stats({int days = 30}) async =>
       UsageStats.fromJson(await _get('/api/stats', {'days': '$days'}));
 
+  /// Dashboards already known to predate `GET /api/commands`, by base
+  /// URL, so opening a session does not re-ask (or re-toast) each time.
+  static final Set<String> _commandsMissingFor = {};
+
   /// Chat-appropriate slash commands: `GET /api/commands?surface=chat` →
   /// `{"commands": [{name, desc, category}]}` (a bare list is accepted
-  /// too). Throws [PantheonStaleBackendException] on dashboards that
-  /// predate the endpoint.
+  /// too). A dashboard that predates the endpoint silently gets the
+  /// hardcoded curated list instead of an upgrade toast on every
+  /// session open.
   Future<List<ChatCommand>> chatCommands() async {
-    final j = await _get('/api/commands', {'surface': 'chat'});
+    if (_commandsMissingFor.contains(baseUrl)) {
+      return ChatCommand.fallbackChatCommands;
+    }
+    Map<String, dynamic> j;
+    try {
+      j = await _get('/api/commands', {'surface': 'chat'});
+    } on PantheonStaleBackendException {
+      _commandsMissingFor.add(baseUrl);
+      return ChatCommand.fallbackChatCommands;
+    }
     final raw = j['commands'];
     final list = raw is List
         ? raw

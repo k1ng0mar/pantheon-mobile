@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 /// App-level preferences: appearance + notifications.
 ///
@@ -46,6 +47,9 @@ class AppPreferences {
   static const _kNotifApprovalParked = 'notif.approval_parked';
   static const _kNotifSchedule = 'notif.schedule_results';
   static const _kNotifNightly = 'notif.nightly_repair';
+  static const _kNotifMorningBrief = 'notif.morning_brief';
+  static const _kDeviceInstallId = 'device.install_id';
+  static const _kOnboardingChoices = 'app.onboarding_choices';
   static const _kQuietOn = 'notif.quiet_enabled';
   static const _kQuietStart = 'notif.quiet_start'; // minutes since midnight
   static const _kQuietEnd = 'notif.quiet_end';
@@ -69,8 +73,8 @@ class AppPreferences {
   final onboardingDone = ValueNotifier<bool>(false);
 
   /// Approvals the user put off with Later: id to the ms it comes back.
-  /// The approval still waits on the server and still counts in the
-  /// badge; Later only clears it from the queue for a while.
+  /// The approval still waits on the server, but Later clears it from
+  /// the queue, the badge and the banner until it comes back.
   final laterApprovals = ValueNotifier<Map<String, int>>({});
   final bubbleStyle = ValueNotifier<String>('default');
   final chatDensity = ValueNotifier<String>('comfortable');
@@ -98,6 +102,11 @@ class AppPreferences {
   final notifApprovalParked = ValueNotifier<bool>(true);
   final notifScheduleResults = ValueNotifier<bool>(true);
   final notifNightlyRepair = ValueNotifier<bool>(true);
+  final notifMorningBrief = ValueNotifier<bool>(true);
+
+  /// Onboarding permission decisions by category name:
+  /// 'allowed' or 'skipped'. Undecided categories are absent.
+  final onboardingChoices = ValueNotifier<Map<String, String>>({});
   final quietHoursEnabled = ValueNotifier<bool>(false);
   final quietStartMin = ValueNotifier<int>(1320); // 22:00
   final quietEndMin = ValueNotifier<int>(420); // 07:00
@@ -160,6 +169,12 @@ class AppPreferences {
     notifApprovalParked.value = p.getBool(_kNotifApprovalParked) ?? true;
     notifScheduleResults.value = p.getBool(_kNotifSchedule) ?? true;
     notifNightlyRepair.value = p.getBool(_kNotifNightly) ?? true;
+    notifMorningBrief.value = p.getBool(_kNotifMorningBrief) ?? true;
+    onboardingChoices.value = {
+      for (final e
+          in (p.getStringList(_kOnboardingChoices) ?? const <String>[]))
+        if (e.split('=').length == 2) e.split('=').first: e.split('=').last,
+    };
     quietHoursEnabled.value = p.getBool(_kQuietOn) ?? false;
     quietStartMin.value = p.getInt(_kQuietStart) ?? 1320;
     quietEndMin.value = p.getInt(_kQuietEnd) ?? 420;
@@ -269,6 +284,28 @@ class AppPreferences {
       _setBool(_kNotifSchedule, notifScheduleResults, v);
   Future<void> setNotifNightlyRepair(bool v) =>
       _setBool(_kNotifNightly, notifNightlyRepair, v);
+  Future<void> setNotifMorningBrief(bool v) =>
+      _setBool(_kNotifMorningBrief, notifMorningBrief, v);
+
+  Future<void> setOnboardingChoice(String category, String choice) async {
+    final next = {...onboardingChoices.value, category: choice};
+    onboardingChoices.value = next;
+    (await SharedPreferences.getInstance()).setStringList(_kOnboardingChoices,
+        [for (final e in next.entries) '${e.key}=${e.value}']);
+  }
+
+  /// Stable per-install id for device registration. There is no push
+  /// token yet, so registration sends this as a clearly local id and
+  /// the server record stays 'registered only'.
+  Future<String> deviceInstallId() async {
+    final p = await SharedPreferences.getInstance();
+    final existing = p.getString(_kDeviceInstallId);
+    if (existing != null && existing.isNotEmpty) return existing;
+    final id = const Uuid().v4();
+    await p.setString(_kDeviceInstallId, id);
+    return id;
+  }
+
   Future<void> setQuietHoursEnabled(bool v) =>
       _setBool(_kQuietOn, quietHoursEnabled, v);
   Future<void> setQuietStartMin(int v) async {
@@ -359,6 +396,11 @@ class AppPreferences {
     final until = laterApprovals.value[approvalId];
     return until != null && until > DateTime.now().millisecondsSinceEpoch;
   }
+
+  /// How many of [approvalIds] should count toward the badge: the
+  /// ones not put off with Later.
+  int visibleApprovalCount(Iterable<String> approvalIds) =>
+      approvalIds.where((id) => !isLater(id)).length;
 
   Future<void> setLater(String approvalId, {required bool later}) async {
     final next = {...laterApprovals.value};

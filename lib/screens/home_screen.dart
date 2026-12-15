@@ -48,7 +48,9 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _future = () async {
         final overview = await widget.api.overview();
-        widget.pendingApprovals.value = overview.approvalsPending;
+        // The badge is owned by the shell watcher, which excludes
+        // Later approvals. The overview count includes them, so it
+        // must not overwrite the badge here.
         ActivityFeed feed;
         try {
           feed = await widget.api.activity();
@@ -107,7 +109,6 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           }
           final data = snap.data!;
-          final ov = data.overview;
           final feed = data.feed;
           return RefreshIndicator(
             onRefresh: () async => _load(),
@@ -125,10 +126,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         builder: (_) => NightlyScreen(api: widget.api))),
                   ),
                 ],
-                if (ov.approvalsPending > 0 || feed.needsYou.isNotEmpty) ...[
+                if (widget.pendingApprovals.value > 0 ||
+                    feed.needsYou.isNotEmpty) ...[
                   Overline(
-                      'Needs you, ${ov.approvalsPending > 0 ? ov.approvalsPending : feed.needsYou.length}'),
-                  if (ov.approvalsPending > 0)
+                      'Needs you, ${widget.pendingApprovals.value > 0 ? widget.pendingApprovals.value : feed.needsYou.length}'),
+                  if (widget.pendingApprovals.value > 0)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: PCard(
@@ -147,9 +149,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    ov.approvalsPending == 1
+                                    widget.pendingApprovals.value == 1
                                         ? '1 approval waiting'
-                                        : '${ov.approvalsPending} approvals waiting',
+                                        : '${widget.pendingApprovals.value} approvals waiting',
                                     style: PT.rowTitle,
                                   ),
                                   const SizedBox(height: 2),
@@ -242,7 +244,11 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               _stat('$finished', 'finished recently'),
               _stat('$running', 'running now'),
-              _stat('${ov.approvalsPending}', 'waiting on you'),
+              ValueListenableBuilder<int>(
+                valueListenable: widget.pendingApprovals,
+                builder: (_, pending, __) =>
+                    _stat('$pending', 'waiting on you'),
+              ),
             ],
           ),
           const SizedBox(height: 12),

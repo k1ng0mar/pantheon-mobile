@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'screens/activity_screen.dart';
@@ -35,6 +36,7 @@ import 'screens/stats_screen.dart';
 import 'screens/swarm_screen.dart';
 import 'screens/voice_settings_screen.dart';
 import 'services/app_preferences.dart';
+import 'services/notification_service.dart';
 import 'services/pantheon_api.dart';
 import 'services/settings_store.dart';
 import 'widgets/in_app_banner.dart';
@@ -55,6 +57,7 @@ class PantheonApp extends StatefulWidget {
 }
 
 class _PantheonAppState extends State<PantheonApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
   final _store = SettingsStore();
   final _prefs = AppPreferences.instance;
   ConnectionSettings? _settings;
@@ -88,18 +91,58 @@ class _PantheonAppState extends State<PantheonApp> {
         _loading = false;
       });
     }
+    if (s.isComplete) unawaited(_registerDevice(s));
+  }
+
+  /// Register this install with the server on start, connect and
+  /// reconnect. There is no push token yet, so the token slot carries
+  /// a stable local install id, clearly prefixed, and the record
+  /// stays 'registered only'. Silent on failure: an older dashboard
+  /// without the endpoint must not block using the app.
+  Future<void> _registerDevice(ConnectionSettings settings) async {
+    try {
+      final id = await _prefs.deviceInstallId();
+      await PantheonApi(baseUrl: settings.baseUrl, token: settings.token)
+          .registerDevice(
+        pushToken: 'local:$id',
+        name: 'phone',
+        platform: defaultTargetPlatform.name,
+        preferences: {
+          'notifications': _prefs.notificationsEnabled.value,
+          'approval_parked': _prefs.notifApprovalParked.value,
+          'schedule_results': _prefs.notifScheduleResults.value,
+          'nightly_repair': _prefs.notifNightlyRepair.value,
+          'morning_brief': _prefs.notifMorningBrief.value,
+        },
+      );
+    } catch (_) {}
+  }
+
+  /// Drop every pushed route. Sign-out and reconnect both change
+  /// which server the app talks to; a pushed screen still holding
+  /// the old api must not survive either one.
+  void _popToRoot() {
+    InAppBanner.dismiss();
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
   }
 
   Future<void> _onConnected(String baseUrl, String token) async {
     await _store.save(baseUrl, token);
+    // Reconnecting from Settings: the pushed Settings and Connect
+    // routes hold the old connection, so they go before the shell
+    // rebuilds on the new one. A first connect has nothing pushed.
+    _popToRoot();
     if (mounted) {
       setState(() {
         _settings = ConnectionSettings(baseUrl: baseUrl, token: token);
       });
     }
+    unawaited(
+        _registerDevice(ConnectionSettings(baseUrl: baseUrl, token: token)));
   }
 
   Future<void> _onSignOut() async {
+    _popToRoot();
     await _store.clear();
     if (mounted) {
       setState(() => _settings = const _EmptySettings());
@@ -129,6 +172,7 @@ class _PantheonAppState extends State<PantheonApp> {
     // pantheonTheme() re-applies its own brightness; restore the live one.
     P.apply(brightness);
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'Pantheon',
       theme: lightTheme,
       darkTheme: darkTheme,
@@ -147,6 +191,10 @@ class _PantheonAppState extends State<PantheonApp> {
           : (_settings != null && _settings!.isComplete)
               ? (_prefs.onboardingDone.value
                   ? MainShell(
+                      // A new connection gets a fresh shell: no watcher
+                      // state, tab or api instance from the old server.
+                      key: ValueKey(
+                          '${_settings!.baseUrl}|${_settings!.token.hashCode}'),
                       settings: _settings!,
                       onSignOut: _onSignOut,
                       onReconnect: (api) =>
@@ -248,14 +296,25 @@ class _MainShellState extends State<MainShell> {
   final Set<String> _seenApprovalIds = {};
   bool _approvalWatchSeeded = false;
 
+  /// Schedule and nightly ingress for the same watcher, checked
+  /// every fourth tick. First sight seeds; a newer last-run after
+  /// that is a result worth a local notification.
+  int _watchTick = 0;
+  final Map<String, int> _seenJobRuns = {};
+  bool _jobsSeeded = false;
+  int? _seenNightlyRunMs;
+
   @override
   void initState() {
     super.initState();
     _api = PantheonApi(
         baseUrl: widget.settings.baseUrl, token: widget.settings.token);
-    _approvalWatch =
-        Timer.periodic(const Duration(seconds: 15), (_) => _watchApprovals());
+    _approvalWatch = Timer.periodic(const Duration(seconds: 15), (_) {
+      _watchApprovals();
+      if (++_watchTick % 4 == 0) _watchBackgroundEvents();
+    });
     _watchApprovals();
+    _watchBackgroundEvents();
   }
 
   @override
@@ -265,6 +324,15 @@ class _MainShellState extends State<MainShell> {
         oldWidget.settings.token != widget.settings.token) {
       _api = PantheonApi(
           baseUrl: widget.settings.baseUrl, token: widget.settings.token);
+      // Nothing seen on the old server counts as seen on the new one.
+      _seenApprovalIds.clear();
+      _approvalWatchSeeded = false;
+      _seenJobRuns.clear();
+      _jobsSeeded = false;
+      _seenNightlyRunMs = null;
+      _pendingApprovals.value = 0;
+      _watchApprovals();
+      _watchBackgroundEvents();
     }
   }
 
@@ -275,21 +343,35 @@ class _MainShellState extends State<MainShell> {
     super.dispose();
   }
 
-  /// Poll the approvals list: keep the pending count fresh and raise an
-  /// in-app banner for newly parked approvals. Silent on failure, the
-  /// next tick retries.
+  /// Poll the approvals list: keep the badge fresh (Later approvals
+  /// do not count), and raise an in-app banner plus a local
+  /// notification for newly parked approvals, so an approval reaches
+  /// the user even when the Waiting screen is not open. Silent on
+  /// failure, the next tick retries.
   Future<void> _watchApprovals() async {
     try {
       final list = await _api.approvals();
       if (!mounted) return;
-      _pendingApprovals.value = list.length;
+      final prefs = AppPreferences.instance;
+      _pendingApprovals.value =
+          prefs.visibleApprovalCount(list.map((a) => a.id));
       if (!_approvalWatchSeeded) {
-        _seenApprovalIds.addAll(list.map((a) => a.id));
+        // Later approvals stay unseen on purpose: when Later runs
+        // out, they surface like a fresh approval.
+        _seenApprovalIds
+            .addAll(list.where((a) => !prefs.isLater(a.id)).map((a) => a.id));
         _approvalWatchSeeded = true;
         return;
       }
       for (final a in list) {
+        if (prefs.isLater(a.id)) continue;
         if (_seenApprovalIds.add(a.id)) {
+          unawaited(NotificationService.instance.notify(
+            event: NotificationService.eventApprovalParked,
+            sessionId: a.runId.isNotEmpty ? a.runId : null,
+            title: 'Approval needed',
+            body: '${a.displayRun} is parked waiting for your decision.',
+          ));
           InAppBanner.showApproval(
             title: 'Approval needed',
             body: '${a.displayRun} is parked waiting for your decision.',
@@ -302,6 +384,49 @@ class _MainShellState extends State<MainShell> {
             },
           );
         }
+      }
+    } catch (_) {}
+  }
+
+  /// Scheduled results and nightly reports: poll the jobs list and
+  /// the nightly status, notify when a last-run moves past the seed.
+  /// A job that reads as a morning brief uses its own toggle.
+  Future<void> _watchBackgroundEvents() async {
+    try {
+      final jobs = await _api.scheduleJobs();
+      if (!mounted) return;
+      for (final job in jobs) {
+        final last = job.lastRunMs;
+        if (last == null) continue;
+        final seen = _seenJobRuns[job.id];
+        _seenJobRuns[job.id] = last;
+        if (!_jobsSeeded || seen == null || last <= seen) continue;
+        final brief =
+            RegExp(r'morning|brief', caseSensitive: false).hasMatch(job.task);
+        unawaited(NotificationService.instance.notify(
+          event: brief
+              ? NotificationService.eventMorningBrief
+              : NotificationService.eventScheduleResults,
+          sessionId: job.id,
+          title: brief ? 'Morning brief' : 'Scheduled task finished',
+          body: job.task,
+        ));
+      }
+      _jobsSeeded = true;
+    } catch (_) {}
+    try {
+      final nightly = await _api.nightlyStatus();
+      if (!mounted) return;
+      final seen = _seenNightlyRunMs;
+      _seenNightlyRunMs = nightly.lastRunMs;
+      if (seen != null && nightly.lastRunMs > seen) {
+        unawaited(NotificationService.instance.notify(
+          event: NotificationService.eventNightlyRepair,
+          title: 'Nightly repair report',
+          body: nightly.lastSummary.isEmpty
+              ? 'The nightly pass finished.'
+              : nightly.lastSummary,
+        ));
       }
     } catch (_) {}
   }
@@ -587,6 +712,14 @@ class MoreTab extends StatelessWidget {
           const SizedBox(height: 12),
           _hubCard(
             context,
+            icon: Icons.folder_outlined,
+            title: 'Projects',
+            subtitle: 'Run projects, budget, owner, check-ins',
+            onTap: () => _push(context, ProjectsScreen(api: api)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
             icon: Icons.groups_outlined,
             title: 'Rooms',
             subtitle: 'Shared threads, mentions, who answers',
@@ -813,7 +946,7 @@ class MoreTab extends StatelessWidget {
             context,
             icon: Icons.lock_outline_rounded,
             title: 'Privacy and this device',
-            subtitle: 'What this device shares with your server',
+            subtitle: 'Sharing choices, nothing sent yet',
             onTap: () => _push(context, DeviceSharingScreen(api: api)),
           ),
           const SizedBox(height: 12),
