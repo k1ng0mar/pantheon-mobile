@@ -35,10 +35,17 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
     });
   }
 
-  Future<void> _add() async {
-    final title = TextEditingController();
-    final detail = TextEditingController();
-    var kind = 'goal';
+  Future<void> _add() => _editSheet(null);
+
+  /// Add or edit one commitment. Editing goes through
+  /// `PUT /api/commitments/:id` (title, detail, schedule, status);
+  /// kind is fixed once created, the API does not change it.
+  Future<void> _editSheet(Commitment? existing) async {
+    final title = TextEditingController(text: existing?.title ?? '');
+    final detail = TextEditingController(text: existing?.detail ?? '');
+    final schedule = TextEditingController(text: existing?.schedule ?? '');
+    var kind = existing?.kind ?? 'goal';
+    var status = existing?.status == 'done' ? 'done' : 'active';
     final ok = await showPSheet<bool>(
       context,
       StatefulBuilder(
@@ -52,17 +59,29 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
               children: [
                 const SheetHandle(),
                 const SizedBox(height: 8),
-                Text('New commitment', style: PT.sectionTitle),
+                Text(existing == null ? 'New commitment' : 'Edit commitment',
+                    style: PT.sectionTitle),
                 const SizedBox(height: 16),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'goal', label: Text('Goal')),
-                    ButtonSegment(value: 'habit', label: Text('Habit')),
-                  ],
-                  selected: {kind},
-                  onSelectionChanged: (s) => setSheet(() => kind = s.first),
-                  showSelectedIcon: false,
-                ),
+                if (existing == null)
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'goal', label: Text('Goal')),
+                      ButtonSegment(value: 'habit', label: Text('Habit')),
+                    ],
+                    selected: {kind},
+                    onSelectionChanged: (s) => setSheet(() => kind = s.first),
+                    showSelectedIcon: false,
+                  )
+                else
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'active', label: Text('Active')),
+                      ButtonSegment(value: 'done', label: Text('Done')),
+                    ],
+                    selected: {status},
+                    onSelectionChanged: (s) => setSheet(() => status = s.first),
+                    showSelectedIcon: false,
+                  ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: title,
@@ -77,9 +96,17 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
                   decoration:
                       const InputDecoration(hintText: 'Detail, optional'),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: schedule,
+                  style: PT.body,
+                  decoration: const InputDecoration(
+                      hintText: 'Schedule, optional, e.g. weekdays 07:00'),
+                ),
                 const SizedBox(height: 16),
                 GradientButton(
-                    label: 'Add', onTap: () => Navigator.pop(ctx, true)),
+                    label: existing == null ? 'Add' : 'Save',
+                    onTap: () => Navigator.pop(ctx, true)),
               ],
             ),
           ),
@@ -88,10 +115,22 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
     );
     if (ok != true || title.text.trim().isEmpty || !mounted) return;
     try {
-      await widget.api.createCommitment(
-          kind: kind, title: title.text.trim(), detail: detail.text.trim());
+      if (existing == null) {
+        await widget.api.createCommitment(
+            kind: kind,
+            title: title.text.trim(),
+            detail: detail.text.trim(),
+            schedule: schedule.text.trim());
+      } else {
+        await widget.api.updateCommitment(existing.id,
+            title: title.text.trim(),
+            detail: detail.text.trim(),
+            schedule: schedule.text.trim(),
+            status: status);
+      }
       if (mounted) {
-        toast(context, 'Commitment added.');
+        toast(context,
+            existing == null ? 'Commitment added.' : 'Commitment saved.');
         _load();
       }
     } catch (e) {
@@ -190,6 +229,7 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: PCard(
+        onTap: () => _editSheet(c),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -203,6 +243,12 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
                         : '${c.streak} day streak',
                     color: c.checkedInToday ? P.ok : P.warn,
                   ),
+                if (c.status == 'done') StatusChip(label: 'done', color: P.ok),
+                IconButton(
+                  icon: Icon(Icons.edit_outlined, color: P.inkFaint),
+                  tooltip: 'Edit',
+                  onPressed: () => _editSheet(c),
+                ),
                 IconButton(
                   icon: Icon(Icons.delete_outline_rounded, color: P.inkFaint),
                   tooltip: 'Delete',
@@ -626,10 +672,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
                     Text('Push is registered only', style: PT.rowTitle),
                     const SizedBox(height: 4),
                     Text(
-                      'Registration is stored on your server. There is no '
-                      'push relay yet, so nothing here claims delivery. '
-                      'Alerts in this app are local notifications while '
-                      'it polls.',
+                      'This phone registers itself on connect and on '
+                      'start, with a local install id where a push '
+                      'token will go. Registration is stored on your '
+                      'server. There is no push relay yet, so nothing '
+                      'here claims delivery. Alerts in this app are '
+                      'local notifications while it polls.',
                       style: PT.small,
                     ),
                     const SizedBox(height: 12),
@@ -675,8 +723,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
 }
 
 /// What this device may share with the server, from
-/// `/api/device-sharing`. Turning a category off deletes what it
-/// already sent, and the screen says so before it happens.
+/// `/api/device-sharing`. The app has no calendar, contacts, health
+/// or location reader yet, so a switch records consent on the server
+/// and nothing is sent. The screen says that plainly instead of
+/// implying data is flowing. Turning a category off deletes
+/// anything stored for it, and the screen says so first.
 class DeviceSharingScreen extends StatefulWidget {
   final PantheonApi api;
   const DeviceSharingScreen({super.key, required this.api});
@@ -721,8 +772,8 @@ class _DeviceSharingScreenState extends State<DeviceSharingScreen> {
         toast(
             context,
             enabled
-                ? '${c.label} sharing on.'
-                : '${c.label} sharing off, data deleted.');
+                ? '${c.label} consent saved. Nothing is sent yet.'
+                : '${c.label} sharing off, stored data deleted.');
       }
     } catch (e) {
       if (mounted) toastError(context, e);
@@ -761,8 +812,11 @@ class _DeviceSharingScreenState extends State<DeviceSharingScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             children: [
               Text(
-                'On this device, shared with your server. Each category '
-                'is off until you turn it on.',
+                'Consent only for now: this app cannot read your '
+                'calendar, contacts, health or location yet, so '
+                'turning a category on records your choice on the '
+                'server and sends nothing. Each category is off '
+                'until you turn it on.',
                 style: PT.small,
               ),
               const Overline('Categories'),
@@ -771,8 +825,8 @@ class _DeviceSharingScreenState extends State<DeviceSharingScreen> {
                   PRow(
                     title: c.label,
                     subtitle: c.enabled
-                        ? 'on, ${c.precision}, kept ${c.retention.replaceAll('_', ' ')}'
-                        : 'off',
+                        ? 'consent on, not sending yet, ${c.precision}, kept ${c.retention.replaceAll('_', ' ')}'
+                        : 'off, nothing sent',
                     dotColor: c.enabled ? P.ok : P.inkFaint,
                     dotHollow: !c.enabled,
                     trailing: Switch(
@@ -1046,6 +1100,315 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> {
                 ],
               ],
             ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Run projects from `GET /api/projects`, with the project meta
+/// (budget, owner, stages, next check-in) from
+/// `/api/projects/:name/meta` shown and editable per project. A
+/// project with no meta yet says so and offers to add it.
+class ProjectsScreen extends StatefulWidget {
+  final PantheonApi api;
+  const ProjectsScreen({super.key, required this.api});
+
+  @override
+  State<ProjectsScreen> createState() => _ProjectsScreenState();
+}
+
+class _ProjectsScreenState extends State<ProjectsScreen> {
+  Future<List<RunProject>>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    setState(() {
+      _future = widget.api.getProjects();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Projects')),
+      body: FutureBuilder<List<RunProject>>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const LoadingState(label: 'Loading projects…');
+          }
+          if (snap.hasError) {
+            return ErrorState(message: snap.error.toString(), onRetry: _load);
+          }
+          final projects = snap.data!;
+          if (projects.isEmpty) {
+            return const EmptyState(
+              icon: Icons.folder_outlined,
+              title: 'No projects yet',
+              body: 'Move a session into a project and it shows up '
+                  'here, with its budget, owner and next check-in.',
+            );
+          }
+          return RefreshIndicator(
+            onRefresh: () async => _load(),
+            color: P.accent,
+            backgroundColor: P.surface,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              children: [
+                PRowCard(rows: [
+                  for (final project in projects)
+                    PRow(
+                      title: project.name,
+                      subtitle:
+                          '${project.runs.length} ${project.runs.length == 1 ? 'session' : 'sessions'}',
+                      dotColor: P.accent,
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          color: P.inkFaint, size: 22),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => _ProjectMetaScreen(
+                              api: widget.api, project: project),
+                        ),
+                      ),
+                    ),
+                ]),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// One project's meta: read from the server, edited in a sheet,
+/// saved back with `PUT /api/projects/:name/meta`.
+class _ProjectMetaScreen extends StatefulWidget {
+  final PantheonApi api;
+  final RunProject project;
+  const _ProjectMetaScreen({required this.api, required this.project});
+
+  @override
+  State<_ProjectMetaScreen> createState() => _ProjectMetaScreenState();
+}
+
+class _ProjectMetaScreenState extends State<_ProjectMetaScreen> {
+  Future<Map<String, dynamic>?>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    setState(() {
+      _future = widget.api.projectMeta(widget.project.name);
+    });
+  }
+
+  Future<void> _edit(Map<String, dynamic>? meta) async {
+    final owner = TextEditingController(text: meta?['owner']?.toString() ?? '');
+    final budget = TextEditingController(
+        text: meta?['budget_usd'] is num ? '${meta!['budget_usd']}' : '');
+    final stages = TextEditingController(
+        text: ((meta?['stages'] as List?) ?? const [])
+            .map((s) => s.toString())
+            .join('\n'));
+    DateTime? checkin = meta?['next_checkin_ms'] is num
+        ? DateTime.fromMillisecondsSinceEpoch(
+            (meta!['next_checkin_ms'] as num).toInt())
+        : null;
+    final ok = await showPSheet<bool>(
+      context,
+      StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+                20, 8, 20, 24 + MediaQuery.of(ctx).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetHandle(),
+                const SizedBox(height: 8),
+                Text('Project details', style: PT.sectionTitle),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: owner,
+                  style: PT.body,
+                  decoration: const InputDecoration(hintText: 'Owner'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: budget,
+                  style: PT.body,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(hintText: 'Budget in USD'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: stages,
+                  style: PT.body,
+                  maxLines: 4,
+                  decoration:
+                      const InputDecoration(hintText: 'Stages, one per line'),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        checkin == null
+                            ? 'No next check-in'
+                            : 'Next check-in ${_fmtDate(checkin!)}',
+                        style: PT.small,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: ctx,
+                          initialDate: checkin ?? DateTime.now(),
+                          firstDate: DateTime.now()
+                              .subtract(const Duration(days: 365)),
+                          lastDate:
+                              DateTime.now().add(const Duration(days: 3650)),
+                        );
+                        if (picked != null) {
+                          setSheet(() => checkin = picked);
+                        }
+                      },
+                      child: const Text('Pick date'),
+                    ),
+                    if (checkin != null)
+                      TextButton(
+                        onPressed: () => setSheet(() => checkin = null),
+                        child: const Text('Clear'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                GradientButton(
+                    label: 'Save', onTap: () => Navigator.pop(ctx, true)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await widget.api.putProjectMeta(widget.project.name, {
+        'owner': owner.text.trim(),
+        'budget_usd': double.tryParse(budget.text.trim()),
+        'next_checkin_ms': checkin?.millisecondsSinceEpoch,
+        'stages': stages.text
+            .split('\n')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList(),
+      });
+      if (mounted) {
+        toast(context, 'Project details saved.');
+        _load();
+      }
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  static String _fmtDate(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.project.name)),
+      body: FutureBuilder<Map<String, dynamic>?>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const LoadingState(label: 'Loading project…');
+          }
+          if (snap.hasError) {
+            return ErrorState(message: snap.error.toString(), onRetry: _load);
+          }
+          final meta = snap.data;
+          final stageList = ((meta?['stages'] as List?) ?? const [])
+              .map((s) => s.toString())
+              .toList();
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            children: [
+              Text(
+                '${widget.project.runs.length} '
+                '${widget.project.runs.length == 1 ? 'session' : 'sessions'} '
+                'in this project.',
+                style: PT.small,
+              ),
+              const Overline('Details'),
+              if (meta == null)
+                PCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('No details yet', style: PT.rowTitle),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Add a budget, owner, stages and a next '
+                        'check-in so the project carries its context.',
+                        style: PT.small,
+                      ),
+                    ],
+                  ),
+                )
+              else
+                PRowCard(rows: [
+                  PRow(
+                    title: 'Owner',
+                    subtitle: (meta['owner']?.toString() ?? '').isEmpty
+                        ? 'not set'
+                        : meta['owner'].toString(),
+                    dotColor: P.accent,
+                  ),
+                  PRow(
+                    title: 'Budget',
+                    subtitle: meta['budget_usd'] is num
+                        ? '\$${(meta['budget_usd'] as num).toStringAsFixed(2)}'
+                        : 'not set',
+                    dotColor: P.accent,
+                  ),
+                  PRow(
+                    title: 'Next check-in',
+                    subtitle: meta['next_checkin_ms'] is num
+                        ? _fmtDate(DateTime.fromMillisecondsSinceEpoch(
+                            (meta['next_checkin_ms'] as num).toInt()))
+                        : 'not set',
+                    dotColor: P.accent,
+                  ),
+                  PRow(
+                    title: 'Stages',
+                    subtitle:
+                        stageList.isEmpty ? 'none yet' : stageList.join(' · '),
+                    dotColor: P.accent,
+                  ),
+                ]),
+              const SizedBox(height: 16),
+              GradientButton(
+                label: meta == null ? 'Add details' : 'Edit details',
+                onTap: () => _edit(meta),
+              ),
+            ],
           );
         },
       ),

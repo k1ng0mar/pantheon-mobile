@@ -14,6 +14,12 @@
 	<string>Choose a profile image for your Pantheon agent.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Live voice mode streams your voice to the Pantheon agent.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Only with your consent, so Pantheon can plan around your day. Nothing is sent yet.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Only with your consent, so Pantheon can plan around your day. Nothing is sent yet.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Only with your consent, so answers can use your area. Nothing is sent yet.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

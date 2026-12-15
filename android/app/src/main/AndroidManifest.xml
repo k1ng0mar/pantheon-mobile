@@ -4,6 +4,16 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Live voice mode: microphone capture for the voice session. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Local notifications for approvals and scheduled results. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Onboarding permission rows. Calendar/location consent is
+         recorded on the server; the app does not read or send this
+         data yet. Photos is for attaching images and avatars. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <application
         android:label="Pantheon"
         android:name="${applicationName}"
