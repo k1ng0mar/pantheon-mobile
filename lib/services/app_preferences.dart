@@ -20,7 +20,10 @@ class AppPreferences {
   static const _kCustomSurface = 'app.color.surface';
   static const _kCustomTonal = 'app.color.tonal';
 
-  static const _kBodyFont = 'app.body_font'; // Inter|SpaceGrotesk|JetBrainsMono
+  static const _kBodyFont =
+      'app.body_font'; // Satoshi|Inter|SpaceGrotesk|JetBrainsMono
+  static const _kOnboardingDone = 'app.onboarding_done';
+  static const _kLaterApprovals = 'app.later_approvals'; // id -> until-ms
   static const _kBubbleStyle = 'app.bubble'; // default|bubbles
   static const _kChatDensity = 'app.chat_density'; // comfortable|compact
   static const _kChatBg = 'app.chat_bg'; // default|tinted|dim
@@ -51,7 +54,9 @@ class AppPreferences {
 
   static const _kTaskSeen = 'task.seen_ms'; // per-run: 'task.seen_ms.<runId>'
 
-  final themeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
+  /// Light first, per the approved design. System and dark stay choices
+  /// in Appearance; an unset preference is light, not system.
+  final themeMode = ValueNotifier<ThemeMode>(ThemeMode.light);
   final textScale = ValueNotifier<double>(1.0);
   final compactDensity = ValueNotifier<bool>(false);
 
@@ -60,7 +65,13 @@ class AppPreferences {
   final customSurface = ValueNotifier<Color?>(null);
   final customTonal = ValueNotifier<Color?>(null);
 
-  final bodyFont = ValueNotifier<String>('Inter');
+  final bodyFont = ValueNotifier<String>('Satoshi');
+  final onboardingDone = ValueNotifier<bool>(false);
+
+  /// Approvals the user put off with Later: id to the ms it comes back.
+  /// The approval still waits on the server and still counts in the
+  /// badge; Later only clears it from the queue for a while.
+  final laterApprovals = ValueNotifier<Map<String, int>>({});
   final bubbleStyle = ValueNotifier<String>('default');
   final chatDensity = ValueNotifier<String>('comfortable');
   final chatBg = ValueNotifier<String>('default');
@@ -95,8 +106,8 @@ class AppPreferences {
 
   /// Bumped by every appearance setter so the app root rebuilds once.
   final _appearanceTick = ValueNotifier<int>(0);
-  late final Listenable appearance = Listenable.merge(
-      [themeMode, textScale, compactDensity, _appearanceTick]);
+  late final Listenable appearance =
+      Listenable.merge([themeMode, textScale, compactDensity, _appearanceTick]);
 
   bool _ready = false;
 
@@ -114,7 +125,13 @@ class AppPreferences {
     customSurface.value = _colorFrom(p.getInt(_kCustomSurface));
     customTonal.value = _colorFrom(p.getInt(_kCustomTonal));
 
-    bodyFont.value = p.getString(_kBodyFont) ?? 'Inter';
+    bodyFont.value = p.getString(_kBodyFont) ?? 'Satoshi';
+    onboardingDone.value = p.getBool(_kOnboardingDone) ?? false;
+    laterApprovals.value = {
+      for (final e in (p.getStringList(_kLaterApprovals) ?? const <String>[]))
+        if (e.split('=').length == 2)
+          e.split('=').first: int.tryParse(e.split('=').last) ?? 0,
+    };
     bubbleStyle.value = switch (p.getString(_kBubbleStyle)) {
       // Legacy corner-style values were bubble variants — both become the
       // Bubbles layout. Fresh installs land on Default.
@@ -156,8 +173,7 @@ class AppPreferences {
   // updatedMs is newer than this value.
 
   Future<int> taskSeenMs(String runId) async =>
-      (await SharedPreferences.getInstance()).getInt('$_kTaskSeen.$runId') ??
-      0;
+      (await SharedPreferences.getInstance()).getInt('$_kTaskSeen.$runId') ?? 0;
 
   Future<void> setTaskSeenMs(String runId, int ms) async =>
       (await SharedPreferences.getInstance()).setInt('$_kTaskSeen.$runId', ms);
@@ -198,8 +214,7 @@ class AppPreferences {
     await setCustomTonal(null);
   }
 
-  Future<void> setBodyFont(String f) =>
-      _setString(_kBodyFont, bodyFont, f);
+  Future<void> setBodyFont(String f) => _setString(_kBodyFont, bodyFont, f);
   Future<void> setBubbleStyle(String s) =>
       _setString(_kBubbleStyle, bubbleStyle, s);
   Future<void> setChatDensity(String d) =>
@@ -305,7 +320,7 @@ class AppPreferences {
     if (value == null) {
       await p.remove(key);
     } else {
-      await p.setInt(key, value.value);
+      await p.setInt(key, value.toARGB32());
     }
   }
 
@@ -332,8 +347,29 @@ class AppPreferences {
       };
 
   static ThemeMode _modeFrom(String? s) => switch (s) {
-        'light' => ThemeMode.light,
+        'system' => ThemeMode.system,
         'dark' => ThemeMode.dark,
-        _ => ThemeMode.system,
+        _ => ThemeMode.light,
       };
+
+  Future<void> setOnboardingDone(bool v) =>
+      _setBool(_kOnboardingDone, onboardingDone, v);
+
+  bool isLater(String approvalId) {
+    final until = laterApprovals.value[approvalId];
+    return until != null && until > DateTime.now().millisecondsSinceEpoch;
+  }
+
+  Future<void> setLater(String approvalId, {required bool later}) async {
+    final next = {...laterApprovals.value};
+    if (later) {
+      next[approvalId] =
+          DateTime.now().add(const Duration(hours: 4)).millisecondsSinceEpoch;
+    } else {
+      next.remove(approvalId);
+    }
+    laterApprovals.value = next;
+    (await SharedPreferences.getInstance()).setStringList(_kLaterApprovals,
+        [for (final e in next.entries) '${e.key}=${e.value}']);
+  }
 }

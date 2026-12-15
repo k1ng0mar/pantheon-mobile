@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'screens/activity_screen.dart';
 import 'screens/appearance_screen.dart';
 import 'screens/approvals_screen.dart';
 import 'screens/browser_screen.dart';
@@ -18,6 +19,8 @@ import 'screens/logins_screen.dart';
 import 'screens/logs_screen.dart';
 import 'screens/mcp_screen.dart';
 import 'screens/memory_screen.dart';
+import 'screens/mobile_surfaces_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/models_screen.dart';
 import 'screens/nightly_screen.dart';
 import 'screens/notifications_screen.dart';
@@ -35,6 +38,8 @@ import 'services/app_preferences.dart';
 import 'services/pantheon_api.dart';
 import 'services/settings_store.dart';
 import 'widgets/in_app_banner.dart';
+import 'widgets/new_chat_sheet.dart';
+import 'widgets/temple_mark.dart';
 import 'theme.dart';
 
 void main() {
@@ -140,11 +145,18 @@ class _PantheonAppState extends State<PantheonApp> {
       home: _loading
           ? const _Splash()
           : (_settings != null && _settings!.isComplete)
-              ? MainShell(
-                  settings: _settings!,
-                  onSignOut: _onSignOut,
-                  onReconnect: (api) => _onConnected(api.baseUrl, api.token),
-                )
+              ? (_prefs.onboardingDone.value
+                  ? MainShell(
+                      settings: _settings!,
+                      onSignOut: _onSignOut,
+                      onReconnect: (api) =>
+                          _onConnected(api.baseUrl, api.token),
+                    )
+                  : OnboardingScreen(
+                      api: PantheonApi(
+                          baseUrl: _settings!.baseUrl, token: _settings!.token),
+                      onDone: () => setState(() {}),
+                    ))
               : ConnectScreen(onConnected: _onConnected),
     );
   }
@@ -154,7 +166,7 @@ class _EmptySettings extends ConnectionSettings {
   const _EmptySettings() : super(baseUrl: '', token: '');
 }
 
-/// Branded splash: gradient orb + wordmark, gentle scale-in.
+/// Splash from the design: flat temple mark, letterspaced wordmark.
 class _Splash extends StatefulWidget {
   const _Splash();
 
@@ -178,25 +190,12 @@ class _SplashState extends State<_Splash> {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: const BoxDecoration(
-            gradient: P.gradient,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: const Text('P',
-              style: TextStyle(
-                  fontFamily: PT.displayFamily,
-                  fontSize: 34,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white)),
-        ),
-        const SizedBox(height: 16),
-        Text('Pantheon', style: PT.screenTitle),
-        const SizedBox(height: 4),
-        Text('your runtime, in your pocket',
+        const TempleMark(size: 120),
+        const SizedBox(height: 24),
+        Text('PANTHEON',
+            style: PT.screenTitle.copyWith(fontSize: 30, letterSpacing: 6.6)),
+        const SizedBox(height: 12),
+        Text('Connecting to your server…',
             style: PT.small.copyWith(color: P.inkMuted)),
       ],
     );
@@ -317,8 +316,10 @@ class _MainShellState extends State<MainShell> {
     final pages = [
       HomeScreen(api: _api, pendingApprovals: _pendingApprovals),
       SessionsScreen(api: _api, pendingApprovals: _pendingApprovals),
+      // Ask is an action, not a page: the centre tab opens the new
+      // chat sheet and never becomes the selected tab.
+      const SizedBox.shrink(),
       ScheduleScreen(api: _api),
-      StatsScreen(api: _api),
       MoreTab(
         api: _api,
         settings: widget.settings,
@@ -341,21 +342,31 @@ class _MainShellState extends State<MainShell> {
       ),
       bottomNavigationBar: _NyxTabBar(
         index: _tab,
-        onTap: (i) => setState(() => _tab = i),
+        pendingApprovals: _pendingApprovals,
+        onTap: (i) {
+          if (i == 2) {
+            showNewChatSheet(context, _api, agentName: 'Pantheon');
+            return;
+          }
+          setState(() => _tab = i);
+        },
       ),
     );
   }
 }
 
-/// Nyx tab bar: 80dp, tonal bg, hairline top border,
-/// active icon in a 64×32 accent-wash pill, thin-stroke icons.
+/// Tab bar from the design: equal tabs, the active tab a labelled
+/// black pill (purple in dark), Ask a docked purple circle, and a
+/// badge that means approvals waiting, nothing else.
 class _NyxTabBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
+  final ValueNotifier<int> pendingApprovals;
 
   const _NyxTabBar({
     required this.index,
     required this.onTap,
+    required this.pendingApprovals,
   });
 
   @override
@@ -363,8 +374,8 @@ class _NyxTabBar extends StatelessWidget {
     const items = [
       _TabDef(Icons.home_outlined, Icons.home_rounded, 'Home'),
       _TabDef(Icons.forum_outlined, Icons.forum_rounded, 'Sessions'),
+      _TabDef(Icons.add_rounded, Icons.add_rounded, 'Ask'),
       _TabDef(Icons.schedule_outlined, Icons.schedule_rounded, 'Tasks'),
-      _TabDef(Icons.bar_chart_outlined, Icons.bar_chart_rounded, 'Usage'),
       _TabDef(Icons.more_horiz_rounded, Icons.more_horiz_rounded, 'More'),
     ];
     return Container(
@@ -389,11 +400,36 @@ class _NyxTabBar extends StatelessWidget {
 
   Widget _tabButton(_TabDef def, int i) {
     final active = i == index;
+    if (i == 2) {
+      // Ask: the docked purple circle from the design.
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onTap(i),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: P.accent,
+                shape: BoxShape.circle,
+              ),
+              child:
+                  const Icon(Icons.add_rounded, size: 28, color: Colors.white),
+            ),
+            const SizedBox(height: 4),
+            Text(def.label,
+                style: PT.faint.copyWith(color: P.inkSecondary, fontSize: 12)),
+          ],
+        ),
+      );
+    }
     final icon = Icon(
       active ? def.activeIcon : def.icon,
       size: 23,
       weight: 1.6,
-      color: active ? P.accent : P.inkSecondary,
+      color: active ? P.onHandled : P.inkSecondary,
     );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -401,17 +437,46 @@ class _NyxTabBar extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            width: 64,
-            height: 32,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              color: active ? P.accentSoft : Colors.transparent,
-            ),
-            alignment: Alignment.center,
-            child: icon,
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                width: 64,
+                height: 32,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  color: active ? P.handled : Colors.transparent,
+                ),
+                alignment: Alignment.center,
+                child: icon,
+              ),
+              // Badge count means approvals waiting, nothing else.
+              if (i == 4)
+                Positioned(
+                  top: -6,
+                  right: 2,
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: pendingApprovals,
+                    builder: (_, pending, __) => pending == 0
+                        ? const SizedBox.shrink()
+                        : Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: P.err,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text('$pending',
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700)),
+                          ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 4),
           Text(
@@ -496,6 +561,48 @@ class MoreTab extends StatelessWidget {
           const SizedBox(height: 12),
           _hubCard(
             context,
+            icon: Icons.bolt_outlined,
+            title: 'Activity',
+            subtitle: 'Needs you, running, finished, coming up',
+            onTap: () => _push(context,
+                ActivityScreen(api: api, pendingApprovals: pendingApprovals)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
+            icon: Icons.bedtime_outlined,
+            title: 'Background work',
+            subtitle: 'Live runs, processes, scheduled jobs',
+            onTap: () => _push(context,
+                BackgroundScreen(api: api, pendingApprovals: pendingApprovals)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
+            icon: Icons.flag_outlined,
+            title: 'Commitments',
+            subtitle: 'Goals, habits, streaks',
+            onTap: () => _push(context, CommitmentsScreen(api: api)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
+            icon: Icons.groups_outlined,
+            title: 'Rooms',
+            subtitle: 'Shared threads, mentions, who answers',
+            onTap: () => _push(context, RoomsScreen(api: api)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
+            icon: Icons.history_rounded,
+            title: 'Checkpoints',
+            subtitle: 'Review changed files, keep or revert',
+            onTap: () => _push(context, CheckpointsScreen(api: api)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
             icon: Icons.schedule_outlined,
             title: 'Tasks',
             subtitle: 'Scheduled jobs, triggers, templates',
@@ -564,6 +671,14 @@ class MoreTab extends StatelessWidget {
             title: 'Memory',
             subtitle: 'Long-term memory browser',
             onTap: () => _push(context, MemoryScreen(api: api)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
+            icon: Icons.hub_outlined,
+            title: 'Memory graph',
+            subtitle: 'Records and the facts they share',
+            onTap: () => _push(context, MemoryGraphScreen(api: api)),
           ),
           const SizedBox(height: 12),
           _hubCard(
@@ -676,6 +791,30 @@ class MoreTab extends StatelessWidget {
             title: 'Notifications',
             subtitle: 'Run and schedule alerts',
             onTap: () => _push(context, NotificationsScreen(api: api)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
+            icon: Icons.bar_chart_outlined,
+            title: 'Usage',
+            subtitle: 'Cost and tokens by model and day',
+            onTap: () => _push(context, StatsScreen(api: api)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
+            icon: Icons.devices_outlined,
+            title: 'Devices',
+            subtitle: 'Registered devices, push registered only',
+            onTap: () => _push(context, DevicesScreen(api: api)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
+            icon: Icons.lock_outline_rounded,
+            title: 'Privacy and this device',
+            subtitle: 'What this device shares with your server',
+            onTap: () => _push(context, DeviceSharingScreen(api: api)),
           ),
           const SizedBox(height: 12),
           _hubCard(

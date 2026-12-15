@@ -4,11 +4,18 @@ import '../models/models.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
 import '../widgets/chips.dart';
-import '../widgets/new_chat_sheet.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
+import '../widgets/temple_mark.dart';
+import 'activity_screen.dart';
+import 'approvals_screen.dart';
+import 'nightly_screen.dart';
 import 'session_detail_screen.dart';
 
+/// Home is the state of the work, not a dashboard: what was handled,
+/// what needs your yes, what is running. The night-shift card appears
+/// here only when nightly ran or needs a decision, never on quiet
+/// days, and the badge count means approvals waiting, nothing else.
 class HomeScreen extends StatefulWidget {
   final PantheonApi api;
   final ValueNotifier<int> pendingApprovals;
@@ -20,9 +27,16 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+class _HomeData {
+  final Overview overview;
+  final ActivityFeed feed;
+  final NightlyStatus? nightly;
+  final List<PantheonRun> recent;
+  const _HomeData(this.overview, this.feed, this.nightly, this.recent);
+}
+
 class _HomeScreenState extends State<HomeScreen> {
-  Future<(Overview, GatewayStatus)>? _future;
-  Future<List<PantheonRun>>? _sessionsFuture;
+  Future<_HomeData>? _future;
 
   @override
   void initState() {
@@ -32,125 +46,168 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _load() {
     setState(() {
-      _future = Future.wait([
-        widget.api.overview(),
-        widget.api.gatewayStatus(),
-      ]).then((v) {
-        widget.pendingApprovals.value = (v[0] as Overview).approvalsPending;
-        return (v[0] as Overview, v[1] as GatewayStatus);
-      });
-      _sessionsFuture = widget.api.runs(limit: 6);
+      _future = () async {
+        final overview = await widget.api.overview();
+        widget.pendingApprovals.value = overview.approvalsPending;
+        ActivityFeed feed;
+        try {
+          feed = await widget.api.activity();
+        } catch (_) {
+          // Older dashboard without the activity route: home still
+          // shows the overview and recent sessions, honestly empty.
+          feed = const ActivityFeed(
+              needsYou: [], running: [], finished: [], upcoming: []);
+        }
+        NightlyStatus? nightly;
+        try {
+          nightly = await widget.api.nightlyStatus();
+        } catch (_) {
+          nightly = null;
+        }
+        final recent = await widget.api.runs(limit: 6);
+        return _HomeData(overview, feed, nightly, recent);
+      }();
     });
   }
 
-  Color _statusColor(String s) => switch (s) {
-        'running' => P.live,
-        'awaiting_approval' => P.warn,
-        'completed' => P.ok,
-        'failed' => P.err,
-        _ => P.inkFaint,
-      };
+  void _openRun(String id) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => SessionDetailScreen(
+          api: widget.api,
+          runId: id,
+          pendingApprovals: widget.pendingApprovals),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Overview'),
+        title: const Text('Pantheon'),
         actions: [
           IconButton(
-            icon:  Icon(Icons.refresh_rounded,
-                color: P.inkSecondary, weight: 1.6),
+            icon: Icon(Icons.refresh_rounded, color: P.inkSecondary),
             onPressed: _load,
           ),
         ],
       ),
-      body: FutureBuilder<(Overview, GatewayStatus)>(
+      body: FutureBuilder<_HomeData>(
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
             return _skeleton();
           }
           if (snap.hasError) {
-            return _error(snap.error.toString());
+            return EmptyState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Couldn\'t reach the dashboard',
+              body: snap.error.toString(),
+              ctaLabel: 'Retry',
+              onCta: _load,
+            );
           }
-          final ov = snap.data!.$1;
-          final gw = snap.data!.$2;
+          final data = snap.data!;
+          final ov = data.overview;
+          final feed = data.feed;
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
             backgroundColor: P.surface,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
-                const Overline('Gateway'),
-                StaggerItem(index: 0, child: _gatewayCard(gw)),
-                const Overline('Today'),
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.35,
-                  children: [
-                    StaggerItem(
-                        index: 1,
-                        child: _kpi(
-                            'Total runs',
-                            Text('${ov.totalRuns}',
-                                style: PT.screenTitle
-                                    .copyWith(fontSize: 24)),
-                            Icons.bolt_outlined,
-                            P.info)),
-                    StaggerItem(
-                        index: 2,
-                        child: _kpi(
-                            'Awaiting approval',
-                            Text('${ov.approvalsPending}',
-                                style: PT.screenTitle
-                                    .copyWith(fontSize: 24)),
-                            Icons.rule_outlined,
-                            P.warn)),
-                    StaggerItem(
-                        index: 3,
-                        child: _kpi(
-                            'Cost · 24h',
-                            CountUp(
-                                value: ov.cost24h,
-                                format: (v) => money(v),
-                                style: PT.screenTitle
-                                    .copyWith(fontSize: 24)),
-                            Icons.payments_outlined,
-                            P.ok)),
-                    StaggerItem(
-                        index: 4,
-                        child: _kpi(
-                            'Tokens · 24h',
-                            CountUp(
-                                value: ov.tokens24h,
-                                format: (v) => compactNum(v),
-                                style: PT.screenTitle
-                                    .copyWith(fontSize: 24)),
-                            Icons.token_outlined,
-                            P.accent)),
-                  ],
-                ),
-                const Overline('Scheduler'),
-                StaggerItem(
-                  index: 5,
-                  child: PCard(
-                    padding: EdgeInsets.zero,
-                    child: PRow(
-                      title: '${ov.jobsActive} active · ${ov.jobsTotal} total',
-                      subtitle: 'recurring jobs',
-                      dotColor: ov.jobsActive > 0 ? P.ok : P.inkFaint,
-                      dotHollow: ov.jobsActive == 0,
-                      supporting: '${ov.jobsTotal}',
-                    ),
+                _handledCard(data),
+                if (NightShiftCard.show(data.nightly)) ...[
+                  const SizedBox(height: 12),
+                  NightShiftCard(
+                    status: data.nightly!,
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => NightlyScreen(api: widget.api))),
                   ),
-                ),
+                ],
+                if (ov.approvalsPending > 0 || feed.needsYou.isNotEmpty) ...[
+                  Overline(
+                      'Needs you, ${ov.approvalsPending > 0 ? ov.approvalsPending : feed.needsYou.length}'),
+                  if (ov.approvalsPending > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: PCard(
+                        borderColor: P.accent,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ApprovalsScreen(
+                                api: widget.api,
+                                pendingApprovals: widget.pendingApprovals),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    ov.approvalsPending == 1
+                                        ? '1 approval waiting'
+                                        : '${ov.approvalsPending} approvals waiting',
+                                    style: PT.rowTitle,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text('Approve, deny, or open the context.',
+                                      style: PT.small),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.chevron_right_rounded,
+                                color: P.inkFaint),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (feed.needsYou.isNotEmpty)
+                    PRowCard(rows: [
+                      for (final r in feed.needsYou.take(5))
+                        PRow(
+                          title: r.displayTitle,
+                          subtitle: runStatusLabel(r.status),
+                          supporting: timeAgo(r.createdMs),
+                          dotColor: runStatusColor(r.status),
+                          onTap: () => _openRun(r.id),
+                        ),
+                    ]),
+                ],
+                if (feed.running.isNotEmpty) ...[
+                  const Overline('Now'),
+                  PRowCard(rows: [
+                    for (final r in feed.running.take(5))
+                      PRow(
+                        title: r.displayTitle,
+                        subtitle: runStatusLabel(r.status),
+                        supporting: timeAgo(r.createdMs),
+                        dotColor: runStatusColor(r.status),
+                        onTap: () => _openRun(r.id),
+                      ),
+                  ]),
+                ],
                 const Overline('Recent sessions'),
-                StaggerItem(index: 6, child: _recentSessions()),
+                if (data.recent.isEmpty)
+                  PCard(
+                      child: Text(
+                          'No sessions yet. Tap Ask and give the agent '
+                          'something small.',
+                          style: PT.small))
+                else
+                  PRowCard(rows: [
+                    for (final s in data.recent)
+                      PRow(
+                        title: s.displayTitle,
+                        subtitle: (s.lastActivity?.isNotEmpty ?? false)
+                            ? s.lastActivity!
+                            : '${s.turns} turns, ${s.toolCalls} tool calls',
+                        dotColor: runStatusColor(s.status),
+                        onTap: () => _openRun(s.id),
+                      ),
+                  ]),
               ],
             ),
           );
@@ -159,134 +216,78 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _gatewayCard(GatewayStatus gw) {
-    final running = gw.running;
+  /// The handled card: black in light, purple in dark. Counts come
+  /// from the overview and the activity feed, so they reconcile.
+  Widget _handledCard(_HomeData data) {
+    final ov = data.overview;
+    final finished = data.feed.finished.length;
+    final running = data.feed.running.length;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: P.tonal,
+        color: P.handled,
         borderRadius: BorderRadius.circular(P.r16),
       ),
-      child: Row(
-        children: [
-          if (running)
-            const LiveDot()
-          else
-             StatusDot(color: P.inkFaint, hollow: true),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Gateway ${running ? 'running' : 'not running'}',
-                    style: PT.rowTitle),
-                const SizedBox(height: 2),
-                Text(
-                  '${gw.detected}${gw.installed != null ? ' · ${gw.installed}' : ''}',
-                  style: PT.monoSm.copyWith(color: P.inkMuted),
-                ),
-              ],
-            ),
-          ),
-          StatusChip(
-              label: running ? 'LIVE' : 'IDLE',
-              color: running ? P.ok : P.inkFaint),
-        ],
-      ),
-    );
-  }
-
-  Widget _kpi(String label, Widget value, IconData icon, Color accent) {
-    return PCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Icon(icon, size: 20, color: accent, weight: 1.6),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Text(
+            finished == 0 && running == 0
+                ? 'Connected. Quiet in here.'
+                : 'Handled, and still going.',
+            style: PT.cardTitle.copyWith(color: P.onHandled, fontSize: 20),
+          ),
+          const SizedBox(height: 12),
+          Row(
             children: [
-              value,
-              const SizedBox(height: 2),
-              Text(label, style: PT.faint),
+              _stat('$finished', 'finished recently'),
+              _stat('$running', 'running now'),
+              _stat('${ov.approvalsPending}', 'waiting on you'),
             ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '${ov.totalRuns} runs total, ${money(ov.cost24h)} in the '
+            'last day, ${ov.jobsActive} of ${ov.jobsTotal} scheduled '
+            'jobs active.',
+            style: PT.small.copyWith(color: P.onHandled.withValues(alpha: 0.8)),
           ),
         ],
       ),
     );
   }
 
-  /// Latest sessions, newest first; tapping one opens its detail view.
-  Widget _recentSessions() {
-    return FutureBuilder<List<PantheonRun>>(
-      future: _sessionsFuture,
-      builder: (context, snap) {
-        if (!snap.hasData) {
-          return const PCard(
-            child: SizedBox(
-              height: 20,
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            ),
-          );
-        }
-        final sessions = snap.data!;
-        if (sessions.isEmpty) {
-          return PCard(child: Text('No sessions yet.', style: PT.small));
-        }
-        return PRowCard(
-          rows: [
-            for (final s in sessions)
-              PRow(
-                title: s.displayTitle,
-                subtitle: (s.lastActivity?.isNotEmpty ?? false)
-                    ? s.lastActivity!
-                    : '${s.turns} turns · ${s.toolCalls} tool calls',
-                dotColor: _statusColor(s.status),
-                onTap: () => Navigator.of(context).push(
-                  buildDetailRoute(SessionDetailScreen(
-                      api: widget.api,
-                      runId: s.id,
-                      pendingApprovals: widget.pendingApprovals)),
-                ),
-              ),
-          ],
-        );
-      },
+  Widget _stat(String value, String label) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(value,
+              style: TextStyle(
+                fontFamily: PT.displayFamily,
+                fontSize: 32,
+                fontWeight: FontWeight.w600,
+                color: P.onHandled,
+                height: 1.1,
+              )),
+          Text(label,
+              style:
+                  PT.faint.copyWith(color: P.onHandled.withValues(alpha: 0.7))),
+        ],
+      ),
     );
   }
 
   Widget _skeleton() {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
       children: const [
-        Shimmer(width: double.infinity, height: 84, radius: 16),
+        Shimmer(width: double.infinity, height: 160, radius: 24),
         SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(child: Shimmer(width: 0, height: 120, radius: 16)),
-            SizedBox(width: 12),
-            Expanded(child: Shimmer(width: 0, height: 120, radius: 16)),
-          ],
-        ),
+        Shimmer(width: double.infinity, height: 96, radius: 24),
         SizedBox(height: 12),
-        Shimmer(width: double.infinity, height: 140, radius: 16),
+        Shimmer(width: double.infinity, height: 140, radius: 24),
       ],
-    );
-  }
-
-  Widget _error(String msg) {
-    return EmptyState(
-      icon: Icons.cloud_off_outlined,
-      title: 'Couldn\'t reach the dashboard',
-      body: msg,
-      ctaLabel: 'Retry',
-      onCta: _load,
     );
   }
 }

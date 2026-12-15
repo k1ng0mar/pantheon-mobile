@@ -4,16 +4,20 @@ Mobile companion for the [Pantheon](https://github.com/k1ng0mar/pantheon) agent 
 It talks to the Pantheon dashboard API over your LAN — runs, approvals, usage stats,
 and scheduled jobs, from your phone.
 
-Built with Flutter. Dark-first, Pantheon purple (`#7223FF → #4B00CD → #0C0046`).
+Built with Flutter. Light first, flat Pantheon purple `#7223FF`, Clash Display
+and Satoshi, from the approved 92-screen design.
 
 ## Screens
 
-- **Home** — gateway status, KPI cards (runs, pending approvals, 24h cost/tokens), runs by status, scheduler summary
-- **Runs** — searchable, filterable run list; tap through to transcript + event timeline
-- **Approvals** — pending approval queue with grant/deny (badge count on the tab)
-- **Usage** — cost/token KPIs, per-day bars, per-model breakdown (7/30/90d windows)
-- **More → Schedule** — recurring jobs, active/paused state
-- **More → Settings** — edit connection, sign out
+- **Home** — handled card, needs-you queue, night shift when it ran, recent sessions
+- **Sessions** — searchable run list; transcript with windowing, queue/steer/stop,
+  approvals inline, files/links/search per session
+- **Ask** — the docked purple button starts a new chat
+- **Tasks** — scheduled jobs, triggers, templates
+- **More** — Waiting (approvals and questions; the badge means approvals
+  waiting, nothing else), Activity, Background work, Commitments, Rooms,
+  Checkpoints, Memory graph, Devices (push registered only), Privacy and
+  this device, plus the full control plane
 
 ## Connect it
 
@@ -62,6 +66,8 @@ lib/
 
 ## Status
 
-v0.1 — read + approve control plane. Roadmap: push notifications for pending
-approvals, run resume/trigger actions, log stream view, biometric lock for the
-stored token.
+Fully interactive companion. Push delivery does not exist yet: device
+registration is stored server-side and labelled registered only, and alerts
+are local notifications while the app polls. Live voice exists but is
+unproven without a real provider and a phone microphone. Device QA is the
+remaining gate; see DEVICE_QA.md.

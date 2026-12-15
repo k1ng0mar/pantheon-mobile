@@ -109,10 +109,16 @@ class PRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: PT.rowTitle),
+                    Text(title,
+                        style: PT.rowTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis),
                     if (subtitle != null) ...[
                       const SizedBox(height: 2),
-                      Text(subtitle!, style: PT.meta),
+                      Text(subtitle!,
+                          style: PT.meta,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis),
                     ],
                   ],
                 ),
@@ -125,7 +131,7 @@ class PRow extends StatelessWidget {
                 ),
               trailing ??
                   (onTap != null
-                      ?  Padding(
+                      ? Padding(
                           padding: EdgeInsets.only(top: 2, left: 8),
                           child: Icon(Icons.chevron_right_rounded,
                               size: 20, color: P.inkFaint),

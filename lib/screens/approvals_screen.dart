@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
+import '../services/app_preferences.dart';
 import '../services/notification_service.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
@@ -97,10 +98,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       }
       if (!mounted) return;
       setState(() => _questions = found);
-      final approvals = await _future;
-      if (mounted && approvals != null) {
-        widget.pendingApprovals.value = approvals.length + found.length;
-      }
+      // The badge means approvals waiting, nothing else. Questions
+      // wait here too, but they never join the count.
     } catch (_) {}
   }
 
@@ -126,9 +125,36 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
           ));
         }
       }
-      setState(() => _future = Future.value(list));
+      setState(() {
+        _future = Future.value(list);
+      });
       unawaited(_loadQuestions());
     } catch (_) {}
+  }
+
+  /// Later: the signature interaction's other half. The card leaves
+  /// the queue for a few hours and the section count drops, but the
+  /// approval still waits on the server and still counts in the
+  /// badge. The receipt can undo it.
+  Future<void> _later(Approval a) async {
+    await AppPreferences.instance.setLater(a.id, later: true);
+    if (!mounted) return;
+    setState(() => _leaving.add(a.id));
+    await Future.delayed(const Duration(milliseconds: 280));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Saved for later. It still waits on you.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            await AppPreferences.instance.setLater(a.id, later: false);
+            if (mounted) _load();
+          },
+        ),
+      ),
+    );
+    _load();
   }
 
   Future<void> _decide(Approval a, bool grant) async {
@@ -414,8 +440,31 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
               onCta: _load,
             );
           }
-          final list = snap.data!;
+          final all = snap.data!;
+          final list = [
+            for (final a in all)
+              if (!AppPreferences.instance.isLater(a.id)) a,
+          ];
+          final laterCount = all.length - list.length;
           if (list.isEmpty && _questions.isEmpty) {
+            if (laterCount > 0) {
+              return EmptyState(
+                icon: Icons.schedule_rounded,
+                title: 'Saved for later',
+                body: laterCount == 1
+                    ? '1 approval is put off for a few hours. It still '
+                        'waits on the server.'
+                    : '$laterCount approvals are put off for a few '
+                        'hours. They still wait on the server.',
+                ctaLabel: 'Show them now',
+                onCta: () async {
+                  for (final a in all) {
+                    await AppPreferences.instance.setLater(a.id, later: false);
+                  }
+                  if (mounted) _load();
+                },
+              );
+            }
             return const EmptyState(
               icon: Icons.check_circle_outline_rounded,
               title: 'All clear',
@@ -430,7 +479,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
               children: [
                 if (list.isNotEmpty) ...[
-                  _sectionLabel('Approvals'),
+                  _sectionLabel('Needs you, ${list.length}'),
                   for (var i = 0; i < list.length; i++)
                     StaggerItem(index: i, child: _card(list[i])),
                 ],
@@ -576,6 +625,17 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                     // The tier choice is confirmed in-sheet by _decide.
                     onGrant: (_) => _decide(a, true),
                   ),
+                if (!busy) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () => _later(a),
+                      child: Text('Later',
+                          style: PT.label.copyWith(color: P.inkMuted)),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

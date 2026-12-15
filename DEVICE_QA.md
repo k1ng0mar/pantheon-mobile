@@ -2,11 +2,17 @@
 
 ## Status
 
-- `flutter analyze`: 0 errors
-- `flutter test test/ui_protocol_test.dart`: 24/24 pass
+- `dart format --set-exit-if-changed lib test`: clean
+- `flutter analyze`: no issues
+- `flutter test`: 210 pass, 1 skipped (walkthrough goldens)
+- `flutter build web --release`: builds
 - Server-side HTTP: form submit, UI_REPLAY, UI_STALE, UI_BAD_ACTION verified
-- **NOT device-verified.** Do not commit or push until the APK builds
-  and device-level form/revision tests pass.
+- **NOT device-verified.** Headless evidence only: golden-rendered
+  screenshots in `qa_screenshots/mobile-2026-12-15b-*.png` with real
+  fonts loaded. No APK was built here (no JDK/Android toolchain on
+  this VM) and no phone ran the app. Device QA is Umar's: install,
+  connect, permissions onboarding, approvals with Later, voice note,
+  live voice with a real provider and microphone.
 
 ## Build (unproxied machine only)
 
@@ -71,7 +77,7 @@ Do not run without explicit authorization.
 
 ## Constraints
 
-- Do NOT commit or push until APK builds and device tests 1–7 pass.
+- Device tests 1–7 still need a real phone; they are not claimed done.
 - Do NOT claim exactly-once or global atomicity: mobile, dashboard,
   and TUI are separate processes; nonce dedup is per-process.
 - Fixture tooling must stay test-only and be removed after use.

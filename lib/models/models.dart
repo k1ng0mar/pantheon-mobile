@@ -1,4 +1,6 @@
 /// Barrel export for every Pantheon model class.
+library;
+
 export 'approval.dart';
 export 'browser_status.dart';
 export 'config_doc.dart';
@@ -13,6 +15,7 @@ export 'link_preview.dart';
 export 'login_entry.dart';
 export 'mcp_server.dart';
 export 'memory_entry.dart';
+export 'mobile_surfaces.dart';
 export 'nightly_status.dart';
 export 'oauth_status.dart';
 export 'overview.dart';

@@ -134,12 +134,15 @@ class ChatCommand {
     ChatCommand(name: 'clear', desc: 'clear the queued message'),
     ChatCommand(name: 'help', desc: 'list slash commands'),
     ChatCommand(name: 'approvals', desc: 'open pending approvals'),
-    ChatCommand(name: 'approve', desc: 'approve a pending approval: /approve <n>'),
+    ChatCommand(
+        name: 'approve', desc: 'approve a pending approval: /approve <n>'),
     ChatCommand(name: 'deny', desc: 'deny a pending approval: /deny <n>'),
-    ChatCommand(name: 'steer', desc: 'redirect the running turn: /steer <text>'),
+    ChatCommand(
+        name: 'steer', desc: 'redirect the running turn: /steer <text>'),
     ChatCommand(name: 'remember', desc: 'store a memory: /remember <text>'),
     ChatCommand(
-        name: 'learn', desc: 'save a lesson for future sessions: /learn <text>'),
+        name: 'learn',
+        desc: 'save a lesson for future sessions: /learn <text>'),
     ChatCommand(name: 'team', desc: 'use an agent team: /team <id> [task]'),
     ChatCommand(name: 'swarm', desc: 'launch a swarm: /swarm <task>'),
     ChatCommand(
@@ -155,8 +158,7 @@ class ChatCommand {
     ChatCommand(
         name: 'checkpoint', desc: 'save a checkpoint: /checkpoint [name]'),
     ChatCommand(name: 'checkpoints', desc: 'list saved checkpoints'),
-    ChatCommand(
-        name: 'restore', desc: 'restore a checkpoint: /restore <name>'),
+    ChatCommand(name: 'restore', desc: 'restore a checkpoint: /restore <name>'),
     ChatCommand(
         name: 'goal',
         desc: 'run goal: /goal [text] | /goal clear | /goal iterations <n>'),
@@ -283,8 +285,7 @@ class PantheonApi {
   }
 
   /// Raw-bytes GET for download endpoints (config export, run export).
-  Future<List<int>> _getBytes(String path,
-      [Map<String, String>? query]) async {
+  Future<List<int>> _getBytes(String path, [Map<String, String>? query]) async {
     http.Response res;
     try {
       res = await http
@@ -343,7 +344,8 @@ class PantheonApi {
   /// Endpoints added after the app's first release: a 404 from one of
   /// these almost always means the dashboard is older than the app, not
   /// that the resource is missing.
-  static bool _isNewEndpoint(String path) {    return path.contains('/api/link-preview') ||
+  static bool _isNewEndpoint(String path) {
+    return path.contains('/api/link-preview') ||
         path.contains('/api/browser/') ||
         path.contains('/api/oauth/status') ||
         path.contains('/api/desktop/') ||
@@ -368,9 +370,18 @@ class PantheonApi {
   /// 404 as a stale backend.
   static bool _isNewRunEndpoint(String path) {
     return RegExp(r'/api/runs/[^/]+/'
-            r'(rewind|reset|checkpoints|restore|goal|btw|background-tasks)$')
-        .hasMatch(path) ||
-        path.contains('/api/background-tasks/');
+                r'(rewind|reset|checkpoints|restore|goal|btw|background-tasks|link|search|media)$')
+            .hasMatch(path) ||
+        path.contains('/api/background-tasks/') ||
+        path == '/api/activity' ||
+        path == '/api/background' ||
+        path == '/api/memory/graph' ||
+        path.startsWith('/api/commitments') ||
+        path.startsWith('/api/rooms') ||
+        path.startsWith('/api/devices') ||
+        path.startsWith('/api/device-sharing') ||
+        path.startsWith('/api/device-data/') ||
+        path.startsWith('/api/checkpoints');
   }
 
   /// The dashboard wraps errors as {"ok": false, "error": {"code": "…",
@@ -572,8 +583,11 @@ class PantheonApi {
             hint: 'Restart it from More → Gateway.'));
       }
     } catch (_) {
-      return _unknownSubsystem(id, 'Runtime & execution',
-          'Engine, lifecycle, recovery', 'Gateway status could not be reached.');
+      return _unknownSubsystem(
+          id,
+          'Runtime & execution',
+          'Engine, lifecycle, recovery',
+          'Gateway status could not be reached.');
     }
     try {
       final o = await overview();
@@ -648,8 +662,8 @@ class PantheonApi {
         checks.add(_hcPass(
             '$id.$slotId.key', '$label: credential $env is configured'));
       } else {
-        checks.add(_hcFail('$id.$slotId.key',
-            '$label: credential $env is not configured',
+        checks.add(_hcFail(
+            '$id.$slotId.key', '$label: credential $env is not configured',
             severity: 'warning',
             impact: 'Requests through ${provider ?? model} may fail.',
             remediation: 'Add $env under More → Keys.'));
@@ -658,7 +672,8 @@ class PantheonApi {
             subsystem: id,
             severity: 'warning',
             title: 'Provider credential missing',
-            detail: 'The $label model slot expects \$$env, which is not configured.',
+            detail:
+                'The $label model slot expects \$$env, which is not configured.',
             hint: 'Add it under More → Keys.'));
       }
     }
@@ -672,7 +687,8 @@ class PantheonApi {
           subsystem: id,
           severity: 'error',
           title: 'No model providers configured',
-          detail: 'No model slots with a provider or model were found in config.',
+          detail:
+              'No model slots with a provider or model were found in config.',
           hint: 'Configure one under More → Models.'));
     }
     checks.add(_hcSkip('$id.auth_probe',
@@ -700,8 +716,11 @@ class PantheonApi {
                 'Migration state requires a newer dashboard (GET /api/health).'),
           ]);
     } catch (_) {
-      return _unknownSubsystem(id, 'Memory & storage',
-          'SQLite, migrations, retrieval', 'Memory store could not be reached.');
+      return _unknownSubsystem(
+          id,
+          'Memory & storage',
+          'SQLite, migrations, retrieval',
+          'Memory store could not be reached.');
     }
   }
 
@@ -715,8 +734,11 @@ class PantheonApi {
       groups = res.groups;
       pending = res.pending;
     } catch (_) {
-      return _unknownSubsystem(id, 'Tools & integrations',
-          'Availability, dependencies, permissions', 'MCP servers could not be loaded.');
+      return _unknownSubsystem(
+          id,
+          'Tools & integrations',
+          'Availability, dependencies, permissions',
+          'MCP servers could not be loaded.');
     }
     var servers = 0;
     for (final g in groups) {
@@ -752,8 +774,7 @@ class PantheonApi {
         } else {
           checks.add(_hcFail(sid, '${s.name}: readiness ${s.readiness}',
               severity: 'warning',
-              remediation:
-                  'Check More → Tools & MCP, or reload MCP servers.'));
+              remediation: 'Check More → Tools & MCP, or reload MCP servers.'));
           issues.add(_hIssue(
               id: '$sid.readiness',
               subsystem: id,
@@ -805,7 +826,8 @@ class PantheonApi {
         checks.add(_hcPass('$id.approvals', 'No approvals pending'));
       }
     } catch (_) {
-      checks.add(_hcSkip('$id.approvals', 'Approval queue could not be loaded.'));
+      checks
+          .add(_hcSkip('$id.approvals', 'Approval queue could not be loaded.'));
     }
     try {
       final doc = await getConfig();
@@ -848,8 +870,7 @@ class PantheonApi {
           subtitle: 'Schema, paths, deprecated settings',
           status: HealthStatus.healthy,
           checks: [
-            _hcPass('$id.loaded', 'Config document loaded',
-                details: doc.path),
+            _hcPass('$id.loaded', 'Config document loaded', details: doc.path),
             _hcSkip('$id.deprecated',
                 'Deprecated-setting scan requires a newer dashboard (GET /api/health).'),
           ]);
@@ -979,13 +1000,15 @@ class PantheonApi {
   /// - 409 TURN_IN_FLIGHT → [PantheonTurnInFlightException] when neither
   ///   `queue` nor `steer` was requested.
   Future<MessageSendResult> sendRunMessage(String runId, String message,
-      {bool queue = false, bool steer = false, List<String> attachments = const []}) async {
+      {bool queue = false,
+      bool steer = false,
+      List<String> attachments = const []}) async {
     final body = <String, dynamic>{'message': message};
     if (queue) body['queue'] = true;
     if (steer) body['steer'] = true;
     if (attachments.isNotEmpty) body['attachments'] = attachments;
-    final j = await _post(
-        '/api/runs/${Uri.encodeComponent(runId)}/message', body);
+    final j =
+        await _post('/api/runs/${Uri.encodeComponent(runId)}/message', body);
     if (j['steered'] == true) {
       return MessageSendResult(MessageSendOutcome.steered);
     }
@@ -1032,8 +1055,7 @@ class PantheonApi {
   }
 
   /// Answer a parked `ask_user` question and resume the turn.
-  Future<void> answerInput(
-      String id, String callId, String answer) async {
+  Future<void> answerInput(String id, String callId, String answer) async {
     await _post('/api/runs/${Uri.encodeComponent(id)}/input',
         {'call_id': callId, 'answer': answer});
   }
@@ -1100,8 +1122,7 @@ class PantheonApi {
           return UiSubmitResult.stale(message);
         default:
           return UiSubmitResult.error(
-              message.isEmpty ? 'Invalid action.' : message,
-              res.statusCode);
+              message.isEmpty ? 'Invalid action.' : message, res.statusCode);
       }
     }
     if (res.statusCode == 422 && code == 'UI_TOOL_DENIED') {
@@ -1112,15 +1133,14 @@ class PantheonApi {
 
   /// Rename a session.
   Future<void> renameRun(String id, String title) async {
-    await _put('/api/runs/${Uri.encodeComponent(id)}/title',
-        {'title': title});
+    await _put('/api/runs/${Uri.encodeComponent(id)}/title', {'title': title});
   }
 
   /// Switch the session's agent mode ("plan" | "build"). Returns the
   /// effective mode.
   Future<String> setRunMode(String id, String mode) async {
-    final j = await _post('/api/runs/${Uri.encodeComponent(id)}/mode',
-        {'mode': mode});
+    final j = await _post(
+        '/api/runs/${Uri.encodeComponent(id)}/mode', {'mode': mode});
     return j['mode'] as String? ?? mode;
   }
 
@@ -1150,8 +1170,7 @@ class PantheonApi {
   Future<PantheonRun> forkRun(String id, {int? turn}) async {
     final body = <String, dynamic>{};
     if (turn != null) body['turn'] = turn;
-    final j =
-        await _post('/api/runs/${Uri.encodeComponent(id)}/fork', body);
+    final j = await _post('/api/runs/${Uri.encodeComponent(id)}/fork', body);
     final newId = j['run_id'] as String?;
     if (newId == null || newId.isEmpty) {
       throw PantheonApiException(500, 'Fork returned no run_id.');
@@ -1170,23 +1189,22 @@ class PantheonApi {
 
   /// Pin or unpin a run (`POST /api/runs/:id/pin {"pinned": bool}`).
   Future<void> pinRun(String id, bool pinned) async {
-    await _post('/api/runs/${Uri.encodeComponent(id)}/pin',
-        {'pinned': pinned});
+    await _post('/api/runs/${Uri.encodeComponent(id)}/pin', {'pinned': pinned});
   }
 
   /// Archive or unarchive a run (`POST /api/runs/:id/archive
   /// {"archived": bool}`). Archived runs leave the list unless
   /// `include_archived=1`.
   Future<void> archiveRun(String id, bool archived) async {
-    await _post('/api/runs/${Uri.encodeComponent(id)}/archive',
-        {'archived': archived});
+    await _post(
+        '/api/runs/${Uri.encodeComponent(id)}/archive', {'archived': archived});
   }
 
   /// Move a run into a project (`POST /api/runs/:id/project
   /// {"project": name|null}`).
   Future<void> setRunProject(String id, String? project) async {
-    await _post('/api/runs/${Uri.encodeComponent(id)}/project',
-        {'project': project});
+    await _post(
+        '/api/runs/${Uri.encodeComponent(id)}/project', {'project': project});
   }
 
   /// List run projects (`GET /api/projects [{name, runs}]`).
@@ -1240,8 +1258,8 @@ class PantheonApi {
     final body = <String, dynamic>{};
     final n = name?.trim();
     if (n != null && n.isNotEmpty) body['name'] = n;
-    final j = await _post(
-        '/api/runs/${Uri.encodeComponent(id)}/checkpoints', body);
+    final j =
+        await _post('/api/runs/${Uri.encodeComponent(id)}/checkpoints', body);
     return Checkpoint.fromJson(j);
   }
 
@@ -1249,8 +1267,8 @@ class PantheonApi {
   /// `{"name"}` → `{"ok": true, "name", "rewound_to_turn"}`.
   /// 404 CHECKPOINT_NOT_FOUND; 409 TURN_IN_FLIGHT.
   Future<RestoreResult> restoreCheckpoint(String id, String name) async {
-    final j = await _post('/api/runs/${Uri.encodeComponent(id)}/restore',
-        {'name': name});
+    final j = await _post(
+        '/api/runs/${Uri.encodeComponent(id)}/restore', {'name': name});
     return RestoreResult.fromJson(j);
   }
 
@@ -1277,8 +1295,7 @@ class PantheonApi {
     } else if (text != null) {
       body['text'] = text;
     }
-    final j =
-        await _post('/api/runs/${Uri.encodeComponent(id)}/goal', body);
+    final j = await _post('/api/runs/${Uri.encodeComponent(id)}/goal', body);
     final g = j['goal'];
     if (g is! Map) return null;
     return RunGoal.fromJson(g.cast<String, dynamic>());
@@ -1287,10 +1304,9 @@ class PantheonApi {
   /// Start a by-the-way background task: `POST /api/runs/:id/btw`
   /// with `{"prompt"}` → 202 `{"ok": true, "task": {...}}`.
   /// 400 on an empty prompt.
-  Future<BackgroundTask> startBackgroundTask(
-      String id, String prompt) async {
-    final j = await _post('/api/runs/${Uri.encodeComponent(id)}/btw',
-        {'prompt': prompt});
+  Future<BackgroundTask> startBackgroundTask(String id, String prompt) async {
+    final j = await _post(
+        '/api/runs/${Uri.encodeComponent(id)}/btw', {'prompt': prompt});
     final t = j['task'];
     if (t is Map) {
       return BackgroundTask.fromJson(t.cast<String, dynamic>());
@@ -1313,8 +1329,8 @@ class PantheonApi {
   /// `GET /api/background-tasks/:task_id` → the task with `output`
   /// (null while the task is still running).
   Future<BackgroundTask> backgroundTask(String taskId) async {
-    final j = await _get(
-        '/api/background-tasks/${Uri.encodeComponent(taskId)}');
+    final j =
+        await _get('/api/background-tasks/${Uri.encodeComponent(taskId)}');
     return BackgroundTask.fromJson(j);
   }
 
@@ -1387,8 +1403,7 @@ class PantheonApi {
   /// Apply dotted-path changes, e.g. {"model.provider": "openai"}.
   /// Returns the changed paths.
   Future<List<String>> putConfig(Map<String, dynamic> changes) async {
-    final j =
-        await _put('/api/config', {'changes': changes, 'confirm': true});
+    final j = await _put('/api/config', {'changes': changes, 'confirm': true});
     final changed = (j['changed'] as List?) ?? [];
     _configChanged.add(null);
     return changed.map((e) => e.toString()).toList();
@@ -1409,8 +1424,7 @@ class PantheonApi {
   /// Write one persona file for an agent profile. `file` is one of
   /// `soul`, `user`, `agents`. Creates the file under the profile's
   /// directory when the profile declares no path for it.
-  Future<void> saveProfileFile(
-      String name, String file, String content) async {
+  Future<void> saveProfileFile(String name, String file, String content) async {
     await _put('/api/profiles/${Uri.encodeComponent(name)}/files',
         {'file': file, 'content': content});
   }
@@ -1524,8 +1538,7 @@ class PantheonApi {
 
   /// Toggle a skill; returns the new enabled state.
   Future<bool> toggleSkill(String name) async {
-    final j =
-        await _post('/api/skills/${Uri.encodeComponent(name)}/toggle');
+    final j = await _post('/api/skills/${Uri.encodeComponent(name)}/toggle');
     return j['enabled'] as bool? ?? true;
   }
 
@@ -1550,10 +1563,9 @@ class PantheonApi {
         .whereType<Map>()
         .map((e) => McpServerGroup.fromJson(e.cast<String, dynamic>()))
         .toList();
-    final pending = (j['pending_approval'] as List?)
-            ?.map((e) => e.toString())
-            .toList() ??
-        [];
+    final pending =
+        (j['pending_approval'] as List?)?.map((e) => e.toString()).toList() ??
+            [];
     return (groups: groups, pending: pending, note: j['note'] as String?);
   }
 
@@ -1566,8 +1578,7 @@ class PantheonApi {
   }
 
   Future<Map<String, dynamic>> testMcpServer(String name) async {
-    return await _post(
-        '/api/mcp/servers/${Uri.encodeComponent(name)}/test');
+    return await _post('/api/mcp/servers/${Uri.encodeComponent(name)}/test');
   }
 
   Future<void> setMcpServerEnabled(String name, bool enabled) async {
@@ -1670,8 +1681,8 @@ class PantheonApi {
 
   /// `POST /api/ideas/:id/feedback` — `{"signal":"more"|"less"}`.
   Future<void> feedbackIdea(String id, String signal) async {
-    await _post('/api/ideas/${Uri.encodeComponent(id)}/feedback',
-        {'signal': signal});
+    await _post(
+        '/api/ideas/${Uri.encodeComponent(id)}/feedback', {'signal': signal});
   }
 
   // ------------------------------------------------------------------
@@ -1803,8 +1814,7 @@ class PantheonApi {
   }
 
   Future<void> deleteTemplate(String name) async {
-    await _delete(
-        '/api/schedule/templates/${Uri.encodeComponent(name)}');
+    await _delete('/api/schedule/templates/${Uri.encodeComponent(name)}');
   }
 
   /// Browser tool backend status (`GET /api/browser/status`). When
@@ -1918,8 +1928,7 @@ class PantheonApi {
   /// `GET /api/swarm/transcript?swarm=<id>&agent=<name>` → the agent's
   /// live transcript. 404 when the swarm or agent is unknown.
   Future<Map<String, dynamic>> swarmTranscript(String id, String agent) async {
-    return await _get(
-        '/api/swarm/transcript', {'swarm': id, 'agent': agent});
+    return await _get('/api/swarm/transcript', {'swarm': id, 'agent': agent});
   }
 
   /// `GET /api/swarm/transcript?swarm=<id>` (no agent) → the combined
@@ -2003,4 +2012,209 @@ class PantheonApi {
     }
     throw PantheonApiException(500, 'Use returned no session id.');
   }
+
+  // ------------------------------------------------------------------
+  // Mobile surfaces: activity, background, commitments, rooms,
+  // devices, sharing, checkpoints, memory graph, session extras.
+  // ------------------------------------------------------------------
+
+  /// `GET /api/activity`: needs-you, running, finished, upcoming.
+  Future<ActivityFeed> activity() async =>
+      ActivityFeed.fromJson(await _get('/api/activity'));
+
+  /// `GET /api/background`: live runs, processes, scheduled jobs.
+  Future<BackgroundWork> backgroundWork() async =>
+      BackgroundWork.fromJson(await _get('/api/background'));
+
+  /// `GET /api/runs/:id/link`: the `pantheon://session/<id>` deep link.
+  Future<String> runLink(String id) async {
+    final j = await _get('/api/runs/${Uri.encodeComponent(id)}/link');
+    return j['link']?.toString() ?? 'pantheon://session/$id';
+  }
+
+  /// `GET /api/runs/:id/search?q=`: matches inside one session.
+  Future<List<RunSearchMatch>> runSearch(String id, String q) async {
+    final j =
+        await _get('/api/runs/${Uri.encodeComponent(id)}/search', {'q': q});
+    final list = (j['matches'] as List?) ?? [];
+    return [
+      for (final m in list)
+        if (m is Map) RunSearchMatch.fromJson(m.cast<String, dynamic>()),
+    ];
+  }
+
+  /// `GET /api/runs/:id/media`: files, links, media named in the session.
+  Future<RunMedia> runMedia(String id) async => RunMedia.fromJson(
+      await _get('/api/runs/${Uri.encodeComponent(id)}/media'));
+
+  /// `GET /api/memory/graph`: memory nodes and shared-kind edges.
+  Future<MemoryGraph> memoryGraph({String? namespace}) async =>
+      MemoryGraph.fromJson(await _get('/api/memory/graph',
+          namespace == null ? null : {'namespace': namespace}));
+
+  Future<List<Commitment>> commitments() async {
+    final j = await _get('/api/commitments');
+    final list = (j['commitments'] as List?) ?? [];
+    return [
+      for (final c in list)
+        if (c is Map) Commitment.fromJson(c.cast<String, dynamic>()),
+    ];
+  }
+
+  Future<Commitment> createCommitment({
+    required String kind,
+    required String title,
+    String detail = '',
+    String schedule = '',
+  }) async =>
+      Commitment.fromJson(await _post('/api/commitments', {
+        'kind': kind,
+        'title': title,
+        'detail': detail,
+        'schedule': schedule,
+      }));
+
+  Future<Commitment> updateCommitment(String id,
+          {String? title,
+          String? detail,
+          String? status,
+          String? schedule}) async =>
+      Commitment.fromJson(
+          await _put('/api/commitments/${Uri.encodeComponent(id)}', {
+        if (title != null) 'title': title,
+        if (detail != null) 'detail': detail,
+        if (status != null) 'status': status,
+        if (schedule != null) 'schedule': schedule,
+      }));
+
+  Future<void> deleteCommitment(String id) async {
+    await _delete('/api/commitments/${Uri.encodeComponent(id)}');
+  }
+
+  /// Habit check-in: same day counts once, consecutive days extend.
+  Future<Commitment> checkinCommitment(String id) async => Commitment.fromJson(
+      await _post('/api/commitments/${Uri.encodeComponent(id)}/checkin'));
+
+  Future<List<Room>> rooms() async {
+    final j = await _get('/api/rooms');
+    final list = (j['rooms'] as List?) ?? [];
+    return [
+      for (final r in list)
+        if (r is Map) Room.fromJson(r.cast<String, dynamic>()),
+    ];
+  }
+
+  Future<Room> createRoom({
+    required String title,
+    String purpose = '',
+    List<String> members = const [],
+    String lead = '',
+    String whoAnswers = 'lead',
+  }) async =>
+      Room.fromJson(await _post('/api/rooms', {
+        'title': title,
+        'purpose': purpose,
+        'members': members,
+        'lead': lead,
+        'who_answers': whoAnswers,
+      }));
+
+  Future<Room> room(String id) async =>
+      Room.fromJson(await _get('/api/rooms/${Uri.encodeComponent(id)}'));
+
+  Future<void> deleteRoom(String id) async {
+    await _delete('/api/rooms/${Uri.encodeComponent(id)}');
+  }
+
+  /// Post to a room. Mentions route; the reply itself is a normal run.
+  Future<RoomMessage> postRoomMessage(String id, String text,
+          {String from = 'you'}) async =>
+      RoomMessage.fromJson(await _post(
+          '/api/rooms/${Uri.encodeComponent(id)}/messages',
+          {'text': text, 'from': from}));
+
+  /// `GET /api/devices`: registered devices. Delivery is
+  /// `registered_only` until a push relay exists.
+  Future<List<RegisteredDevice>> devices() async {
+    final j = await _get('/api/devices');
+    final list = (j['devices'] as List?) ?? [];
+    return [
+      for (final d in list)
+        if (d is Map) RegisteredDevice.fromJson(d.cast<String, dynamic>()),
+    ];
+  }
+
+  Future<RegisteredDevice> registerDevice({
+    required String pushToken,
+    String name = 'phone',
+    String platform = '',
+    Map<String, dynamic>? preferences,
+  }) async =>
+      RegisteredDevice.fromJson(await _post('/api/devices', {
+        'push_token': pushToken,
+        'name': name,
+        'platform': platform,
+        'preferences': preferences ?? {},
+      }));
+
+  Future<void> deleteDevice(String id) async {
+    await _delete('/api/devices/${Uri.encodeComponent(id)}');
+  }
+
+  Future<DeviceSharing> deviceSharing() async =>
+      DeviceSharing.fromJson(await _get('/api/device-sharing'));
+
+  /// Update one sharing category. Turning it off deletes its data
+  /// server-side; the caller confirms before calling this.
+  Future<DeviceSharing> setDeviceSharing(
+    String category, {
+    bool? enabled,
+    String? precision,
+    String? retention,
+  }) async =>
+      DeviceSharing.fromJson(await _put('/api/device-sharing', {
+        category: {
+          if (enabled != null) 'enabled': enabled,
+          if (precision != null) 'precision': precision,
+          if (retention != null) 'retention': retention,
+        },
+      }));
+
+  /// `GET /api/checkpoints`: safewrite checkpoints with per-file review.
+  Future<List<FileCheckpoint>> fileCheckpoints() async {
+    final j = await _get('/api/checkpoints');
+    final list = (j['checkpoints'] as List?) ?? [];
+    return [
+      for (final c in list)
+        if (c is Map) FileCheckpoint.fromJson(c.cast<String, dynamic>()),
+    ];
+  }
+
+  Future<void> keepCheckpointFile(String id, String path) async {
+    await _post('/api/checkpoints/${Uri.encodeComponent(id)}/keep-file',
+        {'path': path});
+  }
+
+  /// Revert one file to the checkpoint. Destructive; caller confirms.
+  Future<List<String>> revertCheckpointFile(String id, String path) async {
+    final j = await _post(
+        '/api/checkpoints/${Uri.encodeComponent(id)}/revert-file',
+        {'path': path});
+    final restored = (j['restored'] as List?) ?? [];
+    return [for (final r in restored) r.toString()];
+  }
+
+  /// Project meta: budget, stages, owner, next check-in.
+  Future<Map<String, dynamic>?> projectMeta(String name) async {
+    try {
+      return await _get('/api/projects/${Uri.encodeComponent(name)}/meta');
+    } on PantheonApiException catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> putProjectMeta(
+          String name, Map<String, dynamic> body) =>
+      _put('/api/projects/${Uri.encodeComponent(name)}/meta', body);
 }
