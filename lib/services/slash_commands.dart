@@ -498,7 +498,7 @@ The request may mix sources (files, directories, URLs, pasted notes, "what we ju
 Do this:
 1. Gather each source with the tools you have: read_file and list_dir for local paths, shell for anything else local, web_search for the open web, and the conversation so far for "what we just did". Do not stall if scope is fuzzy; pick a reasonable one and note it.
 2. If skills_list is registered, check it for a skill that already covers this. If one exists, read it with skill_read and extend it with skill_manage action="patch". Only create a new skill when nothing fits.
-3. Author it with skill_manage: action="create" with name (a lowercase slug, words joined by -), description (one line), and content (the markdown body, no frontmatter). Put long reference material in files with action="write_file" (path like references/topic.md) and point SKILL.md at them. Add helper scripts under scripts/ the same way.
+3. Author it with skill_manage: action="create" with name (a lowercase slug, words joined by -), description (one line), and content (the markdown body, no frontmatter). Put long reference material in files with action="write_file" (path like references/topic.md) and tell SKILL.md to load them with skill_read file_path="references/topic.md". Add helper scripts under scripts/ the same way.
 4. Keep SKILL.md tight and scannable: the steps, decision rules, pitfalls, real commands. No preamble, no re-paste of source docs.
 5. Apply every requirement in the request: focus, scope, naming.
 

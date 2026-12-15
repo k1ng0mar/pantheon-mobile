@@ -89,7 +89,7 @@ const _sources = <({String id, String label, String field, String hint})>[
     id: 'url',
     label: 'URL',
     field: 'SKILL.md URL',
-    hint: 'https://…/SKILL.md',
+    hint: 'https://.../SKILL.md',
   ),
   (
     id: 'file',
