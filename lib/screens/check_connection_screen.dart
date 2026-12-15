@@ -247,8 +247,12 @@ class _CheckConnectionScreenState extends State<CheckConnectionScreen> {
     if (!mounted) return;
     setState(() => _savingEdit = false);
     if (_allPassed) {
-      widget.onReconnect?.call(PantheonApi(baseUrl: url, token: token));
-      toast(context, 'Connected to the new server URL.');
+      if (widget.onReconnect != null) {
+        widget.onReconnect!.call(PantheonApi(baseUrl: url, token: token));
+        toast(context, 'Connected to the new server URL.');
+      } else {
+        toast(context, 'That address passes. Save it in Settings to switch.');
+      }
       setState(() => _editing = false);
     } else {
       setState(
