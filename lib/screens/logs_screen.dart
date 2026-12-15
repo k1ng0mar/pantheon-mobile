@@ -229,11 +229,19 @@ class _LogsScreenState extends State<LogsScreen> {
                 }
                 final tail = snap.data!;
                 if (tail.lines.isEmpty) {
+                  final grepping = _grep.text.trim().isNotEmpty;
                   return EmptyState(
                     icon: Icons.terminal_rounded,
                     title: 'No log lines',
                     body: tail.note ??
                         'Nothing in $_source.log matches right now.',
+                    ctaLabel: grepping ? 'Clear search' : null,
+                    onCta: grepping
+                        ? () {
+                            _grep.clear();
+                            _load();
+                          }
+                        : null,
                   );
                 }
                 return RefreshIndicator(

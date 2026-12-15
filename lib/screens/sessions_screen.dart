@@ -162,11 +162,28 @@ class _SessionsScreenState extends State<SessionsScreen> {
                 }
                 final sessions = snap.data!;
                 if (sessions.isEmpty) {
-                  return const EmptyState(
+                  final searching =
+                      _search.text.trim().isNotEmpty || _statusFilter != null;
+                  if (searching) {
+                    return EmptyState(
+                      icon: Icons.search_off_rounded,
+                      title: 'No matches',
+                      body: 'No sessions match that search and filter.',
+                      ctaLabel: 'Clear search',
+                      onCta: () {
+                        _search.clear();
+                        setState(() => _statusFilter = null);
+                        _load();
+                      },
+                    );
+                  }
+                  return EmptyState(
                     icon: Icons.forum_outlined,
                     title: 'No sessions yet',
-                    body:
-                        'Start a conversation in the TUI and it will show up here.',
+                    body: 'Start your first conversation here, or in '
+                        'the TUI, and it will show up in this list.',
+                    ctaLabel: 'New chat',
+                    onCta: _newChat,
                   );
                 }
                 return RefreshIndicator(

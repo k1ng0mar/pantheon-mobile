@@ -355,6 +355,14 @@ class _SessionExtrasScreenState extends State<SessionExtrasScreen> {
     });
   }
 
+  void _clearSearch() {
+    setState(() {
+      _query.clear();
+      _searchedFor = null;
+      _matches = null;
+    });
+  }
+
   Future<void> _copyLink() async {
     try {
       final link = await widget.api.runLink(widget.runId);
@@ -406,8 +414,16 @@ class _SessionExtrasScreenState extends State<SessionExtrasScreen> {
                   style: PT.body,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _search(),
-                  decoration: const InputDecoration(
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
                     hintText: 'Find in this session…',
+                    suffixIcon: _query.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: Icon(Icons.clear_rounded, color: P.inkFaint),
+                            tooltip: 'Clear search',
+                            onPressed: _clearSearch,
+                          ),
                   ),
                 ),
               ),
@@ -440,8 +456,18 @@ class _SessionExtrasScreenState extends State<SessionExtrasScreen> {
                 if (matches.isEmpty) {
                   return Padding(
                     padding: const EdgeInsets.only(top: 16),
-                    child: Text('No matches for "$_searchedFor".',
-                        style: PT.small),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text('No matches for "$_searchedFor".',
+                              style: PT.small),
+                        ),
+                        TextButton(
+                          onPressed: _clearSearch,
+                          child: const Text('Clear search'),
+                        ),
+                      ],
+                    ),
                   );
                 }
                 return Column(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
+import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
@@ -60,6 +61,42 @@ class _MemoryScreenState extends State<MemoryScreen> {
     } catch (e) {
       if (mounted) toastError(context, e);
     }
+  }
+
+  Future<void> _howItWorks() async {
+    final add = await showPSheet<bool>(
+      context,
+      SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Text('How memory works', style: PT.sectionTitle),
+              const SizedBox(height: 12),
+              Text(
+                'Pantheon keeps long-term notes about you and your '
+                'work, and reads them back in later sessions so you '
+                'do not have to repeat yourself. Entries land here '
+                'when the agent saves one, when you use /remember '
+                'in a chat, or when you add one yourself. Each '
+                'entry shows where it came from.',
+                style: PT.small.copyWith(height: 1.5),
+              ),
+              const SizedBox(height: 20),
+              GradientButton(
+                label: 'Remember something',
+                onTap: () => Navigator.pop(context, true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (add == true && mounted) _add();
   }
 
   @override
@@ -127,11 +164,25 @@ class _MemoryScreenState extends State<MemoryScreen> {
                 }
                 final entries = snap.data!;
                 if (entries.isEmpty) {
-                  return const EmptyState(
+                  if (_search.text.trim().isNotEmpty) {
+                    return EmptyState(
+                      icon: Icons.search_off_rounded,
+                      title: 'No matches',
+                      body: 'Nothing in memory matches that search.',
+                      ctaLabel: 'Clear search',
+                      onCta: () {
+                        _search.clear();
+                        _load();
+                      },
+                    );
+                  }
+                  return EmptyState(
                     icon: Icons.psychology_outlined,
                     title: 'Nothing remembered yet',
                     body:
                         'Long-term memories Pantheon keeps about you and your work will show up here.',
+                    ctaLabel: 'How it works',
+                    onCta: _howItWorks,
                   );
                 }
                 return RefreshIndicator(
