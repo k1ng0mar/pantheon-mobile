@@ -21,6 +21,7 @@ import '../services/slash_commands.dart';
 import '../theme.dart';
 import '../widgets/active_profile_avatar.dart';
 import '../widgets/approval_actions.dart';
+import '../widgets/approval_detail.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chat_composer.dart';
 import '../widgets/chips.dart';
@@ -31,6 +32,7 @@ import '../widgets/new_chat_sheet.dart';
 import '../widgets/states.dart';
 import '../widgets/task_sheet.dart';
 import '../widgets/team_run_view.dart';
+import '../widgets/transcript_window.dart';
 import '../widgets/todos_sheet.dart';
 import '../widgets/ui_components.dart';
 import '../widgets/voice_note_pill.dart';
@@ -152,6 +154,23 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
 
   /// Approvals parked on this run (inline banner).
   List<Approval> _runApprovals = [];
+
+  /// Inline approvals whose full detail has been opened; grant stays
+  /// inert for a truncatable detail until then.
+  final Set<String> _expandedApprovals = {};
+
+  /// Transcript window: only the newest items render (see
+  /// transcript_window.dart); the Load-older pill widens it.
+  int _window = transcriptWindowStep;
+
+  /// The last poll/load could not reach Pantheon. The banner names
+  /// the host and promises the draft is kept; polling keeps retrying.
+  bool _offline = false;
+
+  /// Sends that failed: the bubble stays, marked Not delivered, with
+  /// Resend/Edit — the text is never silently dropped. Keyed by the
+  /// optimistic item; value is its attachment ids for a resend.
+  final Map<TranscriptItem, List<String>> _failedSends = {};
 
   /// `provider · model · effort` from the `[model]` config section.
   String? _modelLine;
@@ -345,6 +364,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           : <Approval>[];
       if (!mounted) return;
       setState(() {
+        _offline = false;
         _run = run;
         _pending.clear();
         _messages
@@ -362,7 +382,13 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        // With a transcript already on screen, a failed refresh is an
+        // offline state, not a dead screen.
+        if (_run != null) {
+          _offline = true;
+        } else {
+          _error = e.toString();
+        }
         _loading = false;
       });
     }
@@ -444,6 +470,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     try {
       final run = await widget.api.runDetail(widget.runId);
       if (!mounted) return;
+      if (_offline) setState(() => _offline = false);
       final wasLive = _isLive(_run?.status ?? '');
       final grew = _syncMessages(run.transcript);
       // Always take the fresh run: the queued chip, mode pills, and
@@ -508,7 +535,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       _syncPolling(run.status);
       if (grew && _atBottom) _animateToBottom();
     } catch (_) {
-      // Polling is best-effort; the next tick retries.
+      // Polling keeps retrying; say so instead of going quiet.
+      if (mounted && !_offline) setState(() => _offline = true);
     }
   }
 
@@ -561,6 +589,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   }
 
   void _removeOptimistic(TranscriptItem t) {
+    _failedSends.remove(t);
     _pending.remove(t);
     setState(() => _messages.remove(t));
   }
@@ -663,7 +692,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       await _stopSheet();
     } catch (e) {
       if (!mounted) return;
-      _removeOptimistic(optimistic);
+      // Not delivered: keep the bubble with Resend/Edit. The draft
+      // also stays in the composer, so nothing the user typed is lost.
+      setState(() => _failedSends[optimistic] = ids);
       _haptic(HapticFeedback.heavyImpact);
       toastError(context, e);
     } finally {
@@ -809,7 +840,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       if (mounted) _removeOptimistic(optimistic);
     } catch (e) {
       if (!mounted) return;
-      _removeOptimistic(optimistic);
+      // Not delivered: keep the bubble with Resend/Edit. The draft
+      // also stays in the composer, so nothing the user typed is lost.
+      setState(() => _failedSends[optimistic] = attachments);
       _haptic(HapticFeedback.heavyImpact);
       toastError(context, e);
     } finally {
@@ -1802,8 +1835,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       child: Column(
         children: [
           Expanded(child: _messageList()),
+          if (_offline) _offlineBanner(),
           if (run != null && run.pendingInput.isNotEmpty)
-            _clarifyCard(run.pendingInput.first),
+            _clarifyCard(run.pendingInput.first,
+                total: run.pendingInput.length),
           if (run != null && run.status == 'awaiting_approval')
             _approvalBanner(),
           if (run != null && run.queuedMessages.isNotEmpty)
@@ -1817,8 +1852,131 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
-  /// The TUI clarify card: question, tappable option chips, answer field.
-  Widget _clarifyCard(PendingInput pi) {
+  /// Offline state: name the host, promise the draft, offer a retry.
+  /// Reserved space above the composer — it never covers prose.
+  Widget _offlineBanner() {
+    final parsedHost = Uri.tryParse(widget.api.baseUrl)?.host ?? '';
+    final host = parsedHost.isEmpty ? 'Pantheon' : parsedHost;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: P.err.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(P.r16),
+        border: Border.all(color: P.err.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_outlined, size: 18, color: P.err),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("Can't reach $host",
+                    style: PT.label.copyWith(color: P.err)),
+                Text('Reconnecting… Your draft is kept.', style: PT.small),
+              ],
+            ),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              _ensurePolling();
+              unawaited(_pollOnce());
+            },
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                border: Border.all(color: P.err.withValues(alpha: 0.6)),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text('Retry now',
+                  style: PT.label.copyWith(color: P.err, fontSize: 13)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A send that did not land: the bubble, marked, with Resend/Edit.
+  Widget _failedBubble(TranscriptItem t) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        _bubble(t),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10, right: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline_rounded, size: 14, color: P.err),
+              const SizedBox(width: 4),
+              Text('Not delivered',
+                  style: PT.small.copyWith(color: P.err, fontSize: 12)),
+              const SizedBox(width: 12),
+              _failedAction('Resend', () => _resendFailed(t)),
+              const SizedBox(width: 12),
+              _failedAction('Edit', () => _editFailed(t)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _failedAction(String label, VoidCallback onTap) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        alignment: Alignment.center,
+        child: Text(label,
+            style: PT.label.copyWith(color: P.accent, fontSize: 13)),
+      ),
+    );
+  }
+
+  Future<void> _resendFailed(TranscriptItem t) async {
+    final ids = _failedSends.remove(t) ?? const <String>[];
+    _removeOptimistic(t);
+    setState(() => _composer.text = t.content);
+    // Reuse the normal send path (queue/steer rules included); the
+    // staged attachment ids ride along by re-staging is not possible
+    // here, so ids are re-sent directly when present.
+    if (ids.isEmpty) {
+      await _send();
+      return;
+    }
+    final run = _run;
+    if (run == null) return;
+    _addOptimistic(t);
+    try {
+      await widget.api.sendRunMessage(run.id, t.content, attachments: ids);
+      if (mounted) setState(() => _composer.clear());
+      _ensurePolling();
+      await _pollOnce();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _failedSends[t] = ids);
+      toastError(context, e);
+    }
+  }
+
+  void _editFailed(TranscriptItem t) {
+    _failedSends.remove(t);
+    _removeOptimistic(t);
+    setState(() => _composer.text = t.content);
+    _composerFocus.requestFocus();
+  }
+
+  /// The clarify card: question, option rows (Recommended tagged when
+  /// the backend marks one, never pre-selected), free-text answer.
+  Widget _clarifyCard(PendingInput pi, {int total = 1}) {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       padding: const EdgeInsets.all(14),
@@ -1834,26 +1992,24 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             children: [
               const Icon(Icons.help_outline_rounded, size: 18, color: P.warn),
               const SizedBox(width: 8),
-              Text('$_agentName is asking',
-                  style: PT.label.copyWith(color: P.warn)),
+              Text(
+                  total > 1
+                      ? 'NEEDS YOUR INPUT · 1 OF $total'
+                      : 'NEEDS YOUR INPUT',
+                  style: PT.overline.copyWith(color: P.warn)),
             ],
           ),
           const SizedBox(height: 8),
           Text(pi.question, style: PT.body.copyWith(fontSize: 14)),
           if (pi.options.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final o in pi.options)
-                  PillChip(
-                    label: o,
-                    selected: false,
-                    onTap: () => setState(() => _answerCtrl.text = o),
-                  ),
-              ],
-            ),
+            // Nothing is pre-checked: a row only reads selected once
+            // the user picks it (it fills the answer field, which
+            // stays editable before sending).
+            for (final o in pi.options) ...[
+              _clarifyOption(o),
+              const SizedBox(height: 8),
+            ],
           ],
           const SizedBox(height: 10),
           Row(
@@ -1868,7 +2024,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                   onSubmitted: (_) => _answerInput(pi.callId),
                   style: PT.body.copyWith(fontSize: 14),
                   decoration: InputDecoration(
-                    hintText: 'Your answer…',
+                    hintText: 'Answer in your own words…',
                     contentPadding:
                         EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   ),
@@ -1892,6 +2048,63 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// One clarification option row: label, optional rationale, and a
+  /// Recommended tag only when the backend marked one.
+  Widget _clarifyOption(ClarifyOption o) {
+    final selected = _answerCtrl.text == o.label;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _answerCtrl.text = o.label),
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? P.accentSoft : P.tonal,
+            borderRadius: BorderRadius.circular(P.r14),
+            border: Border.all(
+                color: selected ? P.accent : P.border,
+                width: selected ? 1.5 : 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(o.label, style: PT.rowTitle)),
+                  if (o.recommended)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: P.ok.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: P.ok.withValues(alpha: 0.5)),
+                      ),
+                      child: Text('Recommended',
+                          style: PT.meta.copyWith(
+                              color: P.ok, fontWeight: FontWeight.w600)),
+                    ),
+                  if (selected) ...[
+                    const SizedBox(width: 8),
+                    Icon(Icons.check_rounded, size: 18, color: P.accent),
+                  ],
+                ],
+              ),
+              if (o.description != null) ...[
+                const SizedBox(height: 2),
+                Text(o.description!, style: PT.small),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1934,16 +2147,29 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// the backend offered (`ApprovalActions` falls back to a single
   /// Grant when `available_tiers` is absent).
   Widget _approvalRow(Approval a) {
+    final detail = a.args ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(a.tool ?? 'Approval', style: PT.rowTitle.copyWith(fontSize: 14)),
-        const SizedBox(height: 2),
-        Text(a.id,
-            style: PT.monoSm, maxLines: 2, overflow: TextOverflow.ellipsis),
+        if (detail.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ApprovalDetail(
+            text: detail,
+            onExpandedChanged: (open) => setState(() => open
+                ? _expandedApprovals.add(a.id)
+                : _expandedApprovals.remove(a.id)),
+          ),
+        ] else ...[
+          const SizedBox(height: 2),
+          Text(a.id,
+              style: PT.monoSm, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ],
         const SizedBox(height: 8),
         ApprovalActions(
           tiers: a.availableTiers,
+          grantEnabled:
+              approvalGrantReady(detail, _expandedApprovals.contains(a.id)),
           onDeny: () => _decideApproval(a, false),
           onGrant: (mode) => _decideApproval(a, true, mode: mode),
         ),
@@ -2140,13 +2366,23 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       }
     }
 
-    var i = 0;
+    final start = transcriptWindowStart(_messages.length, _window);
+    if (start > 0) {
+      rows.add(LoadOlderPill(
+        hidden: start,
+        onTap: () => setState(() => _window += transcriptWindowStep),
+      ));
+    }
+    var i = start;
     while (i < _messages.length) {
       final t = _messages[i];
       dividerFor(t);
       if (t.role == 'user') {
         flushThoughts();
-        rows.add(StaggerItem(index: i, child: _keyedBubble(i, _bubble(t))));
+        rows.add(StaggerItem(
+            index: i,
+            child: _keyedBubble(i,
+                _failedSends.containsKey(t) ? _failedBubble(t) : _bubble(t))));
         i++;
         continue;
       }
@@ -2267,6 +2503,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// Bring a match into view: GlobalKey + Scrollable.ensureVisible,
   /// with a proportional jump first when the row isn't built yet.
   void _ensureMatchVisible(int transcriptIndex) {
+    // A match above the window widens it until the match renders.
+    final start = transcriptWindowStart(_messages.length, _window);
+    if (transcriptIndex < start) {
+      setState(() => _window = _messages.length - transcriptIndex);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final ctx = _msgKeys[transcriptIndex]?.currentContext;
@@ -2581,7 +2822,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             children: [
               Icon(Icons.psychology_outlined, size: 15, color: P.inkSecondary),
               const SizedBox(width: 8),
-              Text('Thoughts', style: PT.small.copyWith(color: P.inkSecondary)),
+              Text(
+                  'Work log · ${steps.length} step${steps.length == 1 ? '' : 's'}',
+                  style: PT.small.copyWith(color: P.inkSecondary)),
               const SizedBox(width: 4),
               Icon(Icons.chevron_right_rounded,
                   size: 15, color: P.inkSecondary),
@@ -2617,7 +2860,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 Icon(Icons.hub_outlined, size: 15, color: P.inkSecondary),
                 const SizedBox(width: 8),
                 Text(
-                  '$n agent${n == 1 ? '' : 's'} used',
+                  delegates.any((d) => d.status == _StepStatus.running)
+                      ? '$n subagent${n == 1 ? '' : 's'} running'
+                      : '$n subagent${n == 1 ? '' : 's'} finished',
                   style: PT.small.copyWith(color: P.inkSecondary),
                 ),
                 const SizedBox(width: 4),
@@ -2743,7 +2988,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
-  /// Floating composer: staged attachments/chips sit above the pill;
+  /// Reserved composer: layout space is held for it in the column
+  /// (it never floats over prose); staged attachments sit above the pill;
   /// the pill itself holds the field, attach, model/mode, mic and
   /// send/stop. Model + Plan/Build moved behind the pill's compact
   /// label and the AppBar subtitle — no permanent control rows.
@@ -5648,7 +5894,7 @@ class _AgentSheetState extends State<_AgentSheet> {
             const SizedBox(height: 10),
           ],
           if (prompt.isNotEmpty) ...[
-            Text('PROMPT',
+            Text('BRIEF',
                 style: PT.monoEyebrow.copyWith(color: P.inkSecondary)),
             const SizedBox(height: 6),
             _expandableText(prompt, _fullPrompt, index),
@@ -5703,12 +5949,42 @@ class _AgentSheetState extends State<_AgentSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('STEPS', style: PT.monoEyebrow.copyWith(color: P.inkSecondary)),
+        Text('ACTIVITY · ${steps.length} STEP${steps.length == 1 ? '' : 'S'}',
+            style: PT.monoEyebrow.copyWith(color: P.inkSecondary)),
+        if (_countedActivity(steps).isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(_countedActivity(steps), style: PT.small),
+        ],
         const SizedBox(height: 4),
         for (var i = 0; i < steps.length; i++)
           _childStepRow(index, steps[i], i),
       ],
     );
+  }
+
+  /// Plain-language counted activity ("Read 2 files · Ran 3
+  /// commands"), derived from the child's own step labels.
+  String _countedActivity(List<_ThoughtStep> steps) {
+    final counts = <String, int>{};
+    for (final s in steps) {
+      if (s.isReasoning) continue;
+      final verb = s.label.split(' ').first;
+      final noun = switch (s.kind) {
+        'read' => 'file',
+        'command' => 'command',
+        'edit' => 'edit',
+        'file-search' => 'search',
+        'web-search' => 'search',
+        'delegate' => 'delegation',
+        _ => 'tool call',
+      };
+      final key = '$verb|$noun';
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return counts.entries.map((e) {
+      final parts = e.key.split('|');
+      return '${parts[0]} ${e.value} ${parts[1]}${e.value == 1 ? '' : 's'}';
+    }).join(' · ');
   }
 
   Widget _childStepRow(int blockIndex, _ThoughtStep s, int stepIndex) {

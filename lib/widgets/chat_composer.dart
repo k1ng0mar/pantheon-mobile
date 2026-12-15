@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-/// Floating chat composer: a single tonal pill holding the message field
+/// Reserved chat composer (the owning screen holds layout space
+/// for it in a column; it never overlays the transcript): a single tonal pill holding the message field
 /// and a compact toolbar (attach, model/mode, mic, send/stop).
 ///
 /// This is presentation only — all behavior (send, stop, attachments,

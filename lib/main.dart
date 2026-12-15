@@ -110,9 +110,7 @@ class _PantheonAppState extends State<PantheonApp> {
         WidgetsBinding.instance.platformDispatcher.platformBrightness;
     final brightness = themeMode == ThemeMode.system
         ? platformBrightness
-        : (themeMode == ThemeMode.light
-            ? Brightness.light
-            : Brightness.dark);
+        : (themeMode == ThemeMode.light ? Brightness.light : Brightness.dark);
     final compact = _prefs.compactDensity.value;
     P.apply(brightness);
     P.setCustomColors(
@@ -295,15 +293,13 @@ class _MainShellState extends State<MainShell> {
         if (_seenApprovalIds.add(a.id)) {
           InAppBanner.showApproval(
             title: 'Approval needed',
-            body:
-                '${a.displayRun} is parked waiting for your decision.',
+            body: '${a.displayRun} is parked waiting for your decision.',
             sessionId: a.runId.isNotEmpty ? a.runId : null,
             onTap: () {
               InAppBanner.dismiss();
               Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => ApprovalsScreen(
-                      api: _api,
-                      pendingApprovals: _pendingApprovals)));
+                      api: _api, pendingApprovals: _pendingApprovals)));
             },
           );
         }
@@ -372,7 +368,7 @@ class _NyxTabBar extends StatelessWidget {
       _TabDef(Icons.more_horiz_rounded, Icons.more_horiz_rounded, 'More'),
     ];
     return Container(
-      decoration:  BoxDecoration(
+      decoration: BoxDecoration(
         color: P.tabBar,
         border: Border(top: BorderSide(color: P.border, width: 1)),
       ),
@@ -472,10 +468,10 @@ class MoreTab extends StatelessWidget {
             builder: (context, pending, _) => _hubCard(
               context,
               icon: Icons.rule_outlined,
-              title: 'Approvals',
+              title: 'Waiting',
               subtitle: pending > 0
-                  ? '$pending waiting for your decision'
-                  : 'No pending decisions',
+                  ? '$pending waiting on you'
+                  : 'Approvals and questions',
               trailing: pending > 0
                   ? Container(
                       padding: const EdgeInsets.symmetric(
@@ -681,7 +677,8 @@ class MoreTab extends StatelessWidget {
             subtitle: 'Run and schedule alerts',
             onTap: () => _push(context, NotificationsScreen(api: api)),
           ),
-          const SizedBox(height: 12),          _hubCard(
+          const SizedBox(height: 12),
+          _hubCard(
             context,
             icon: Icons.settings_outlined,
             title: 'Settings',
@@ -750,8 +747,7 @@ class MoreTab extends StatelessWidget {
                 trailing,
                 const SizedBox(width: 8),
               ],
-               Icon(Icons.chevron_right_rounded,
-                  color: P.inkFaint, size: 22),
+              Icon(Icons.chevron_right_rounded, color: P.inkFaint, size: 22),
             ],
           ),
         ),
