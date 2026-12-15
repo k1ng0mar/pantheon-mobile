@@ -117,7 +117,27 @@ class UiNodeView extends StatelessWidget {
         return UiRefsView(refs: c);
       case UiChart():
         return UiChartView(chart: c);
+      case UiCard():
+        return UiCardView(
+          nodeId: node.id,
+          card: c,
+          uiId: uiId,
+          revision: revision,
+          onAction: onAction,
+        );
       case UiCustom():
+        // Registered card names render natively; anything else (or a
+        // payload with nothing usable) renders the fallback.
+        final card = c.card;
+        if (card != null) {
+          return UiCardView(
+            nodeId: node.id,
+            card: card,
+            uiId: uiId,
+            revision: revision,
+            onAction: onAction,
+          );
+        }
         return UiNodeView(
           node: c.fallback,
           uiId: uiId,
@@ -872,7 +892,7 @@ class UiProgressView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = progress.total.toDouble();
-    final done = progress.done.toDouble().clamp(0, total);
+    final done = progress.done.toDouble().clamp(0.0, total);
     final pct = total > 0 ? done / total : 0.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -881,7 +901,10 @@ class UiProgressView extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(child: Text(progress.label, style: PT.label)),
-            Text('${(pct * 100).round()}%',
+            Text(
+                total > 0
+                    ? '${_fmtCount(done)} of ${_fmtCount(total)} · ${(pct * 100).round()}%'
+                    : '${(pct * 100).round()}%',
                 style: PT.small.copyWith(color: P.inkFaint)),
           ],
         ),
@@ -1229,6 +1252,232 @@ class UiUnsupportedView extends StatelessWidget {
         'Unsupported content ($type), update the app to view it.',
         style:
             PT.small.copyWith(color: P.inkFaint, fontStyle: FontStyle.italic),
+      ),
+    );
+  }
+}
+
+String _fmtCount(double v) =>
+    v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
+
+/// Connector / self-check / evidence / decision / suggestion card.
+/// Status drives the accent; rows are the checks/sources/options the
+/// runtime sent; action refs submit through the UI-action path with
+/// the displayed revision pinned, same as forms and approvals.
+class UiCardView extends StatefulWidget {
+  final String nodeId;
+  final UiCard card;
+  final String uiId;
+  final int revision;
+  final UiActionHandler onAction;
+
+  const UiCardView({
+    super.key,
+    required this.nodeId,
+    required this.card,
+    required this.uiId,
+    required this.revision,
+    required this.onAction,
+  });
+
+  @override
+  State<UiCardView> createState() => _UiCardViewState();
+}
+
+class _UiCardViewState extends State<UiCardView> {
+  _ActionState _state = _ActionState.idle;
+  String? _status;
+  String? _activeNonce;
+
+  @override
+  void didUpdateWidget(UiCardView old) {
+    super.didUpdateWidget(old);
+    if (old.revision != widget.revision ||
+        old.uiId != widget.uiId ||
+        old.nodeId != widget.nodeId) {
+      _state = _ActionState.idle;
+      _status = null;
+      _activeNonce = null;
+    }
+  }
+
+  Future<void> _act(UiActionRef action) async {
+    if (_state == _ActionState.submitting ||
+        _state == _ActionState.success) {
+      return;
+    }
+    if (!action.kind.isRemote) return;
+    setState(() {
+      _state = _ActionState.submitting;
+      _status = null;
+    });
+    final nonce = _activeNonce ??= _newNonce();
+    final result = await widget.onAction(UiActionSubmission(
+      uiId: widget.uiId,
+      revision: widget.revision,
+      nodeId: widget.nodeId,
+      actionId: action.actionId,
+      params: const {},
+      nonce: nonce,
+    ));
+    if (!mounted) return;
+    setState(() {
+      switch (result.outcome) {
+        case UiSubmitOutcome.executed:
+          _activeNonce = null;
+          _state = _ActionState.success;
+          _status = 'Done';
+        case UiSubmitOutcome.decided:
+          _activeNonce = null;
+          _state = _ActionState.success;
+          _status = (result.approved ?? false) ? 'Approved' : 'Denied';
+        case UiSubmitOutcome.stale:
+          _activeNonce = null;
+          _state = _ActionState.error;
+          _status = 'Already decided, refreshing.';
+        case UiSubmitOutcome.denied:
+        case UiSubmitOutcome.error:
+          _state = _ActionState.error;
+          _status = result.message ?? 'Action failed.';
+      }
+    });
+  }
+
+  (IconData, Color) get _glyph {
+    final status = (widget.card.status ?? '').toLowerCase();
+    if (status.contains('fail') ||
+        status.contains('error') ||
+        status.contains('denied') ||
+        status.contains('disconnected')) {
+      return (Icons.error_outline_rounded, P.err);
+    }
+    if (status.contains('warn') ||
+        status.contains('pending') ||
+        status.contains('waiting')) {
+      return (Icons.warning_amber_rounded, P.warn);
+    }
+    if (status.contains('ok') ||
+        status.contains('pass') ||
+        status.contains('connected') ||
+        status.contains('approved') ||
+        status.contains('done')) {
+      return (Icons.check_circle_outline_rounded, P.ok);
+    }
+    return switch (widget.card.type) {
+      'connector' => (Icons.cable_rounded, P.accent),
+      'self_check' => (Icons.fact_check_outlined, P.accent),
+      'evidence' => (Icons.menu_book_outlined, P.info),
+      'decision' => (Icons.gavel_rounded, P.warn),
+      'suggestion' => (Icons.lightbulb_outline_rounded, P.accent),
+      _ => (Icons.info_outline_rounded, P.accent),
+    };
+  }
+
+  IconData _rowIcon(String? status) {
+    final s = (status ?? '').toLowerCase();
+    if (s.contains('fail') || s.contains('error')) {
+      return Icons.cancel_outlined;
+    }
+    if (s.contains('warn') || s.contains('pending')) {
+      return Icons.warning_amber_rounded;
+    }
+    if (s.contains('ok') || s.contains('pass') || s.contains('done')) {
+      return Icons.check_circle_outline_rounded;
+    }
+    return Icons.circle_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final card = widget.card;
+    final (icon, color) = _glyph;
+    final busy = _state == _ActionState.submitting;
+    final done = _state == _ActionState.success;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: P.surface,
+        borderRadius: BorderRadius.circular(P.r16),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 8),
+              Text(card.kindLabel.toUpperCase(),
+                  style: PT.overline.copyWith(color: color)),
+              if (card.status != null && card.status!.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(card.status!,
+                      style: PT.meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                ),
+              ],
+            ],
+          ),
+          if (card.title.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(card.title,
+                style: PT.label.copyWith(fontWeight: FontWeight.w700)),
+          ],
+          if (card.body.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            ChatMarkdown(text: card.body, textStyle: PT.body),
+          ],
+          for (final row in card.rows)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(_rowIcon(row.status), size: 16, color: P.inkFaint),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(row.label, style: PT.body),
+                        if (row.detail != null && row.detail!.isNotEmpty)
+                          Text(row.detail!,
+                              style:
+                                  PT.small.copyWith(color: P.inkFaint)),
+                      ],
+                    ),
+                  ),
+                  if (row.status != null && row.status!.isNotEmpty)
+                    Text(row.status!, style: PT.meta),
+                ],
+              ),
+            ),
+          if (card.actions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final a in card.actions)
+                  FilledButton(
+                    onPressed: busy || done ? null : () => _act(a),
+                    child: Text(a.label.isEmpty ? 'Continue' : a.label),
+                  ),
+              ],
+            ),
+          ],
+          if (_status != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_status!,
+                  style: PT.small.copyWith(
+                      color:
+                          _state == _ActionState.error ? P.err : P.ok)),
+            ),
+        ],
       ),
     );
   }

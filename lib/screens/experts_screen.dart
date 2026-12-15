@@ -88,6 +88,7 @@ class _TeamsTabState extends State<_TeamsTab>
 
   Future<void> _useTeam(Team team) async {
     if (_busy.contains(team.id)) return;
+    if (!await confirmTeamPlan(context, team) || !mounted) return;
     setState(() => _busy.add(team.id));
     try {
       await useTeamAndOpenSession(context, widget.api, team);
@@ -199,6 +200,27 @@ class _TeamsTabState extends State<_TeamsTab>
             style: PT.small,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            team.stages.isEmpty
+                ? team.members
+                    .map(
+                        (m) => m.role.isEmpty ? m.name : '${m.name}, ${m.role}')
+                    .join(' · ')
+                : team.stages
+                    .map((st) =>
+                        '${st.name}: ${st.members.map((id) => team.memberByExpertId(id)?.name ?? id).join(', ')}')
+                    .join('  →  '),
+            style: PT.meta,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'You approve the plan before anyone starts. Duration and '
+            'cost are reported by the run, not estimated.',
+            style: PT.meta.copyWith(color: P.inkFaint),
           ),
           const SizedBox(height: 14),
           Row(

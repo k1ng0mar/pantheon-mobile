@@ -152,7 +152,7 @@ class SessionOverviewScreen extends StatelessWidget {
                 ),
                 title: const Text('Team'),
               ),
-              body: TeamRunView(api: api, swarmId: swarmId),
+              body: TeamRunView(api: api, swarmId: swarmId, leadRunId: run.id),
             ),
           ),
         ),

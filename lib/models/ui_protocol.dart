@@ -124,6 +124,12 @@ sealed class UiComponent {
         return UiLayout.fromJson(j, depth);
       case 'custom':
         return UiCustom.fromJson(j, depth);
+      case 'connector':
+      case 'self_check':
+      case 'evidence':
+      case 'decision':
+      case 'suggestion':
+        return UiCard.fromJson(type, j);
       default:
         return UiUnsupported(type: type.isEmpty ? 'unknown' : type);
     }
@@ -524,19 +530,148 @@ class UiLayout extends UiComponent {
       );
 }
 
-/// `custom {name, version, payload, fallback}`, always render `fallback`.
+/// `custom {name, version, payload, fallback}`. Registered names
+/// ([UiCard.registeredNames]) render natively from [payload]; every
+/// other name renders `fallback`, never the raw payload blindly.
 class UiCustom extends UiComponent {
   @override
   String get type => 'custom';
   final String name;
+  final int version;
+  final Map<String, dynamic> payload;
   final UiNode fallback;
-  UiCustom({required this.name, required this.fallback});
+  UiCustom(
+      {required this.name,
+      this.version = 1,
+      this.payload = const {},
+      required this.fallback});
   factory UiCustom.fromJson(Map<String, dynamic> j, [int depth = 0]) =>
       UiCustom(
         name: _str(j, 'name') ?? '',
+        version: j['version'] is num ? (j['version'] as num).toInt() : 1,
+        payload: (j['payload'] as Map?)?.cast<String, dynamic>() ?? const {},
         fallback: UiNode._fromJson(
             (j['fallback'] as Map?)?.cast<String, dynamic>() ?? {}, depth + 1),
       );
+
+  /// The native card for a registered name with usable payload, else
+  /// null (render the fallback).
+  UiCard? get card => UiCard.registeredNames.contains(name)
+      ? UiCard.fromPayload(name, payload)
+      : null;
+}
+
+/// A named card: connector, self-check, evidence, decision, or
+/// suggestion. Arrives either as a direct component type or as a
+/// `custom` payload under the same name. Fields are read tolerantly
+/// from the payload the runtime sent: title/name, body/detail/
+/// summary/description, status/verdict, items/checks/sources rows,
+/// and optional action refs (approve/deny/accept/dismiss) that submit
+/// through the normal UI-action path. Nothing is invented: a card
+/// with no title and no body does not render natively.
+class UiCard extends UiComponent {
+  @override
+  final String type; // connector | self_check | evidence | decision | suggestion
+  final String title;
+  final String body;
+  final String? status;
+  final List<UiCardRow> rows;
+  final List<UiActionRef> actions;
+
+  UiCard({
+    required this.type,
+    required this.title,
+    required this.body,
+    this.status,
+    this.rows = const [],
+    this.actions = const [],
+  });
+
+  static const registeredNames = {
+    'connector',
+    'self_check',
+    'evidence',
+    'decision',
+    'suggestion',
+  };
+
+  String get kindLabel => switch (type) {
+        'connector' => 'Connector',
+        'self_check' => 'Self-check',
+        'evidence' => 'Evidence',
+        'decision' => 'Decision',
+        'suggestion' => 'Suggestion',
+        _ => type,
+      };
+
+  factory UiCard.fromJson(String type, Map<String, dynamic> j) =>
+      UiCard.fromPayload(type, j) ??
+      UiCard(type: type, title: '', body: '');
+
+  static UiCard? fromPayload(String type, Map<String, dynamic> j) {
+    String pick(List<String> keys) {
+      for (final k in keys) {
+        final v = _str(j, k);
+        if (v != null && v.trim().isNotEmpty) return v.trim();
+      }
+      return '';
+    }
+
+    final title = pick(['title', 'name', 'headline', 'question']);
+    final body = pick(['body', 'detail', 'summary', 'description', 'text']);
+    if (title.isEmpty && body.isEmpty) return null;
+    final rows = <UiCardRow>[];
+    for (final key in ['items', 'checks', 'sources', 'options', 'rows']) {
+      for (final m in _mapList(j[key])) {
+        final label = _str(m, 'label') ??
+            _str(m, 'name') ??
+            _str(m, 'title') ??
+            _str(m, 'text') ??
+            '';
+        if (label.isEmpty) continue;
+        rows.add(UiCardRow(
+          label: label,
+          detail: _str(m, 'detail') ?? _str(m, 'note') ?? _str(m, 'url'),
+          status: _str(m, 'status') ?? _str(m, 'verdict'),
+        ));
+      }
+      // Plain string rows under the same keys.
+      final raw = j[key];
+      if (raw is List) {
+        for (final v in raw.whereType<String>()) {
+          if (v.trim().isNotEmpty) rows.add(UiCardRow(label: v.trim()));
+        }
+      }
+    }
+    final actions = <UiActionRef>[];
+    for (final key in ['approve', 'accept', 'deny', 'dismiss', 'action']) {
+      final m = (j[key] as Map?)?.cast<String, dynamic>();
+      if (m != null) {
+        final ref = UiActionRef.fromJson(m);
+        if (ref.actionId.isNotEmpty) actions.add(ref);
+      }
+    }
+    for (final m in _mapList(j['actions'])) {
+      final ref = UiActionRef.fromJson(m);
+      if (ref.actionId.isNotEmpty) actions.add(ref);
+    }
+    final status = pick(['status', 'verdict', 'state']);
+    return UiCard(
+      type: type,
+      title: title,
+      body: body,
+      status: status.isEmpty ? null : status,
+      rows: rows,
+      actions: actions,
+    );
+  }
+}
+
+class UiCardRow {
+  final String label;
+  final String? detail;
+  final String? status;
+  UiCardRow({required this.label, this.detail, this.status});
 }
 
 /// Unknown or malformed component: safe, diagnosable, never rendered raw.

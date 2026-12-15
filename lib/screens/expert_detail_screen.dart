@@ -50,6 +50,75 @@ Future<bool> useTeamAndOpenSession(
   }
 }
 
+/// The approve-plan gate: nobody starts until the plan is approved.
+/// Shows the real lanes (stages and who sits in them) and says plainly
+/// that duration and cost are only known once the run reports them;
+/// the server sends no estimate, so none is invented here.
+Future<bool> confirmTeamPlan(BuildContext context, Team team) async {
+  final ok = await showPSheet<bool>(
+    context,
+    SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SheetHandle(),
+            const SizedBox(height: 8),
+            Text('Approve the plan', style: PT.sectionTitle),
+            const SizedBox(height: 6),
+            Text(
+              '${team.name} will not start until you approve. '
+              '${team.members.length} ${team.members.length == 1 ? 'member' : 'members'}'
+              '${team.topologyLabel.isEmpty ? '' : ', ${team.topologyLabel.toLowerCase()}'}'
+              '${team.lead == null ? '' : ', led by ${team.lead!.name}'}.',
+              style: PT.small.copyWith(height: 1.5),
+            ),
+            const Overline('Lanes'),
+            if (team.stages.isEmpty)
+              Text(
+                team.members
+                    .map(
+                        (m) => m.role.isEmpty ? m.name : '${m.name}, ${m.role}')
+                    .join('\n'),
+                style: PT.small.copyWith(height: 1.6),
+              )
+            else
+              for (var i = 0; i < team.stages.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    '${i + 1}. ${team.stages[i].name}: '
+                    '${team.stages[i].members.map((id) => team.memberByExpertId(id)?.name ?? id).join(', ')}',
+                    style: PT.small.copyWith(height: 1.5),
+                  ),
+                ),
+            const SizedBox(height: 8),
+            Text(
+              'Duration and cost are reported by the run itself once '
+              'it starts. The server sends no estimate for this team, '
+              'so none is shown.',
+              style: PT.meta.copyWith(color: P.inkFaint),
+            ),
+            const SizedBox(height: 20),
+            GradientButton(
+              label: 'Approve plan and start',
+              onTap: () => Navigator.pop(context, true),
+            ),
+            const SizedBox(height: 8),
+            TonalButton(
+              label: 'Not yet',
+              onTap: () => Navigator.pop(context, false),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  return ok == true;
+}
+
 /// Detail view for one expert team ("team of experts"): full
 /// description, member roster with roles, task-brief preview, and the
 /// "Use team" CTA.
@@ -107,6 +176,7 @@ class _ExpertDetailScreenState extends State<ExpertDetailScreen> {
   Future<void> _use() async {
     final team = _team;
     if (team == null || _using) return;
+    if (!await confirmTeamPlan(context, team) || !mounted) return;
     setState(() => _using = true);
     try {
       await useTeamAndOpenSession(context, widget.api, team);
@@ -263,8 +333,18 @@ class _ExpertDetailScreenState extends State<ExpertDetailScreen> {
             ),
           ),
         ],
+        const Overline('Duration and cost'),
+        PCard(
+          child: Text(
+            'Reported by the run once it starts, lane by lane. The '
+            'server sends no typical duration or cost for this team, '
+            'so none is estimated here. You approve the plan before '
+            'anyone starts.',
+            style: PT.small.copyWith(height: 1.5),
+          ),
+        ),
         if (team.stages.isNotEmpty) ...[
-          const Overline('Stages'),
+          const Overline('Lanes'),
           for (var i = 0; i < team.stages.length; i++)
             StaggerItem(index: i, child: _stageCard(team, i)),
         ],

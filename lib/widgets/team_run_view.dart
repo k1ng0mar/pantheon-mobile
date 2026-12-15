@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../services/pantheon_api.dart';
 import '../theme.dart';
+import 'buttons.dart';
 import 'chips.dart';
+import 'forms.dart';
 import 'expert_avatar.dart';
 import 'pantheon_card.dart';
 import 'states.dart';
@@ -211,7 +213,13 @@ class TeamRunView extends StatefulWidget {
   final PantheonApi api;
   final String swarmId;
 
-  const TeamRunView({super.key, required this.api, required this.swarmId});
+  /// The lead's run, when the caller knows it. Steering and stopping
+  /// go through that run; without it the server exposes no team-level
+  /// steer or stop, and the view says so instead of faking one.
+  final String? leadRunId;
+
+  const TeamRunView(
+      {super.key, required this.api, required this.swarmId, this.leadRunId});
 
   @override
   State<TeamRunView> createState() => _TeamRunViewState();
@@ -222,6 +230,12 @@ class _TeamRunViewState extends State<TeamRunView> {
   List<_TBlock>? _blocks;
   String? _error;
   bool _loading = true;
+  bool _busy = false;
+
+  /// When each lane was first seen working in this view. The server
+  /// reports no lane start times, so elapsed is labelled as observed
+  /// here, never as the lane's total.
+  final Map<String, DateTime> _firstWorking = {};
 
   @override
   void initState() {
@@ -241,6 +255,14 @@ class _TeamRunViewState extends State<TeamRunView> {
       ]);
       if (!mounted) return;
       final transcript = (results[1]['transcript'] as String?) ?? '';
+      final agents = (results[0]['agents'] as List?) ?? [];
+      for (final a in agents.whereType<Map>()) {
+        final name = a['name']?.toString() ?? '';
+        final status = a['status']?.toString() ?? '';
+        if (name.isNotEmpty && (status == 'working' || status == 'running')) {
+          _firstWorking.putIfAbsent(name, DateTime.now);
+        }
+      }
       setState(() {
         _status = results[0];
         _blocks = _parseTranscript(transcript);
@@ -285,11 +307,180 @@ class _TeamRunViewState extends State<TeamRunView> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           _headerCard(st, staged),
+          _lanes(st, staged),
+          _sharedNotes(),
+          _controls(st),
           const SizedBox(height: 8),
           const Overline('Team transcript'),
           ..._transcriptWidgets(st, staged),
         ],
       ),
+    );
+  }
+
+  String _elapsedLabel(String name) {
+    final since = _firstWorking[name];
+    if (since == null) return '';
+    final d = DateTime.now().difference(since);
+    final m = d.inMinutes;
+    final sec = d.inSeconds % 60;
+    return ' · ${m}m ${sec.toString().padLeft(2, '0')}s in this view';
+  }
+
+  Widget _lanes(Map<String, dynamic> st, Map<String, dynamic> staged) {
+    final agents = ((st['agents'] as List?) ?? []).whereType<Map>().toList();
+    if (agents.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Overline('Lanes'),
+        PRowCard(rows: [
+          for (final a in agents)
+            PRow(
+              title: a['name']?.toString() ?? 'lane',
+              subtitle: [
+                (a['status']?.toString() ?? 'waiting').replaceAll('_', ' '),
+                if ((a['summary']?.toString() ?? '').isNotEmpty)
+                  a['summary'].toString(),
+              ].join(' · '),
+              supporting:
+                  '${a['lead'] == true ? 'lead' : (a['profile']?.toString() ?? '')}'
+                  '${_elapsedLabel(a['name']?.toString() ?? '')}',
+              dotColor: switch (a['status']?.toString()) {
+                'working' || 'running' => P.accent,
+                'done' || 'complete' => P.ok,
+                'failed' => P.err,
+                _ => P.inkFaint,
+              },
+            ),
+        ]),
+      ],
+    );
+  }
+
+  /// Shared notes are the staged execution log lines: what one lane
+  /// handed to the next, in the server's own words.
+  Widget _sharedNotes() {
+    final lines = <String>[
+      for (final b in (_blocks ?? []).where((b) => b.isLog))
+        for (final line in b.text.split('\n'))
+          if (line.trim().isNotEmpty) line.trim(),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Overline('Shared notes'),
+        if (lines.isEmpty)
+          PCard(
+            child: Text(
+              'No shared notes yet. Handoffs between lanes land here '
+              'as the team writes them.',
+              style: PT.small,
+            ),
+          )
+        else
+          PCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final line in lines)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(line, style: PT.small.copyWith(height: 1.45)),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _steer() async {
+    final runId = widget.leadRunId;
+    if (runId == null) return;
+    final text = await promptText(
+      context,
+      title: 'Steer the team',
+      label: 'Direction for the lead',
+      hint: 'e.g. Drop the pricing angle, focus on tariffs',
+      maxLines: 3,
+      confirmLabel: 'Steer',
+    );
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.sendRunMessage(runId, text.trim(), steer: true);
+      if (mounted) toast(context, 'Steering sent to the lead.');
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _stop() async {
+    final runId = widget.leadRunId;
+    if (runId == null) return;
+    final ok = await confirmAction(
+      context,
+      title: 'Stop this run?',
+      body: 'The lead session stops. Lanes already finished keep '
+          'their output in the transcript.',
+      confirmLabel: 'Stop run',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.cancelRun(runId);
+      if (mounted) {
+        toast(context, 'Stop requested.');
+        await _load();
+      }
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _controls(Map<String, dynamic> st) {
+    final status = st['status']?.toString() ?? '';
+    final live = status == 'running' || status == 'judging';
+    if (!live) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        if (widget.leadRunId == null)
+          Text(
+            'Steering and stopping go through the lead session. Open '
+            'the team from its chat to steer or stop it; the server '
+            'has no team-level stop.',
+            style: PT.meta.copyWith(color: P.inkFaint),
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: PillButton(
+                  label: 'Steer the team',
+                  filled: false,
+                  onTap: _busy ? null : _steer,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: PillButton(
+                  label: 'Stop run',
+                  filled: false,
+                  color: P.err,
+                  onTap: _busy ? null : _stop,
+                ),
+              ),
+            ],
+          ),
+      ],
     );
   }
 

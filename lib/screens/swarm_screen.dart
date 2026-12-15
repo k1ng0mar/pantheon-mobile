@@ -118,6 +118,10 @@ class _SwarmScreenState extends State<SwarmScreen> {
   bool _retrying = false;
   Timer? _poll;
 
+  /// First time each lane was seen working in this view; the server
+  /// reports no lane start, so elapsed is labelled as observed here.
+  final Map<String, DateTime> _firstWorking = {};
+
   static const _pollInterval = Duration(seconds: 3);
 
   @override
@@ -196,6 +200,11 @@ class _SwarmScreenState extends State<SwarmScreen> {
       final j = await widget.api.swarmStatus(id);
       if (!mounted) return;
       final view = _SwarmView.fromJson(j);
+      for (final a in view.agents) {
+        if (a.status == 'working') {
+          _firstWorking.putIfAbsent(a.name, DateTime.now);
+        }
+      }
       setState(() {
         _status = view;
         _gone = false;
@@ -638,7 +647,12 @@ class _SwarmScreenState extends State<SwarmScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(agent.name, style: PT.rowTitle),
-                Text(agent.profile, style: PT.meta),
+                Text(
+                  _firstWorking[agent.name] == null
+                      ? agent.profile
+                      : '${agent.profile} · ${_elapsed(agent.name)} in this view',
+                  style: PT.meta,
+                ),
                 if (agent.summary != null && agent.summary!.isNotEmpty) ...[
                   const SizedBox(height: 3),
                   Text(agent.summary!,
@@ -654,6 +668,11 @@ class _SwarmScreenState extends State<SwarmScreen> {
         ],
       ),
     );
+  }
+
+  String _elapsed(String name) {
+    final d = DateTime.now().difference(_firstWorking[name]!);
+    return '${d.inMinutes}m ${(d.inSeconds % 60).toString().padLeft(2, '0')}s';
   }
 
   /// Live status pill: pulsing accent dot while working, dim while
