@@ -162,8 +162,7 @@ class TranscriptItem {
       uiDocument: uiDocument,
       provenanceSource:
           prov?['source']?.toString() ?? prov?['origin']?.toString(),
-      provenanceTrust:
-          prov?['trust']?.toString() ?? j['trust']?.toString(),
+      provenanceTrust: prov?['trust']?.toString() ?? j['trust']?.toString(),
       suspicious: j['suspicious'] == true || prov?['suspicious'] == true,
     );
   }
