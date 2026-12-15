@@ -7,6 +7,7 @@ import '../theme.dart';
 import 'chat_markdown.dart';
 import 'chips.dart';
 import 'code_block.dart';
+import 'simple_chart.dart';
 
 /// Native Flutter renderer for agent-native UI protocol documents.
 ///
@@ -115,9 +116,7 @@ class UiNodeView extends StatelessWidget {
       case UiRefs():
         return UiRefsView(refs: c);
       case UiChart():
-        // Charts need a charting dependency; until one is justified,
-        // show the values as a readable list (never silently drop).
-        return UiChartFallbackView(chart: c);
+        return UiChartView(chart: c);
       case UiCustom():
         return UiNodeView(
           node: c.fallback,
@@ -1155,20 +1154,38 @@ class _UiTabsState extends State<_UiTabs> {
   }
 }
 
-/// chart placeholder, values as a readable list until a charting
-/// dependency is justified.
-class UiChartFallbackView extends StatelessWidget {
+/// chart: a real bar/line/pie plot drawn from the series values with
+/// [SimpleChart] (no charting dependency), labels and values listed
+/// under the plot. Extra series are listed too, never dropped.
+class UiChartView extends StatelessWidget {
   final UiChart chart;
-  const UiChartFallbackView({super.key, required this.chart});
+  const UiChartView({super.key, required this.chart});
 
   @override
   Widget build(BuildContext context) {
-    final series = chart.series.isNotEmpty ? chart.series.first : null;
+    if (chart.series.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _title(chart.title ?? '${chart.chartType} chart'),
+          Text('No data', style: PT.small.copyWith(color: P.inkFaint)),
+        ],
+      );
+    }
+    final first = chart.series.first;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _title(chart.title ?? '${chart.chartType} chart'),
-        if (series != null)
+        SimpleChart(
+          type: chart.chartType,
+          labels: chart.labels,
+          values: first.values,
+          seriesName: first.name,
+        ),
+        for (final extra in chart.series.skip(1)) ...[
+          const SizedBox(height: 8),
+          Text(extra.name.isEmpty ? 'Series' : extra.name, style: PT.label),
           for (var i = 0; i < chart.labels.length; i++)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
@@ -1177,21 +1194,22 @@ class UiChartFallbackView extends StatelessWidget {
                 children: [
                   Expanded(child: Text(chart.labels[i], style: PT.small)),
                   Text(
-                    i < series.values.length ? _fmtNum(series.values[i]) : '—',
+                    i < extra.values.length
+                        ? SimpleChart.fmtNum(extra.values[i])
+                        : '—',
                     style: PT.monoSm,
                   ),
                 ],
               ),
-            )
-        else
-          Text('No data', style: PT.small.copyWith(color: P.inkFaint)),
+            ),
+        ],
       ],
     );
   }
-
-  String _fmtNum(double v) =>
-      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
 }
+
+/// Back-compat alias: the chart is no longer a fallback list.
+typedef UiChartFallbackView = UiChartView;
 
 /// Safe fallback for unknown component types.
 class UiUnsupportedView extends StatelessWidget {
