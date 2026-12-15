@@ -6,6 +6,7 @@ import '../widgets/buttons.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
+import 'voice_screen.dart';
 
 /// A speech backend: registry id, display label, the env var holding its
 /// API key (null = keyless/local), and whether it's the recommended pick.
@@ -352,6 +353,28 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                             'Blank keeps the server defaults (600s session, 30s utterance, 1200ms silence).',
                             style: PT.meta.copyWith(color: P.inkFaint),
                           ),
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            child: GradientButton(
+                              label: 'Start live voice',
+                              onTap: () =>
+                                  Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      VoiceScreen(api: widget.api),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (!_liveEnabled) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Live mode is off above. Save with it on '
+                              'first, or the server will refuse the call.',
+                              style: PT.meta.copyWith(color: P.warn),
+                            ),
+                          ],
                         ],
                       ),
                     ),

@@ -5,6 +5,7 @@ import '../services/pantheon_api.dart';
 import '../theme.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
+import 'check_connection_screen.dart';
 import 'health_subsystem_screen.dart';
 
 /// System health: status header, needs-attention issues, and the six
@@ -14,7 +15,10 @@ import 'health_subsystem_screen.dart';
 class HealthScreen extends StatefulWidget {
   final PantheonApi api;
 
-  const HealthScreen({super.key, required this.api});
+  /// Lets the connection check save an edited server URL.
+  final void Function(PantheonApi api)? onReconnect;
+
+  const HealthScreen({super.key, required this.api, this.onReconnect});
 
   @override
   State<HealthScreen> createState() => _HealthScreenState();
@@ -41,6 +45,17 @@ class _HealthScreenState extends State<HealthScreen> {
       appBar: AppBar(
         title: const Text('Health'),
         actions: [
+          IconButton(
+            icon: Icon(Icons.wifi_find_rounded,
+                color: P.inkSecondary, weight: 1.6),
+            tooltip: 'Check connection',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => CheckConnectionScreen(
+                    api: widget.api, onReconnect: widget.onReconnect),
+              ),
+            ),
+          ),
           IconButton(
             icon:
                 Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),

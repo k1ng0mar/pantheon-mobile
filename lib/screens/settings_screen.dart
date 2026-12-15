@@ -7,6 +7,7 @@ import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
+import 'check_connection_screen.dart';
 import 'connect_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -43,6 +44,19 @@ class SettingsScreen extends StatelessWidget {
                 trailing: Icon(Icons.chevron_right_rounded,
                     color: P.inkFaint, weight: 1.6),
                 onTap: () => _editConnection(context),
+              ),
+              PRow(
+                title: 'Check connection',
+                subtitle: 'Server, sign-in, live link',
+                dotColor: P.accent,
+                trailing: Icon(Icons.chevron_right_rounded,
+                    color: P.inkFaint, weight: 1.6),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => CheckConnectionScreen(
+                        api: api, onReconnect: onReconnect),
+                  ),
+                ),
               ),
               PRow(
                 title: 'Token',
