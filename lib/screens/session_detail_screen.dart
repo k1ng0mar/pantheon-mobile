@@ -1997,7 +1997,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             ),
             title: const Text('Team'),
           ),
-          body: TeamRunView(api: widget.api, swarmId: swarmId),
+          body: TeamRunView(
+              api: widget.api, swarmId: swarmId, leadRunId: widget.runId),
         ),
       ),
     );
