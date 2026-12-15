@@ -53,8 +53,7 @@ class SessionOverviewScreen extends StatelessWidget {
         ),
         title: const Text('Session details'),
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: ListView(
         children: [
           _detailsCard(context),
           if (run.status == 'failed')
@@ -67,7 +66,7 @@ class SessionOverviewScreen extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Overline('Timeline'),
           ),
-          Expanded(child: SessionTaskList(run: run, api: api)),
+          SizedBox(height: 420, child: SessionTaskList(run: run, api: api)),
         ],
       ),
     );
