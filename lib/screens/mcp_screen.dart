@@ -41,7 +41,7 @@ class _McpScreenState extends State<McpScreen> {
     try {
       await widget.api.setMcpServerEnabled(s.name, !s.enabled);
       if (!mounted) return;
-      toast(context, '“${s.name}” ${s.enabled ? 'disabled' : 'enabled'}.');
+      toast(context, '"${s.name}" ${s.enabled ? 'disabled' : 'enabled'}.');
       _load();
     } catch (e) {
       if (mounted) toastError(context, e);
@@ -69,7 +69,7 @@ class _McpScreenState extends State<McpScreen> {
     final ok = await confirmAction(
       context,
       title: 'Delete server?',
-      body: '“${s.name}” will be removed from its declaration file.',
+      body: '"${s.name}" will be removed from its declaration file.',
       confirmLabel: 'Delete',
       destructive: true,
     );
@@ -100,7 +100,7 @@ class _McpScreenState extends State<McpScreen> {
     try {
       await widget.api.approveMcpServer(name);
       if (!mounted) return;
-      toast(context, '“$name” approved.');
+      toast(context, '"$name" approved.');
       _load();
     } catch (e) {
       if (mounted) toastError(context, e);
@@ -183,7 +183,7 @@ class _McpScreenState extends State<McpScreen> {
                       keyboardType: TextInputType.url,
                       decoration: const InputDecoration(
                         labelText: 'URL',
-                        hintText: 'https://…',
+                        hintText: 'https://...',
                       ),
                     ),
                   ],

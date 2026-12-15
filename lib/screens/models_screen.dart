@@ -445,7 +445,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
     final text = _childBudgetCtrl.text.trim();
     if (text.isEmpty) {
       _childBudgetFocus.unfocus();
-      toast(context, 'No value entered — budget unchanged.');
+      toast(context, 'No value entered, budget unchanged.');
       return;
     }
     final value = int.tryParse(text);

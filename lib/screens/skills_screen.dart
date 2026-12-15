@@ -54,7 +54,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
       context,
       title: 'Import skill',
       label: 'Git URL',
-      hint: 'https://…',
+      hint: 'https://...',
       keyboardType: TextInputType.url,
       confirmLabel: 'Import',
     );
@@ -80,7 +80,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
     final ok = await confirmAction(
       context,
       title: 'Delete skill?',
-      body: '“${s.name}” will be removed from the pantheon scope permanently.',
+      body: '"${s.name}" will be removed from the pantheon scope permanently.',
       confirmLabel: 'Delete',
       destructive: true,
     );

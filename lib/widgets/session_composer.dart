@@ -11,7 +11,7 @@ InputDecoration sessionComposerDecoration(BuildContext context,
     {required String agentName}) {
   final themeHint = Theme.of(context).inputDecorationTheme.hintStyle;
   return InputDecoration(
-    hintText: 'Message $agentName…',
+    hintText: 'Message $agentName...',
     // Single-line placeholder only; the editable text keeps its own
     // min/max lines on the TextField.
     hintMaxLines: 1,

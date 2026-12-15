@@ -41,7 +41,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   List<({PantheonRun run, PendingInput question})> _questions = const [];
   final Set<String> _leaving = {};
 
-  /// Approvals can arrive from the dashboard, the TUI, or another
+  /// Approvals can arrive from the dashboard, the runtime, or another
   /// device while this screen sits open: re-fetch periodically so a
   /// decision can't be made against a stale list.
   Timer? _pollTimer;
@@ -106,7 +106,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   /// Refresh the list without the loading skeleton: fetch first, then
   /// swap in an already-completed future. Skipped while a decision is
   /// in flight (its completion refreshes anyway) and silent on failure
-  /// — the next tick retries and the manual refresh button stays.
+  /// the next tick retries and the manual refresh button stays.
   Future<void> _quietRefresh() async {
     if (!mounted || _busy.isNotEmpty) return;
     try {
@@ -558,7 +558,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         offset: leaving ? const Offset(0.6, 0) : Offset.zero,
         child: Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          // Nyx signature: error-colored border, uppercase kicker, pill actions.
+          // Card signature: error-colored border, uppercase kicker, pill actions.
           child: PCard(
             borderColor: P.err.withValues(alpha: 0.55),
             child: Column(

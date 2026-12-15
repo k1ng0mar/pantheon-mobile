@@ -120,7 +120,7 @@ class _LogsScreenState extends State<LogsScreen> {
       return;
     }
     final draft =
-        'This error showed up in the logs — can you take a look?\n\n```\n$line\n```';
+        'This error showed up in the logs, can you take a look?\n\n```\n$line\n```';
     Navigator.of(context).push(buildDetailRoute(
       SessionDetailScreen(api: widget.api, runId: home.id, initialDraft: draft),
     ));

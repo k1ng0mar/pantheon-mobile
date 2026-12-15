@@ -10,7 +10,7 @@ import '../widgets/new_chat_sheet.dart';
 import '../widgets/states.dart';
 import 'session_detail_screen.dart';
 
-/// Sessions: one row per conversation, Muse-style — title, last activity,
+/// Sessions: one row per conversation,, title, last activity,
 /// time, grouped by day. A session's runs (turns, tool calls, timeline)
 /// live inside the detail view.
 class SessionsScreen extends StatefulWidget {
@@ -429,7 +429,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
         final ok = await confirmAction(
           context,
           title: 'Delete session?',
-          body: '“${s.displayTitle}” will be deleted. This cannot be undone.',
+          body: '"${s.displayTitle}" will be deleted. This cannot be undone.',
           confirmLabel: 'Delete',
           destructive: true,
         );

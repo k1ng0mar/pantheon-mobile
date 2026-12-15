@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// App-level preferences: appearance + notifications.
 ///
-/// Persisted in SharedPreferences (nothing sensitive here — the auth token
+/// Persisted in SharedPreferences (nothing sensitive here, the auth token
 /// stays in [SettingsStore]'s secure storage). Appearance notifiers are
 /// merged into [appearance] so the app root rebuilds the moment a page
 /// changes a value; every setter persists before returning.
@@ -133,7 +133,7 @@ class AppPreferences {
           e.split('=').first: int.tryParse(e.split('=').last) ?? 0,
     };
     bubbleStyle.value = switch (p.getString(_kBubbleStyle)) {
-      // Legacy corner-style values were bubble variants — both become the
+      // Legacy corner-style values were bubble variants, both become the
       // Bubbles layout. Fresh installs land on Default.
       'rounded' || 'flat' || 'bubbles' => 'bubbles',
       _ => 'default',

@@ -48,7 +48,7 @@ class McpServer {
 }
 
 /// One source group from `GET /api/mcp/servers`:
-/// {"source","origin","servers":[…]}.
+/// {"source","origin","servers":[...]}.
 class McpServerGroup {
   final String source;
   final String origin;

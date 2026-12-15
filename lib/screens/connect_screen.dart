@@ -7,7 +7,7 @@ import '../theme.dart';
 import '../widgets/buttons.dart';
 
 /// First-run (and re-connect) screen: dashboard URL + token.
-/// Hero: slow-drifting gradient orbs — the fun bit.
+/// Hero: slow-drifting gradient orbs, the fun bit.
 class ConnectScreen extends StatefulWidget {
   final String initialBaseUrl;
   final String initialToken;

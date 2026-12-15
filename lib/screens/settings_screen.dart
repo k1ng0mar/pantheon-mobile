@@ -105,7 +105,7 @@ class SettingsScreen extends StatelessWidget {
                 Text('Pantheon', style: PT.rowTitle),
                 SizedBox(height: 6),
                 Text(
-                  'Mobile companion for the Pantheon agent runtime — durable runs, approvals, usage and schedules. Talks to the dashboard API over your LAN; the token never leaves your device.',
+                  'Mobile companion for the Pantheon agent runtime, durable runs, approvals, usage and schedules. Talks to the dashboard API over your LAN; the token never leaves your device.',
                   style: PT.small,
                 ),
                 SizedBox(height: 8),

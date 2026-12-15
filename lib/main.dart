@@ -276,7 +276,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   /// Poll the approvals list: keep the pending count fresh and raise an
-  /// in-app banner for newly parked approvals. Silent on failure — the
+  /// in-app banner for newly parked approvals. Silent on failure, the
   /// next tick retries.
   Future<void> _watchApprovals() async {
     try {
@@ -501,7 +501,7 @@ class _TabDef {
   const _TabDef(this.icon, this.activeIcon, this.label);
 }
 
-/// The "More" tab: Nyx-style hub for the full control plane —
+/// The More tab: hub for the full control plane ,
 /// tasks, profiles, models, memory, skills, plugins, MCP, configs,
 /// keys, logs, gateway, and app settings.
 class MoreTab extends StatelessWidget {

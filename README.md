@@ -1,4 +1,4 @@
-# Pantheon for Mobile
+# pantheon-mobile
 
 Mobile companion for the [Pantheon](https://github.com/k1ng0mar/pantheon) agent runtime.
 It talks to the Pantheon dashboard API over your LAN — runs, approvals, usage stats,
@@ -21,25 +21,24 @@ and Satoshi, from the approved 92-screen design.
 
 ## Connect it
 
-On the machine running Pantheon, expose the dashboard to your LAN:
+Start the dashboard on the machine running Pantheon:
 
-```sh
+```
 pantheon dashboard --bind 0.0.0.0 --port 7171
 ```
 
-It prints a URL with a per-instance token. In the app, enter the dashboard URL
-(use the machine's LAN IP, e.g. `http://192.168.1.10:7171` — not `localhost`)
-and paste the token. The token is stored only on your device.
-
-The app sends the token as the `x-pantheon-token` header, the same auth the web
-dashboard uses.
+Open the More tab, enter the host IP and port, then paste the dashboard
+token. The app sends it as `x-pantheon-token` on every request. Nothing is
+stored in the cloud.
 
 ## Develop
 
-Requires the Flutter SDK (3.47+ / Dart 3.13+):
+Needs Flutter 3.47 or newer.
 
-```sh
+```
 flutter pub get
+flutter analyze
+flutter test
 flutter run
 ```
 

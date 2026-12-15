@@ -201,7 +201,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: GradientButton(
-                            label: _saving ? 'Saving…' : 'Save',
+                            label: _saving ? 'Saving...' : 'Save',
                             onTap: _saving ? null : _save,
                           ),
                         ),

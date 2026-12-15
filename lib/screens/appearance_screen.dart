@@ -443,7 +443,7 @@ class _AgentProfileRowState extends State<_AgentProfileRow> {
               child: Text('Remove', style: PT.label.copyWith(color: P.warn)),
             ),
           TonalButton(
-            label: _picking ? 'Picking…' : 'Choose',
+            label: _picking ? 'Picking...' : 'Choose',
             onTap: _picking ? null : _pick,
           ),
         ],

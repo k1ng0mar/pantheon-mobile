@@ -5,6 +5,22 @@ import 'package:record/record.dart';
 
 import 'package:pantheon_mobile/widgets/voice_note_pill.dart';
 
+class _FailingRecorder extends AudioRecorder {
+  @override
+  Future<void> start(RecordConfig config, {required String path}) async {
+    throw StateError('no recorder in widget tests');
+  }
+
+  @override
+  Future<String?> stop() async => null;
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  Future<void> cancel() async {}
+}
+
 /// Widget tests for the voice-note composer pill. These exercise the
 /// pill's own states only — the record channel is mocked to throw, so
 /// recording start fails and the pill must take its fail-safe path
@@ -37,7 +53,7 @@ void main() {
   testWidgets('pill renders trash, running timer, waveform and send',
       (tester) async {
     var discarded = 0;
-    final recorder = AudioRecorder();
+    final recorder = _FailingRecorder();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -71,7 +87,7 @@ void main() {
   testWidgets('trash discards without confirmation', (tester) async {
     var discarded = 0;
     var finished = 0;
-    final recorder = AudioRecorder();
+    final recorder = _FailingRecorder();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -106,7 +122,7 @@ void main() {
       (tester) async {
     var discarded = 0;
     var finished = 0;
-    final recorder = AudioRecorder();
+    final recorder = _FailingRecorder();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(

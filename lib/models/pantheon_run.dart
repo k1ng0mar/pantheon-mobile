@@ -75,7 +75,7 @@ class TranscriptItem {
 
   /// UI-protocol items (`type: 'ui'`). The document id, the displayed
   /// revision, and the parsed document. Null on non-UI items. A
-  /// submission must use exactly this revision — never a newer one.
+  /// submission must use exactly this revision, never a newer one.
   final String? uiId;
   final int? uiRevision;
   final UiDocument? uiDocument;
