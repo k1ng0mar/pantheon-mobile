@@ -52,6 +52,19 @@ void main() {
         'claude:document-skills/pdf',
       );
       expect(
+        const SkillImportRequest(source: 'npx', value: 'vercel-labs/agent-skills')
+            .url,
+        'npx:vercel-labs/agent-skills',
+      );
+      // A pasted full command is sent as-is, not double-prefixed.
+      expect(
+        const SkillImportRequest(
+                source: 'npx',
+                value: 'npx skills add vercel-labs/agent-skills --skill pdf')
+            .url,
+        'npx skills add vercel-labs/agent-skills --skill pdf',
+      );
+      expect(
         const SkillImportRequest(source: 'url', value: 'https://a/SKILL.md').url,
         'https://a/SKILL.md',
       );
@@ -84,8 +97,8 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    // All four sources are offered.
-    for (final label in ['GitHub', 'ClawHub', 'Hermes', 'URL']) {
+    // All sources are offered.
+    for (final label in ['GitHub', 'ClawHub', 'Hermes', 'Claude', 'npx', 'URL']) {
       expect(find.text(label), findsOneWidget);
     }
 

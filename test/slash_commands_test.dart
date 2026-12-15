@@ -472,16 +472,20 @@ void main() {
       expect(host.toasts, ['Remembered.']);
     });
 
-    test('/learn creates a reusable skill, not a memory note', () async {
+    test('/learn queues an authoring turn, not a memory note', () async {
       final api = _FakeApi();
       final host = _FakeHost(api);
       await SlashCommandDispatcher(host)
           .dispatch('learn', 'always verify before claiming done');
-      // Hermes-style /learn: the lesson becomes a skill the agent can
-      // load later, not a row in a memory table.
-      expect(api.learnText, 'always verify before claiming done');
+      // Hermes-style /learn: the agent gathers sources and authors the
+      // skill itself with skill_manage, instead of writing a memory row or
+      // calling a direct create endpoint.
+      expect(host.steered, hasLength(1));
+      final prompt = host.steered.single;
+      expect(prompt, contains('skill_manage'));
+      expect(prompt, contains('always verify before claiming done'));
+      expect(api.learnText, isNull);
       expect(api.memoryText, isNull);
-      expect(host.toasts, ['Skill created: always-verify-before-claiming-done']);
     });
   });
 

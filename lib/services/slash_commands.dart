@@ -205,16 +205,12 @@ class SlashCommandDispatcher {
   }
 
   Future<void> _learn(String arg) async {
-    final text = await _argOrPrompt(arg, 'Learn');
+    final text = await _argOrPrompt(arg, 'Learn', allowEmpty: true);
     if (text == null) return;
-    try {
-      // Hermes-style /learn: the lesson becomes a reusable skill the
-      // agent can load later, not a row in a memory table.
-      final name = await host.api.learnSkill(text);
-      host.showToast('Skill created: $name');
-    } catch (e) {
-      host.showError(e);
-    }
+    // Hermes-style /learn: queue a turn that has the agent gather the
+    // sources and author the skill itself with `skill_manage`, instead of
+    // writing a memory row. An empty request means "the work we just did".
+    await host.steerSend(learnPrompt(text));
   }
 
   /// `/team <id> [task]` spawns the team (with the task when given);
@@ -482,3 +478,30 @@ class SlashCommandDispatcher {
     return trimmed;
   }
 }
+
+/// Prompt the `/learn` command sends as a turn. It tells the agent to gather
+/// the sources, check for an existing skill, and author it with
+/// `skill_manage`. An empty request learns from the current conversation.
+String learnPrompt(String request) {
+  final req = request.trim().isEmpty
+      ? 'the work we just did in this conversation: review the steps and '
+          'distill them into a reusable skill'
+      : request.trim();
+  return '''
+[/learn] Turn the request below into a reusable skill and save it with skill_manage. This is a skill, not a memory note.
+
+THE REQUEST:
+$req
+
+The request may mix sources (files, directories, URLs, pasted notes, "what we just did") with requirements (what to focus on, what to skip, naming). Every part matters. If a source is large, map its sections first instead of reading it whole.
+
+Do this:
+1. Gather each source with the tools you have: read_file and list_dir for local paths, shell for anything else local, web_search for the open web, and the conversation so far for "what we just did". Do not stall if scope is fuzzy; pick a reasonable one and note it.
+2. If skills_list is registered, check it for a skill that already covers this. If one exists, read it with skill_read and extend it with skill_manage action="patch". Only create a new skill when nothing fits.
+3. Author it with skill_manage: action="create" with name (a lowercase slug, words joined by -), description (one line), and content (the markdown body, no frontmatter). Put long reference material in files with action="write_file" (path like references/topic.md) and point SKILL.md at them. Add helper scripts under scripts/ the same way.
+4. Keep SKILL.md tight and scannable: the steps, decision rules, pitfalls, real commands. No preamble, no re-paste of source docs.
+5. Apply every requirement in the request: focus, scope, naming.
+
+When done, reply with the skill name, its one-line description, and any reference files you wrote.''';
+}
+

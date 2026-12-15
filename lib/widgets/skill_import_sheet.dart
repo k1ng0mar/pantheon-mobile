@@ -10,7 +10,7 @@ import 'states.dart';
 /// uploaded, everything else as a `{url}` (registry schemes carry their
 /// prefix).
 class SkillImportRequest {
-  final String source; // repo | clawhub | hermes | claude | url | file
+  final String source; // repo | clawhub | hermes | claude | npx | url | file
   final String value;
   final String? subpath;
   final List<int>? fileBytes;
@@ -30,6 +30,9 @@ class SkillImportRequest {
         'clawhub' => 'clawhub:$value',
         'hermes' => 'hermes:$value',
         'claude' => 'claude:$value',
+        // Accept a pasted `npx skills add ...` command as-is, or a bare
+        // owner/repo with the npx: scheme.
+        'npx' => value.trimLeft().startsWith('npx') ? value : 'npx:$value',
         _ => value,
       };
 
@@ -42,6 +45,8 @@ class SkillImportRequest {
           'Pantheon will fetch the Hermes skill at "$value" and install it.',
         'claude' =>
           'Pantheon will fetch the Claude skill at "$value" and install it.',
+        'npx' =>
+          'Pantheon will resolve the GitHub repo behind this npx source and install its skills.',
         'file' => 'Pantheon will install the skill from "$value".',
         _ => 'Pantheon will fetch $value and install the SKILL.md.',
       };
@@ -73,6 +78,12 @@ const _sources = <({String id, String label, String field, String hint})>[
     label: 'Claude',
     field: 'Skill path',
     hint: 'document-skills/pdf',
+  ),
+  (
+    id: 'npx',
+    label: 'npx',
+    field: 'npx source',
+    hint: 'npx skills add owner/repo --skill name',
   ),
   (
     id: 'url',
