@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'models/models.dart';
 import 'screens/activity_screen.dart';
+import 'screens/app_lock_screen.dart';
 import 'screens/appearance_screen.dart';
 import 'screens/approvals_screen.dart';
 import 'screens/browser_screen.dart';
+import 'screens/capabilities_screen.dart';
 import 'screens/check_connection_screen.dart';
 import 'screens/command_palette_screen.dart';
 import 'screens/config_screen.dart';
@@ -29,15 +32,19 @@ import 'screens/nightly_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/oauth_screen.dart';
 import 'screens/plugins_screen.dart';
+import 'screens/privacy_screen.dart';
 import 'screens/profiles_screen.dart';
 import 'screens/sessions_screen.dart';
 import 'screens/schedule_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/share_inbox_screen.dart';
 import 'screens/skills_screen.dart';
 import 'screens/stats_screen.dart';
 import 'screens/swarm_screen.dart';
 import 'screens/voice_settings_screen.dart';
+import 'services/app_lock.dart';
 import 'services/app_preferences.dart';
+import 'services/native_bridge.dart';
 import 'services/notification_service.dart';
 import 'services/pantheon_api.dart';
 import 'services/settings_store.dart';
@@ -58,8 +65,14 @@ class PantheonApp extends StatefulWidget {
   State<PantheonApp> createState() => _PantheonAppState();
 }
 
-class _PantheonAppState extends State<PantheonApp> {
+class _PantheonAppState extends State<PantheonApp>
+    with WidgetsBindingObserver {
   final _navigatorKey = GlobalKey<NavigatorState>();
+
+  /// App-lock gate: locked on launch and after backgrounding whenever
+  /// a PIN is set. Unlocking clears it for this foregrounding only.
+  bool _locked = false;
+  bool _backgrounded = false;
   final _store = SettingsStore();
   final _prefs = AppPreferences.instance;
   ConnectionSettings? _settings;
@@ -68,12 +81,27 @@ class _PantheonAppState extends State<PantheonApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _prefs.appearance.addListener(_onAppearanceChanged);
     _boot();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _backgrounded = true;
+    } else if (state == AppLifecycleState.resumed && _backgrounded) {
+      _backgrounded = false;
+      if (AppLock.instance.enabled.value && !_locked) {
+        setState(() => _locked = true);
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _prefs.appearance.removeListener(_onAppearanceChanged);
     super.dispose();
   }
@@ -85,6 +113,10 @@ class _PantheonAppState extends State<PantheonApp> {
   Future<void> _boot() async {
     final s = await _store.load();
     await _prefs.init();
+    await AppLock.instance.init();
+    if (AppLock.instance.enabled.value && mounted) {
+      setState(() => _locked = true);
+    }
     // Brief branded beat so the splash reads as intentional, not a flash.
     await Future.delayed(const Duration(milliseconds: 600));
     if (mounted) {
@@ -185,7 +217,17 @@ class _PantheonAppState extends State<PantheonApp> {
         return MediaQuery(
           data: mq.copyWith(
               textScaler: TextScaler.linear(_prefs.textScale.value)),
-          child: child!,
+          child: Stack(
+            children: [
+              child!,
+              if (_locked)
+                Positioned.fill(
+                  child: AppLockScreen(
+                    onUnlocked: () => setState(() => _locked = false),
+                  ),
+                ),
+            ],
+          ),
         );
       },
       home: _loading
@@ -295,6 +337,7 @@ class _MainShellState extends State<MainShell> {
   /// the More hub) isn't open. First poll seeds the seen set; later
   /// polls banner only for newly parked approvals.
   Timer? _approvalWatch;
+  StreamSubscription<SharedPayload>? _shareSub;
   final Set<String> _seenApprovalIds = {};
   bool _approvalWatchSeeded = false;
 
@@ -317,6 +360,23 @@ class _MainShellState extends State<MainShell> {
     });
     _watchApprovals();
     _watchBackgroundEvents();
+    // Share target: a cold-start share and warm shares both land in
+    // the share inbox, where the user picks the destination session.
+    _shareSub = NativeBridge.instance.shares.listen(_openShareInbox);
+    NativeBridge.instance.initialShare().then((payload) {
+      if (payload != null && mounted) _openShareInbox(payload);
+    });
+  }
+
+  void _openShareInbox(SharedPayload payload) {
+    if (!mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ShareInboxScreen(
+        api: _api,
+        payload: payload,
+        pendingApprovals: _pendingApprovals,
+      ),
+    ));
   }
 
   @override
@@ -341,6 +401,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void dispose() {
     _approvalWatch?.cancel();
+    _shareSub?.cancel();
     _pendingApprovals.dispose();
     super.dispose();
   }
@@ -378,6 +439,13 @@ class _MainShellState extends State<MainShell> {
             title: 'Approval needed',
             body: '${a.displayRun} is parked waiting for your decision.',
             sessionId: a.runId.isNotEmpty ? a.runId : null,
+            onApprove: () => _decideFromBanner(a, true),
+            onDeny: () => _decideFromBanner(a, false),
+            onOpen: () {
+              Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => ApprovalsScreen(
+                      api: _api, pendingApprovals: _pendingApprovals)));
+            },
             onTap: () {
               InAppBanner.dismiss();
               Navigator.of(context).push(MaterialPageRoute(
@@ -388,6 +456,20 @@ class _MainShellState extends State<MainShell> {
         }
       }
     } catch (_) {}
+  }
+
+  /// Banner Approve/Deny: decide in place (once-tier when offered),
+  /// then refresh the badge from the server list.
+  Future<void> _decideFromBanner(Approval a, bool grant) async {
+    try {
+      await _api.decideApproval(a.id, grant,
+          mode: grant && a.availableTiers.contains('once') ? 'once' : null);
+      _seenApprovalIds.remove(a.id);
+      await _watchApprovals();
+    } catch (_) {
+      // The approval still waits in the inbox; the next poll banners
+      // nothing new, and Waiting shows the real state.
+    }
   }
 
   /// Scheduled results and nightly reports: poll the jobs list and
@@ -859,6 +941,14 @@ class MoreTab extends StatelessWidget {
           const SizedBox(height: 12),
           _hubCard(
             context,
+            icon: Icons.extension_outlined,
+            title: 'Capabilities',
+            subtitle: 'Skills, plugins and MCP, searched together',
+            onTap: () => _push(context, CapabilitiesScreen(api: api)),
+          ),
+          const SizedBox(height: 12),
+          _hubCard(
+            context,
             icon: Icons.web_asset_outlined,
             title: 'Browser',
             subtitle: 'Live session stream and take-control',
@@ -976,7 +1066,7 @@ class MoreTab extends StatelessWidget {
             icon: Icons.lock_outline_rounded,
             title: 'Privacy and this device',
             subtitle: 'Sharing choices, nothing sent yet',
-            onTap: () => _push(context, DeviceSharingScreen(api: api)),
+            onTap: () => _push(context, PrivacyScreen(api: api)),
           ),
           const SizedBox(height: 12),
           _hubCard(
