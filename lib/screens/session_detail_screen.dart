@@ -18,11 +18,15 @@ import '../services/app_preferences.dart';
 import '../services/notification_service.dart';
 import '../services/pantheon_api.dart';
 import '../services/slash_commands.dart';
+import '../services/surface_api.dart';
 import '../theme.dart';
 import '../widgets/active_profile_avatar.dart';
 import '../widgets/approval_actions.dart';
 import '../widgets/approval_detail.dart';
 import '../widgets/buttons.dart';
+import '../widgets/chat_markdown.dart';
+import '../widgets/commit_sheet.dart';
+import '../widgets/context_sheet.dart';
 import '../widgets/chat_composer.dart';
 import '../widgets/chips.dart';
 import '../widgets/export_sheet.dart';
@@ -38,6 +42,12 @@ import '../widgets/todos_sheet.dart';
 import '../widgets/ui_components.dart';
 import '../widgets/voice_note_pill.dart';
 import 'activity_screen.dart';
+import 'command_palette_screen.dart';
+import 'config_screen.dart';
+import 'health_screen.dart';
+import 'models_screen.dart';
+import 'voice_screen.dart';
+import 'voice_settings_screen.dart';
 import 'agent_activity_screen.dart';
 import 'approvals_screen.dart';
 import 'experts_screen.dart';
@@ -214,6 +224,17 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// config resolves (best-effort, the label never blocks the chat).
   String _agentName = 'Pantheon';
 
+  /// Known context limit for the current provider/model, from
+  /// `GET /api/models`. Null = the backend does not know it.
+  int? _contextLimit;
+  String? _contextLimitKey;
+
+  /// Locally remembered pinned message ids (the backend stores pins
+  /// but does not surface them in run detail yet).
+  final Set<String> _pinnedMessages = {};
+
+  bool _retryingTurn = false;
+
   /// True while a finished voice note is being transcribed.
   bool _transcribing = false;
 
@@ -289,7 +310,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       _composer.text = widget.initialDraft!;
     }
     _composer.addListener(_onComposerChanged);
+    ChatMarkdown.imageBaseUrl = widget.api.baseUrl;
+    ChatMarkdown.imageToken = widget.api.token;
     _loadVotes();
+    _loadPinnedMessages();
     _load(initial: true);
     _loadSlashCommands();
   }
@@ -378,6 +402,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       });
       _syncPolling(run.status);
       _syncLiveClock(run.status);
+      _resolveContextLimit();
       if (initial) _jumpToBottom();
     } catch (e) {
       if (!mounted) return;
@@ -436,6 +461,160 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       if (name != null && name.isNotEmpty) return name;
     } catch (_) {}
     return 'Pantheon';
+  }
+
+
+  /// Resolve the context limit once per provider/model pair. The
+  /// catalog endpoint does live discovery, so never call it per poll.
+  Future<void> _resolveContextLimit() async {
+    try {
+      final doc = await widget.api.getConfig();
+      final m = doc.values['model'];
+      if (m is! Map) return;
+      final provider = m['provider']?.toString() ?? '';
+      final model = m['model']?.toString() ?? '';
+      final key = '$provider/$model';
+      if (key == _contextLimitKey) return;
+      _contextLimitKey = key;
+      final limit = await widget.api.contextLimitFor(provider, model);
+      if (mounted) setState(() => _contextLimit = limit);
+    } catch (_) {
+      // Unknown limit: the meter shows reported tokens only.
+    }
+  }
+
+  Future<void> _loadPinnedMessages() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final saved = sp.getStringList('pinned_msgs_${widget.runId}') ?? [];
+      if (mounted && saved.isNotEmpty) {
+        setState(() => _pinnedMessages.addAll(saved));
+      }
+    } catch (_) {}
+  }
+
+  void _openVoice() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => VoiceScreen(api: widget.api)),
+    );
+  }
+
+  void _openPalette() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CommandPaletteScreen(
+          api: widget.api,
+          pendingApprovals: widget.pendingApprovals,
+          onRunCommand: (cmd) => _runSlash(cmd),
+          settings: [
+            PaletteSetting(
+              title: 'Models',
+              subtitle: 'Provider, fallbacks, approval mode, keys',
+              icon: Icons.smart_toy_outlined,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => ModelsScreen(api: widget.api))),
+            ),
+            PaletteSetting(
+              title: 'Voice',
+              subtitle: 'Live mode, STT and TTS providers',
+              icon: Icons.mic_outlined,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => VoiceSettingsScreen(api: widget.api))),
+            ),
+            PaletteSetting(
+              title: 'Health',
+              subtitle: 'System status and diagnostics',
+              icon: Icons.monitor_heart_outlined,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => HealthScreen(api: widget.api))),
+            ),
+            PaletteSetting(
+              title: 'Configs',
+              subtitle: 'config.toml editor and schema',
+              icon: Icons.tune_rounded,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => ConfigScreen(api: widget.api))),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openCommitSheet() {
+    showCommitSheet(
+      context,
+      api: widget.api,
+      onSendMessage: _sendPlain,
+      transcriptTexts: [for (final m in _messages) m.content],
+    );
+  }
+
+  /// Send a composed message (commit request) without touching the
+  /// composer draft. Queues behind a live turn instead of failing.
+  Future<void> _sendPlain(String text) async {
+    final run = _run;
+    if (run == null) throw StateError('Session not loaded yet.');
+    final optimistic = TranscriptItem(
+        type: 'message',
+        role: 'user',
+        content: text,
+        tsMs: DateTime.now().millisecondsSinceEpoch);
+    _addOptimistic(optimistic);
+    _animateToBottom();
+    try {
+      final result = await widget.api.sendRunMessage(run.id, text,
+          queue: _isLive(run.status));
+      if (result.queued && mounted) {
+        toast(context, 'Queued, sends when the turn settles.');
+      }
+      _ensurePolling();
+      await _pollOnce();
+    } catch (e) {
+      if (mounted) _removeOptimistic(optimistic);
+      rethrow;
+    }
+  }
+
+  /// Retry the last turn on a failed run (`POST /api/runs/:id/retry`).
+  Future<void> _retryTurn() async {
+    if (_retryingTurn) return;
+    setState(() => _retryingTurn = true);
+    try {
+      await widget.api.retryRun(widget.runId);
+      if (!mounted) return;
+      toast(context, 'Retrying the last turn.');
+      _ensurePolling();
+      await _pollOnce();
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _retryingTurn = false);
+    }
+  }
+
+  Future<void> _continueTurn() async {
+    try {
+      await widget.api.continueTurn(widget.runId);
+      if (!mounted) return;
+      toast(context, 'Continuing from where it left off.');
+      _ensurePolling();
+      await _pollOnce();
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  void _openContextSheet() {
+    final run = _run;
+    if (run == null) return;
+    showContextSheet(
+      context,
+      run: run,
+      contextLimit: _contextLimit,
+      compacting: _compressing,
+      onCompact: _slashCompress,
+    );
   }
 
   Future<void> _refreshRunApprovals() async {
@@ -1719,6 +1898,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         ),
         actions: [
           IconButton(
+            icon: Icon(Icons.mic_none_rounded, color: P.ink, weight: 1.6),
+            tooltip: 'Live voice',
+            onPressed: _openVoice,
+          ),
+          IconButton(
             icon: Icon(Icons.edit_square, color: P.ink, weight: 1.6),
             tooltip: 'New chat',
             onPressed: () =>
@@ -1846,6 +2030,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             _approvalBanner(),
           if (run != null && run.queuedMessages.isNotEmpty)
             _queueSection(run.queuedMessages),
+          if (run != null && run.status == 'failed') _failedTurnBanner(),
           if (_findOpen) _findBar(),
           _SlashSuggestions(
               controller: _composer, onPick: _pickSlash, commands: _slashList),
@@ -1905,12 +2090,90 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
+
+  /// Context meter chip above the composer: reported tokens, percent
+  /// when the model limit is known, tap for the breakdown sheet.
+  Widget _contextChip() {
+    final run = _run!;
+    final used = run.contextTokens.total;
+    final limit = _contextLimit;
+    final pct = (limit != null && limit > 0)
+        ? ' · ${(used / limit * 100).clamp(0, 999).round()}%'
+        : '';
+    return Row(
+      children: [
+        GestureDetector(
+          onTap: _openContextSheet,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              color: P.tonal,
+              border: Border.all(color: P.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.data_usage_rounded, size: 14, color: P.accent),
+                const SizedBox(width: 6),
+                Text(
+                  limit != null
+                      ? '${fmtTokens(used)} / ${fmtTokens(limit)}$pct'
+                      : '${fmtTokens(used)} tokens',
+                  style: PT.meta.copyWith(color: P.inkSecondary),
+                ),
+                const SizedBox(width: 4),
+                Icon(Icons.expand_more_rounded,
+                    size: 15, color: P.inkFaint),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Failed turn: Retry replays the last user message server-side,
+  /// Continue resumes from the partial response. Both are real routes.
+  Widget _failedTurnBanner() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: P.err.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(P.r16),
+        border: Border.all(color: P.err.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, size: 18, color: P.err),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('The last turn failed',
+                    style: PT.label.copyWith(color: P.err)),
+                Text('Retry it, or continue from the partial reply.',
+                    style: PT.small),
+              ],
+            ),
+          ),
+          _failedAction(_retryingTurn ? 'Retrying...' : 'Retry turn',
+              _retryingTurn ? () {} : _retryTurn),
+          const SizedBox(width: 10),
+          _failedAction('Continue', _continueTurn),
+        ],
+      ),
+    );
+  }
+
   /// A send that did not land: the bubble, marked, with Resend/Edit.
-  Widget _failedBubble(TranscriptItem t) {
+  Widget _failedBubble(TranscriptItem t, {int? index}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        _bubble(t),
+        _bubble(t, index: index),
         Padding(
           padding: const EdgeInsets.only(bottom: 10, right: 2),
           child: Row(
@@ -2385,7 +2648,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         rows.add(StaggerItem(
             index: i,
             child: _keyedBubble(i,
-                _failedSends.containsKey(t) ? _failedBubble(t) : _bubble(t))));
+                _failedSends.containsKey(t) ? _failedBubble(t, index: i) : _bubble(t, index: i))));
         i++;
         continue;
       }
@@ -2404,10 +2667,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         if (t.content.trim().isNotEmpty) {
           flushThoughts();
           rows.add(StaggerItem(
-              index: i, child: _keyedBubble(i, _bubble(_stripToolCalls(t)))));
+              index: i, child: _keyedBubble(i, _bubble(_stripToolCalls(t), index: i))));
           if (turnElapsed.containsKey(i)) {
             rows.add(StaggerItem(
-                index: i, child: _turnFooter(_messages[i], turnElapsed[i])));
+                index: i, child: _turnFooter(_messages[i], turnElapsed[i], i)));
           }
         }
         thoughtItems.add(t);
@@ -2422,10 +2685,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         continue;
       }
       flushThoughts();
-      rows.add(StaggerItem(index: i, child: _keyedBubble(i, _bubble(t))));
+      rows.add(StaggerItem(index: i, child: _keyedBubble(i, _bubble(t, index: i))));
       if (turnElapsed.containsKey(i)) {
         rows.add(StaggerItem(
-            index: i, child: _turnFooter(_messages[i], turnElapsed[i])));
+            index: i, child: _turnFooter(_messages[i], turnElapsed[i], i)));
       }
       i++;
     }
@@ -2674,7 +2937,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// Copy goes to the clipboard, Share opens the export sheet with
   /// that message's markdown, thumbs up/down are local-only persisted
   /// toggles (no backend endpoint).
-  Widget _turnFooter(TranscriptItem t, int? elapsedMs) {
+  Widget _turnFooter(TranscriptItem t, int? elapsedMs, int index) {
     final vote = _votes[_voteKey(t.content)];
     return Padding(
       padding: const EdgeInsets.only(top: 2, bottom: 12),
@@ -2699,6 +2962,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             () => _toggleVote(t, -1),
             active: vote == -1,
           ),
+          _footerBtn(Icons.more_horiz_rounded, 'Message actions',
+              () => _messageActions(t, index)),
         ],
       ),
     );
@@ -2793,6 +3058,225 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       _run?.displayTitle ?? 'Message',
       utf8.encode(t.content),
     );
+  }
+
+
+  /// Message action sheet: copy, branch/fork from here, save to
+  /// memory, retry with another model, edit and resubmit (user
+  /// messages), continue (assistant), pin/unpin. Every action rides
+  /// an existing backend route.
+  Future<void> _messageActions(TranscriptItem t, int index) async {
+    final isUser = t.role == 'user';
+    final pinId = messagePinId(index, t.content);
+    final pinned = _pinnedMessages.contains(pinId);
+    final action = await showPSheet<String>(
+      context,
+      SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Text(isUser ? 'Your message' : 'Message',
+                  style: PT.sectionTitle),
+              const SizedBox(height: 4),
+              Text(t.content,
+                  style: PT.small.copyWith(color: P.inkSecondary),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 12),
+              _actionRow(Icons.copy_rounded, 'Copy', 'copy'),
+              _actionRow(Icons.alt_route_rounded, 'Branch from here',
+                  'branch',
+                  subtitle: 'Forks this thread, original stays intact'),
+              _actionRow(Icons.psychology_outlined, 'Save to memory',
+                  'memory'),
+              _actionRow(Icons.smart_toy_outlined,
+                  'Retry with another model', 'retry-model'),
+              if (isUser)
+                _actionRow(Icons.edit_outlined, 'Edit and resubmit',
+                    'edit',
+                    subtitle:
+                        'Rewinds to this turn, later messages go away'),
+              if (!isUser)
+                _actionRow(Icons.play_arrow_rounded, 'Continue',
+                    'continue',
+                    subtitle: 'Resume from this partial reply'),
+              _actionRow(
+                  pinned
+                      ? Icons.push_pin_rounded
+                      : Icons.push_pin_outlined,
+                  pinned ? 'Unpin message' : 'Pin message',
+                  'pin'),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case 'copy':
+        _copyMessage(t);
+      case 'branch':
+        await _branchFrom(index);
+      case 'memory':
+        await _saveToMemory(t);
+      case 'retry-model':
+        await _retryWithModel();
+      case 'edit':
+        await _editResubmit(t, index);
+      case 'continue':
+        await _continueTurn();
+      case 'pin':
+        await _togglePinMessage(t, index);
+    }
+  }
+
+  Widget _actionRow(IconData icon, String label, String value,
+      {String? subtitle}) {
+    return InkWell(
+      onTap: () => Navigator.pop(context, value),
+      borderRadius: BorderRadius.circular(P.r12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: P.accent, weight: 1.6),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: PT.rowTitle),
+                  if (subtitle != null)
+                    Text(subtitle,
+                        style: PT.meta.copyWith(color: P.inkFaint)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _branchFrom(int index) async {
+    final turn = userTurnForIndex(_messages, index);
+    if (turn == null) {
+      toast(context, 'Nothing to branch from yet.');
+      return;
+    }
+    try {
+      final forked = await widget.api.forkRun(widget.runId, turn: turn);
+      if (!mounted) return;
+      toast(context, 'Branched at turn $turn.');
+      _openRun(forked.id);
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  Future<void> _saveToMemory(TranscriptItem t) async {
+    try {
+      await widget.api.addMemory(text: t.content);
+      if (mounted) toast(context, 'Saved to memory.');
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  /// Pick another model, switch the default to it, retry the last
+  /// turn. The switch is global (same as /model), said out loud.
+  Future<void> _retryWithModel() async {
+    final picked = await showModelPickerSheet(context, widget.api,
+        title: 'Retry with another model');
+    if (picked == null || !mounted) return;
+    final ok = await confirmAction(
+      context,
+      title: 'Switch and retry?',
+      body: 'The default model becomes ${picked.provider} · '
+          '${picked.model} (global, like /model), then the last turn '
+          'retries on it.',
+      confirmLabel: 'Switch and retry',
+    );
+    if (!ok || !mounted) return;
+    try {
+      await widget.api.putConfig({
+        'model.provider': picked.provider,
+        'model.model': picked.model,
+      });
+      await _load();
+      await _retryTurn();
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  Future<void> _editResubmit(TranscriptItem t, int index) async {
+    final turn = userTurnForIndex(_messages, index);
+    final run = _run;
+    if (turn == null || run == null) return;
+    final turnId = turnIdForUserTurn(run.timeline, turn);
+    if (turnId == null) {
+      toast(context,
+          'This server does not expose the turn id needed to edit here.');
+      return;
+    }
+    final edited = await promptText(context,
+        title: 'Edit and resubmit',
+        initial: t.content,
+        maxLines: 6,
+        confirmLabel: 'Resubmit');
+    if (edited == null || edited.trim().isEmpty || !mounted) return;
+    if (edited.trim() == t.content.trim()) {
+      toast(context, 'Nothing changed.');
+      return;
+    }
+    final ok = await confirmAction(
+      context,
+      title: 'Rewind and resubmit?',
+      body: 'Everything after this message is dropped from the '
+          'conversation and the edited text runs as a new turn.',
+      confirmLabel: 'Rewind and resubmit',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await widget.api.editResubmit(widget.runId, turnId, edited.trim());
+      if (!mounted) return;
+      toast(context, 'Resubmitted.');
+      _ensurePolling();
+      await _load();
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  Future<void> _togglePinMessage(TranscriptItem t, int index) async {
+    final pinId = messagePinId(index, t.content);
+    final pinned = !_pinnedMessages.contains(pinId);
+    try {
+      await widget.api.pinMessage(widget.runId, pinId, pinned);
+      if (!mounted) return;
+      setState(() {
+        if (pinned) {
+          _pinnedMessages.add(pinId);
+        } else {
+          _pinnedMessages.remove(pinId);
+        }
+      });
+      try {
+        final sp = await SharedPreferences.getInstance();
+        await sp.setStringList(
+            'pinned_msgs_${widget.runId}', _pinnedMessages.toList());
+      } catch (_) {}
+      if (mounted) toast(context, pinned ? 'Pinned.' : 'Unpinned.');
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
   }
 
   /// Assistant message copy without its tool calls, so the text renders
@@ -3028,6 +3512,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// Rows staged between the transcript and the composer pill.
   Widget? _composerAbove() {
     final rows = <Widget>[
+      if (_run != null) _contextChip(),
       if (_attachedName != null) _attachedChip(),
       if (_compressing) _compressingRow(),
       if (_attachments.isNotEmpty) _attachmentChips(),
@@ -3199,6 +3684,36 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                           opt['provider'] == provider && opt['model'] == model,
                       onTap: () => applyModel(opt),
                     ),
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showModelPickerSheet(
+                        context,
+                        widget.api,
+                        title: 'Choose a model',
+                        currentProvider: provider,
+                        currentModel: model,
+                      );
+                      if (picked != null) {
+                        await applyModel({
+                          'provider': picked.provider,
+                          'model': picked.model,
+                        });
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        children: [
+                          Icon(Icons.search_rounded,
+                              size: 18, color: P.accent),
+                          const SizedBox(width: 8),
+                          Text('Browse all models',
+                              style: PT.body.copyWith(
+                                  fontSize: 14, color: P.accent)),
+                        ],
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   Text('Reasoning effort', style: PT.rowTitle),
                   const SizedBox(height: 8),
@@ -3304,7 +3819,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                             width: 1),
                       ),
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Column(
+                      child: SingleChildScrollView(
+                        child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -3319,6 +3835,25 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                           ),
                           _popRow(ctx, Icons.ios_share_rounded, 'Share',
                               () => _shareSession()),
+                          _popRow(ctx, Icons.edit_outlined, 'Rename',
+                              () => _slashTitle('')),
+                          _popRow(ctx, Icons.alt_route_rounded,
+                              'Fork session', () => _slashFork('')),
+                          _popRow(ctx, Icons.compress_rounded,
+                              'Compact context', () => _slashCompress()),
+                          _popRow(ctx, Icons.data_usage_rounded,
+                              'Context window', _openContextSheet),
+                          _popRow(ctx, Icons.info_outline_rounded,
+                              'Session info', _openTimeline),
+                          _popRow(ctx, Icons.mic_none_rounded,
+                              'Live voice', _openVoice),
+                          _popRow(ctx, Icons.search_rounded,
+                              'Search and commands', _openPalette),
+                          _popRow(ctx, Icons.commit_rounded,
+                              'Review and commit', _openCommitSheet),
+                          if (run?.status == 'failed')
+                            _popRow(ctx, Icons.replay_rounded,
+                                'Retry turn', () => _retryTurn()),
                           _popRow(
                             ctx,
                             run?.pinned == true
@@ -3393,6 +3928,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                             destructive: true,
                           ),
                         ],
+                        ),
                       ),
                     ),
                   ),
@@ -4360,7 +4896,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     if (AppPreferences.instance.hapticsEnabled.value) feedback();
   }
 
-  Widget _bubble(TranscriptItem t) {
+  Widget _bubble(TranscriptItem t, {int? index}) {
     final prefs = AppPreferences.instance;
     // Chat layout: 'default' = assistant runs full-bleed, user in bubbles;
     // 'bubbles' = iOS-style bubbles on both sides.
@@ -4396,7 +4932,32 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         isBusy: _run != null &&
             (_run!.status == 'running' || _run!.status == 'paused'),
       );
-      final body = <Widget>[msg];
+      final plainText =
+          isUser ? t.content.replaceFirst(_attachmentBlock, '') : t.content;
+      final Widget rendered = (isUser && PastedTextChip.shouldCollapse(plainText))
+          ? PastedTextChip(text: plainText, onDark: true, child: msg)
+          : msg;
+      final pinned = index != null &&
+          _pinnedMessages.contains(messagePinId(index, t.content));
+      final body = <Widget>[
+        if (pinned)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.push_pin_rounded,
+                    size: 12, color: isUser ? Colors.white70 : P.accent),
+                const SizedBox(width: 4),
+                Text('Pinned',
+                    style: PT.meta.copyWith(
+                        color: isUser ? Colors.white70 : P.accent,
+                        fontSize: 11)),
+              ],
+            ),
+          ),
+        rendered,
+      ];
       if (sentAtts.isNotEmpty) body.add(_sentAttachmentGrid(sentAtts));
       final header = Padding(
         padding: const EdgeInsets.only(bottom: 6),
@@ -4462,6 +5023,19 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           ),
         );
       }
+    }
+
+    // Long-press opens the message action sheet (copy, branch, save
+    // to memory, retry with another model, edit, continue, pin).
+    if (index != null && (t.role == 'user' || t.role == 'assistant')) {
+      final inner = core;
+      core = GestureDetector(
+        onLongPress: () {
+          _haptic(HapticFeedback.mediumImpact);
+          _messageActions(t, index);
+        },
+        child: inner,
+      );
     }
 
     // Optional per-message timestamp (only when the item carries one ,
