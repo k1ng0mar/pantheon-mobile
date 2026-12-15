@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
 import '../services/app_preferences.dart';
+import '../services/native_bridge.dart';
 import '../services/notification_service.dart';
 import '../services/pantheon_api.dart';
 import '../services/slash_commands.dart';
@@ -45,6 +47,7 @@ import 'activity_screen.dart';
 import 'command_palette_screen.dart';
 import 'config_screen.dart';
 import 'health_screen.dart';
+import 'keys_screen.dart';
 import 'models_screen.dart';
 import 'voice_screen.dart';
 import 'voice_settings_screen.dart';
@@ -235,6 +238,14 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
 
   bool _retryingTurn = false;
 
+  /// Pending ideas from `GET /api/ideas`, offered as suggested
+  /// replies when the session is settled. Only real pending ideas;
+  /// empty (or a failed fetch) renders nothing.
+  List<Idea> _suggestedIdeas = const [];
+
+  /// Session todos behind the plan card (`GET /api/runs/:id/todos`).
+  List<TodoItem> _todos = const [];
+
   /// True while a finished voice note is being transcribed.
   bool _transcribing = false;
 
@@ -316,6 +327,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     _loadPinnedMessages();
     _load(initial: true);
     _loadSlashCommands();
+    _loadSuggestions();
   }
 
   /// Chat command catalog: the backend registry (`surface=chat`) merged
@@ -402,6 +414,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       });
       _syncPolling(run.status);
       _syncLiveClock(run.status);
+      unawaited(_loadTodos());
       _resolveContextLimit();
       if (initial) _jumpToBottom();
     } catch (e) {
@@ -489,6 +502,24 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       if (mounted && saved.isNotEmpty) {
         setState(() => _pinnedMessages.addAll(saved));
       }
+    } catch (_) {}
+  }
+
+  Future<void> _loadSuggestions() async {
+    try {
+      final ideas = await widget.api.ideas();
+      if (!mounted) return;
+      setState(() =>
+          _suggestedIdeas = ideas.where((i) => i.isPending).take(3).toList());
+    } catch (_) {
+      // No suggestions is a fine state; never block the chat on ideas.
+    }
+  }
+
+  Future<void> _loadTodos() async {
+    try {
+      final todos = await widget.api.getTodos(widget.runId);
+      if (mounted) setState(() => _todos = todos);
     } catch (_) {}
   }
 
@@ -2030,7 +2061,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           if (run != null && run.queuedMessages.isNotEmpty)
             _queueSection(run.queuedMessages),
           if (run != null && run.status == 'failed') _failedTurnBanner(),
+          if (_todos.isNotEmpty) _planCard(),
           if (_findOpen) _findBar(),
+          if (run != null && !_isLive(run.status)) _suggestedReplies(),
           _SlashSuggestions(
               controller: _composer, onPick: _pickSlash, commands: _slashList),
           _composerBar(),
@@ -2130,36 +2163,206 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
-  /// Failed turn: Retry replays the last user message server-side,
-  /// Continue resumes from the partial response. Both are real routes.
+  /// Failed turn, classified from the backend's own error text:
+  /// provider-key, model-unavailable and rate-limited failures get
+  /// their own card and fix action; anything else is the generic
+  /// retry/continue card. Retry replays the last user message
+  /// server-side, Continue resumes from the partial response.
   Widget _failedTurnBanner() {
+    return TurnErrorCard(
+      message: _lastErrorText(),
+      retrying: _retryingTurn,
+      onRetry: _retryTurn,
+      onContinue: _continueTurn,
+      onFixKeys: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => KeysScreen(api: widget.api))),
+      onPickModel: _openConfigSheet,
+    );
+  }
+
+  /// The backend's words for the failure: the newest timeline
+  /// run_failed detail, else the last assistant/tool transcript text.
+  /// Empty when neither exists (the card stays generic).
+  String _lastErrorText() {
+    final run = _run;
+    if (run != null) {
+      for (final e in run.timeline.reversed) {
+        if (e.kind == 'run_failed' &&
+            e.detail != null &&
+            e.detail!.trim().isNotEmpty) {
+          return e.detail!.trim();
+        }
+      }
+    }
+    for (final t in _messages.reversed) {
+      if ((t.role == 'assistant' || t.role == 'tool') &&
+          t.content.trim().isNotEmpty) {
+        return t.content.trim();
+      }
+    }
+    return '';
+  }
+
+  /// Plan card from the session todos: x of y done with a progress
+  /// bar, the current step named, a pace-based ETA only while live
+  /// with at least one step done (labelled an estimate), Steer and
+  /// Stop plan while a turn is running.
+  Widget _planCard() {
+    final total = _todos.length;
+    final done = _todos.where((t) => t.done).length;
+    final current = _todos.where((t) => t.status == 'in_progress').firstOrNull ??
+        _todos.where((t) => !t.done).firstOrNull;
+    final live = _isLive(_run?.status ?? '');
+    String? eta;
+    if (live && done > 0 && done < total && _liveSinceMs != null) {
+      final elapsedMs =
+          DateTime.now().millisecondsSinceEpoch - _liveSinceMs!;
+      if (elapsedMs > 0) {
+        final remainingMs = elapsedMs ~/ done * (total - done);
+        final mins = (remainingMs / 60000).ceil();
+        eta = mins <= 1 ? '~1 min left (estimate)' : '~$mins min left (estimate)';
+      }
+    }
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: P.err.withValues(alpha: 0.12),
+        color: P.surface,
         borderRadius: BorderRadius.circular(P.r16),
-        border: Border.all(color: P.err.withValues(alpha: 0.45)),
+        border: Border.all(color: P.border),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.error_outline_rounded, size: 18, color: P.err),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('The last turn failed',
-                    style: PT.label.copyWith(color: P.err)),
-                Text('Retry it, or continue from the partial reply.',
-                    style: PT.small),
-              ],
-            ),
+          Row(
+            children: [
+              Icon(Icons.checklist_rounded, size: 18, color: P.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Plan · $done of $total done',
+                    style: PT.label),
+              ),
+              if (eta != null) Text(eta, style: PT.meta),
+            ],
           ),
-          _failedAction(_retryingTurn ? 'Retrying...' : 'Retry turn',
-              _retryingTurn ? () {} : _retryTurn),
-          const SizedBox(width: 10),
-          _failedAction('Continue', _continueTurn),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: total == 0 ? 0 : done / total,
+            minHeight: 4,
+            color: P.accent,
+            backgroundColor: P.tonal,
+          ),
+          if (current != null && done < total) ...[
+            const SizedBox(height: 8),
+            Text(
+              current.activeForm ?? current.content,
+              style: PT.small,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          if (live)
+            Wrap(
+              spacing: 16,
+              children: [
+                _failedAction('Steer', _steerPlan),
+                _failedAction('Stop plan', _stopTurn),
+                _failedAction('All steps', _openTodosSheet),
+              ],
+            )
+          else
+            _failedAction('All steps', _openTodosSheet),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _steerPlan() async {
+    final text = await promptText(context,
+        title: 'Steer the plan', hint: 'Redirect the running turn...');
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    try {
+      await widget.api
+          .sendRunMessage(widget.runId, text.trim(), queue: true, steer: true);
+      if (mounted) toast(context, 'Steering the running turn...');
+      _ensurePolling();
+      await _pollOnce();
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  /// Suggested replies from the ideas route: real pending ideas only,
+  /// shown when settled. Tapping one puts it in the composer to edit
+  /// before sending; the x dismisses the idea on the server.
+  Widget _suggestedReplies() {
+    if (_suggestedIdeas.isEmpty || !_composerEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('SUGGESTED', style: PT.overline.copyWith(color: P.inkMuted)),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final idea in _suggestedIdeas)
+                Container(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: P.accentSoft,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: P.accent.withValues(alpha: 0.4)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            setState(() => _composer.text = idea.title);
+                            _composer.selection = TextSelection.collapsed(
+                                offset: _composer.text.length);
+                            _composerFocus.requestFocus();
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Text(idea.title,
+                                style: PT.label.copyWith(fontSize: 13),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis),
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () async {
+                          setState(() => _suggestedIdeas = [
+                                for (final i in _suggestedIdeas)
+                                  if (i.id != idea.id) i,
+                              ]);
+                          try {
+                            await widget.api.dismissIdea(idea.id);
+                          } catch (_) {}
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(Icons.close_rounded,
+                              size: 15, color: P.inkMuted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -3265,7 +3468,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         await sp.setStringList(
             'pinned_msgs_${widget.runId}', _pinnedMessages.toList());
       } catch (_) {}
-      if (mounted) toast(context, pinned ? 'Pinned.' : 'Unpinned.');
+      if (mounted) {
+        actionReceipt(context, pinned ? 'Message pinned.' : 'Message unpinned.',
+            onUndo: () => _togglePinMessage(t, index));
+      }
     } catch (e) {
       if (mounted) toastError(context, e);
     }
@@ -3981,8 +4187,16 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     try {
       await widget.api.archiveRun(widget.runId, true);
       if (!mounted) return;
-      toast(context, 'Session archived.');
-      Navigator.of(context).pop();
+      // Receipt with undo instead of popping instantly: archiving is
+      // reversible, so the undo window is real.
+      actionReceipt(context, 'Session archived.', onUndo: () async {
+        try {
+          await widget.api.archiveRun(widget.runId, false);
+          if (mounted) toast(context, 'Back in your sessions.');
+        } catch (e) {
+          if (mounted) toastError(context, e);
+        }
+      });
     } catch (e) {
       if (mounted) toastError(context, e);
     }
@@ -4648,6 +4862,24 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// style). More than 4 attachments collapses the 4th tile into a "+N"
   /// overflow tile.
   Widget _sentAttachmentGrid(List<_SentAttachment> atts) {
+    final audio = atts.where((a) => a.isAudio && a.openable).toList();
+    final rest = atts.where((a) => !(a.isAudio && a.openable)).toList();
+    if (audio.isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final a in audio)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _AudioBubble(
+                name: a.name,
+                loadBytes: () => widget.api.downloadUpload(a.id!),
+              ),
+            ),
+          if (rest.isNotEmpty) _sentAttachmentGrid(rest),
+        ],
+      );
+    }
     final shown = atts.take(4).toList();
     final overflow = atts.length - shown.length;
     return Padding(
@@ -4839,36 +5071,59 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     }
   }
 
+  /// Every image attachment in the session, in transcript order, for
+  /// swipe-through viewing.
+  List<_SentAttachment> _sessionImages() {
+    final out = <_SentAttachment>[];
+    for (final m in _messages) {
+      if (m.role != 'user') continue;
+      for (final a in _parseSentAttachments(m.content)) {
+        if (a.isImage && a.openable) out.add(a);
+      }
+    }
+    return out;
+  }
+
   Future<void> _openSentAttachmentInner(_SentAttachment a) async {
     _haptic(HapticFeedback.lightImpact);
     if (a.isImage) {
-      Uint8List bytes;
-      try {
-        bytes = await _thumbFuture(a.id!);
-      } catch (e) {
-        if (mounted) toastError(context, e);
-        return;
-      }
-      if (!mounted) return;
+      final images = _sessionImages();
+      final index = images.indexWhere((i) => i.id == a.id);
       await showDialog(
         context: context,
-        builder: (_) => _ImageViewerDialog(bytes: bytes, name: a.name),
+        builder: (_) => _ImageViewerDialog(
+          images: images.isEmpty ? [a] : images,
+          initialIndex: index < 0 ? 0 : index,
+          loadBytes: (img) => _thumbFuture(img.id!),
+          onAsk: _askAboutImage,
+        ),
       );
       return;
     }
-    try {
-      final bytes = await widget.api.downloadUpload(a.id!);
-      final dir = await getTemporaryDirectory();
-      final safe = a.name.replaceAll(RegExp(r'[^\w\-. ]'), '_');
-      final file = File('${dir.path}/pantheon_$safe');
-      await file.writeAsBytes(bytes, flush: true);
-      final res = await OpenFilex.open(file.path);
-      if (res.type != ResultType.done && mounted) {
-        toast(context, 'Could not open ${a.name}.');
+    await showDialog(
+      context: context,
+      builder: (_) => _FileViewerDialog(
+        attachment: a,
+        loadBytes: () => widget.api.downloadUpload(a.id!),
+      ),
+    );
+  }
+
+  /// Ask about an image: stage it on the composer (its upload id is
+  /// already server-side) with a draft prompt to edit.
+  void _askAboutImage(_SentAttachment a) {
+    if (a.id == null) return;
+    setState(() {
+      _attachments.add(_PendingAttachment(name: a.name)
+        ..record = UploadRecord(
+            id: a.id!, name: a.name, mime: a.mime, sizeBytes: 0));
+      if (_composer.text.trim().isEmpty) {
+        _composer.text = 'About this image: ';
+        _composer.selection =
+            TextSelection.collapsed(offset: _composer.text.length);
       }
-    } catch (e) {
-      if (mounted) toastError(context, e);
-    }
+    });
+    _composerFocus.requestFocus();
   }
 
   /// Insert a `> quoted` block at the end of the composer (long-press →
@@ -4945,6 +5200,25 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                     style: PT.meta.copyWith(
                         color: isUser ? Colors.white70 : P.accent,
                         fontSize: 11)),
+              ],
+            ),
+          ),
+        if (t.flaggedOutput)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.gpp_maybe_rounded, size: 14, color: P.warn),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    'Flagged output'
+                    '${t.provenanceSource != null ? ' · ${t.provenanceSource}' : ''}'
+                    '${t.provenanceTrust != null ? ' · trust ${t.provenanceTrust}' : ''}',
+                    style: PT.meta.copyWith(color: P.warn),
+                  ),
+                ),
               ],
             ),
           ),
@@ -5089,7 +5363,21 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   Widget _skeleton() {
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: const [
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Text('Loading session...', style: PT.small),
+            ],
+          ),
+        ),
         Shimmer(width: double.infinity, height: 120, radius: 16),
         SizedBox(height: 12),
         Shimmer(width: double.infinity, height: 80, radius: 14),
@@ -5534,6 +5822,7 @@ class _SentAttachment {
 
   bool get isImage => mime.startsWith('image/');
   bool get isVideo => mime.startsWith('video/');
+  bool get isAudio => mime.startsWith('audio/');
   bool get openable => id != null && id!.isNotEmpty;
 }
 
@@ -5585,27 +5874,100 @@ class _ThumbError extends StatelessWidget {
   }
 }
 
-/// Full-screen image viewer for a sent attachment: pinch-to-zoom via
-/// InteractiveViewer, close button, filename caption. No plugin needed.
-class _ImageViewerDialog extends StatelessWidget {
-  final Uint8List bytes;
-  final String name;
+/// Full-screen image viewer: swipe between the session's images,
+/// pinch-to-zoom, share via the system sheet, or ask about the image
+/// (stages it on the composer). Counter shows position in the set.
+class _ImageViewerDialog extends StatefulWidget {
+  final List<_SentAttachment> images;
+  final int initialIndex;
+  final Future<Uint8List> Function(_SentAttachment) loadBytes;
+  final ValueChanged<_SentAttachment> onAsk;
 
-  const _ImageViewerDialog({required this.bytes, required this.name});
+  const _ImageViewerDialog({
+    required this.images,
+    required this.initialIndex,
+    required this.loadBytes,
+    required this.onAsk,
+  });
+
+  @override
+  State<_ImageViewerDialog> createState() => _ImageViewerDialogState();
+}
+
+class _ImageViewerDialogState extends State<_ImageViewerDialog> {
+  late final PageController _pages;
+  late int _index;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.initialIndex;
+    _pages = PageController(initialPage: _index);
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  Future<void> _share(_SentAttachment a) async {
+    try {
+      final bytes = await widget.loadBytes(a);
+      final dir = await getTemporaryDirectory();
+      final safe = a.name.replaceAll(RegExp(r'[^\w\-. ]'), '_');
+      final file = File('${dir.path}/pantheon_$safe');
+      await file.writeAsBytes(bytes, flush: true);
+      final ok = await NativeBridge.instance
+          .shareFile(file.path, mime: a.mime, subject: a.name);
+      if (!ok && mounted) toast(context, 'Sharing is not available here.');
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
+    final current = widget.images[_index];
     return Dialog(
       backgroundColor: Colors.black,
       insetPadding: EdgeInsets.zero,
       child: Stack(
         children: [
-          Center(
-            child: InteractiveViewer(
-              minScale: 0.5,
-              maxScale: 4,
-              child: Image.memory(bytes),
+          PageView.builder(
+            controller: _pages,
+            itemCount: widget.images.length,
+            onPageChanged: (i) => setState(() => _index = i),
+            itemBuilder: (_, i) => FutureBuilder<Uint8List>(
+              future: widget.loadBytes(widget.images[i]),
+              builder: (_, snap) {
+                if (snap.hasData) {
+                  return Center(
+                    child: InteractiveViewer(
+                      minScale: 0.5,
+                      maxScale: 4,
+                      child: Image.memory(snap.data!),
+                    ),
+                  );
+                }
+                if (snap.hasError) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.broken_image_outlined,
+                            color: Colors.white54, size: 40),
+                        const SizedBox(height: 10),
+                        Text('Could not load ${widget.images[i].name}',
+                            style: PT.small.copyWith(color: Colors.white70)),
+                      ],
+                    ),
+                  );
+                }
+                return const Center(
+                    child: CircularProgressIndicator(color: Colors.white));
+              },
             ),
           ),
           Positioned(
@@ -5618,15 +5980,411 @@ class _ImageViewerDialog extends StatelessWidget {
             ),
           ),
           Positioned(
+            top: pad.top + 8,
+            right: 8,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Ask about this image',
+                  onPressed: () {
+                    Navigator.pop(context);
+                    widget.onAsk(current);
+                  },
+                  icon: const Icon(Icons.chat_bubble_outline_rounded,
+                      color: Colors.white),
+                  style:
+                      IconButton.styleFrom(backgroundColor: Colors.black54),
+                ),
+                IconButton(
+                  tooltip: 'Share',
+                  onPressed: () => _share(current),
+                  icon: const Icon(Icons.share_outlined, color: Colors.white),
+                  style:
+                      IconButton.styleFrom(backgroundColor: Colors.black54),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
             bottom: pad.bottom + 16,
             left: 16,
             right: 16,
-            child: Text(name,
-                style: PT.small.copyWith(color: Colors.white70),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis),
+            child: Text(
+              widget.images.length > 1
+                  ? '${current.name} · ${_index + 1} of ${widget.images.length}'
+                  : current.name,
+              style: PT.small.copyWith(color: Colors.white70),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// In-app file viewer for a sent attachment: code/text renders
+/// in-app (selectable, line count named), other files get an honest
+/// preview card, and both share or open externally. A download that
+/// fails (deleted upload, stale id) is a named not-found state with
+/// retry, not a toast that vanishes.
+class _FileViewerDialog extends StatefulWidget {
+  final _SentAttachment attachment;
+  final Future<List<int>> Function() loadBytes;
+
+  const _FileViewerDialog(
+      {required this.attachment, required this.loadBytes});
+
+  @override
+  State<_FileViewerDialog> createState() => _FileViewerDialogState();
+}
+
+class _FileViewerDialogState extends State<_FileViewerDialog> {
+  late Future<List<int>> _future;
+
+  static const _textExts = {
+    'txt', 'md', 'json', 'toml', 'yaml', 'yml', 'csv', 'log', 'dart',
+    'rs', 'py', 'js', 'ts', 'tsx', 'jsx', 'html', 'css', 'sh', 'kt',
+    'swift', 'java', 'c', 'h', 'cpp', 'go', 'rb', 'xml', 'sql',
+  };
+
+  bool get _looksText {
+    final a = widget.attachment;
+    if (a.mime.startsWith('text/') || a.mime == 'application/json') {
+      return true;
+    }
+    final ext = a.name.contains('.') ? a.name.split('.').last.toLowerCase() : '';
+    return _textExts.contains(ext);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.loadBytes();
+  }
+
+  Future<File> _tempFile(List<int> bytes) async {
+    final dir = await getTemporaryDirectory();
+    final safe =
+        widget.attachment.name.replaceAll(RegExp(r'[^\w\-. ]'), '_');
+    final file = File('${dir.path}/pantheon_$safe');
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.attachment;
+    return Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      backgroundColor: P.surface,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(P.r20)),
+      child: ConstrainedBox(
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: FutureBuilder<List<int>>(
+            future: _future,
+            builder: (context, snap) {
+              if (snap.connectionState == ConnectionState.waiting) {
+                return LoadingState(stage: 'Loading ${a.name}');
+              }
+              if (snap.hasError) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.search_off_rounded,
+                        size: 40, color: P.inkFaint),
+                    const SizedBox(height: 12),
+                    Text('File not found', style: PT.sectionTitle),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${a.name} could not be downloaded. The upload '
+                      'may have been deleted on the server.',
+                      style: PT.small,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TonalButton(
+                            label: 'Close',
+                            onTap: () => Navigator.pop(context),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: GradientButton(
+                            label: 'Retry',
+                            onTap: () =>
+                                setState(() => _future = widget.loadBytes()),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              }
+              final bytes = snap.data!;
+              final text = _looksText
+                  ? utf8.decode(bytes, allowMalformed: true)
+                  : null;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.insert_drive_file_outlined,
+                          color: P.accent, size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(a.name,
+                                style: PT.rowTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis),
+                            Text(
+                              text != null
+                                  ? '${a.mime} · ${'\n'.allMatches(text).length + 1} lines'
+                                  : '${a.mime} · ${(bytes.length / 1024).toStringAsFixed(1)} KB',
+                              style: PT.meta,
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: Icon(Icons.close_rounded, color: P.inkMuted),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (text != null)
+                    Flexible(
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: P.tonal,
+                          borderRadius: BorderRadius.circular(P.r12),
+                          border: Border.all(color: P.border),
+                        ),
+                        child: SingleChildScrollView(
+                          child: SelectableText(text, style: PT.monoSm),
+                        ),
+                      ),
+                    )
+                  else
+                    Text(
+                      'No in-app preview for ${a.mime}. '
+                      'Open it in another app or share it.',
+                      style: PT.small,
+                    ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TonalButton(
+                          label: 'Share',
+                          onTap: () async {
+                            final file = await _tempFile(bytes);
+                            final ok = await NativeBridge.instance.shareFile(
+                                file.path,
+                                mime: a.mime,
+                                subject: a.name);
+                            if (!ok && context.mounted) {
+                              toast(context,
+                                  'Sharing is not available here.');
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: GradientButton(
+                          label: 'Open',
+                          onTap: () async {
+                            final file = await _tempFile(bytes);
+                            final res = await OpenFilex.open(file.path);
+                            if (res.type != ResultType.done &&
+                                context.mounted) {
+                              toast(context, 'Could not open ${a.name}.');
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Received voice/audio attachment as a playback bubble: play/pause,
+/// seek slider, position of duration. Bytes download once on first
+/// play; a failed download says so in the bubble.
+class _AudioBubble extends StatefulWidget {
+  final String name;
+  final Future<List<int>> Function() loadBytes;
+
+  const _AudioBubble({required this.name, required this.loadBytes});
+
+  @override
+  State<_AudioBubble> createState() => _AudioBubbleState();
+}
+
+class _AudioBubbleState extends State<_AudioBubble> {
+  final _player = AudioPlayer();
+  bool _playing = false;
+  bool _loading = false;
+  bool _failed = false;
+  bool _loaded = false;
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+  final List<StreamSubscription<dynamic>> _subs = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _subs.add(_player.onPositionChanged.listen((d) {
+      if (mounted) setState(() => _position = d);
+    }));
+    _subs.add(_player.onDurationChanged.listen((d) {
+      if (mounted) setState(() => _duration = d);
+    }));
+    _subs.add(_player.onPlayerComplete.listen((_) {
+      if (mounted) {
+        setState(() {
+          _playing = false;
+          _position = Duration.zero;
+        });
+      }
+    }));
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    if (_loading) return;
+    if (_playing) {
+      await _player.pause();
+      if (mounted) setState(() => _playing = false);
+      return;
+    }
+    if (!_loaded) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+      });
+      try {
+        final bytes = await widget.loadBytes();
+        await _player.setSource(BytesSource(Uint8List.fromList(bytes)));
+        _loaded = true;
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _failed = true;
+          });
+        }
+        return;
+      }
+      if (mounted) setState(() => _loading = false);
+    }
+    await _player.resume();
+    if (mounted) setState(() => _playing = true);
+  }
+
+  String _fmt(Duration d) {
+    final m = d.inMinutes;
+    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: P.surface,
+        borderRadius: BorderRadius.circular(P.r16),
+        border: Border.all(color: P.border),
+      ),
+      child: Row(
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _toggle,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration:
+                  BoxDecoration(shape: BoxShape.circle, color: P.accent),
+              alignment: Alignment.center,
+              child: _loading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : Icon(
+                      _playing
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _failed ? 'Could not load audio' : widget.name,
+                  style: PT.small.copyWith(color: _failed ? P.err : null),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Slider(
+                  value: _duration.inMilliseconds == 0
+                      ? 0
+                      : (_position.inMilliseconds /
+                              _duration.inMilliseconds)
+                          .clamp(0.0, 1.0),
+                  onChanged: _loaded && _duration.inMilliseconds > 0
+                      ? (v) => _player.seek(Duration(
+                          milliseconds:
+                              (v * _duration.inMilliseconds).round()))
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          Text('${_fmt(_position)} / ${_fmt(_duration)}', style: PT.monoSm),
         ],
       ),
     );

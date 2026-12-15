@@ -80,6 +80,16 @@ class TranscriptItem {
   final int? uiRevision;
   final UiDocument? uiDocument;
 
+  /// Provenance, when the backend stamps it on the row
+  /// (`provenance: {source, origin, trust}` or a bare `trust` /
+  /// `suspicious` flag). The dashboard does not emit this on
+  /// transcript rows today, so these stay null and no flag renders;
+  /// the parser is ready the moment it does, and the chat flags
+  /// untrusted/suspicious output instead of presenting it clean.
+  final String? provenanceSource;
+  final String? provenanceTrust;
+  final bool suspicious;
+
   TranscriptItem(
       {required this.type,
       this.role,
@@ -90,7 +100,18 @@ class TranscriptItem {
       this.durationMs,
       this.uiId,
       this.uiRevision,
-      this.uiDocument});
+      this.uiDocument,
+      this.provenanceSource,
+      this.provenanceTrust,
+      this.suspicious = false});
+
+  /// True only on real backend provenance: an explicit suspicious
+  /// flag, or a trust tier below user/system.
+  bool get flaggedOutput =>
+      suspicious ||
+      (provenanceTrust != null &&
+          !{'user', 'system', 'trusted', 'high'}
+              .contains(provenanceTrust!.toLowerCase()));
 
   /// True for agent-native UI documents (rendered by the UI renderer,
   /// not as a text bubble).
@@ -124,6 +145,7 @@ class TranscriptItem {
         }
       }
     }
+    final prov = (j['provenance'] as Map?)?.cast<String, dynamic>();
     return TranscriptItem(
       type: type,
       role: j['role'] as String?,
@@ -138,6 +160,11 @@ class TranscriptItem {
       uiId: uiId,
       uiRevision: uiRevision,
       uiDocument: uiDocument,
+      provenanceSource:
+          prov?['source']?.toString() ?? prov?['origin']?.toString(),
+      provenanceTrust:
+          prov?['trust']?.toString() ?? j['trust']?.toString(),
+      suspicious: j['suspicious'] == true || prov?['suspicious'] == true,
     );
   }
 }
