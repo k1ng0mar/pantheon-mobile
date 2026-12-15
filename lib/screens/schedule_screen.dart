@@ -264,7 +264,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                PillChip(label: j.kind.display, selected: false),
+                PillChip(
+                    label: naturalCronLabel(j.kind.expr) ?? j.kind.display,
+                    selected: false),
                 ...parts.map((p) => Text(p, style: PT.meta)),
               ],
             ),
@@ -363,6 +365,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         TextEditingController(text: edit?.task ?? template?.description ?? '');
     final everyCtrl = TextEditingController(text: '1h');
     final cronCtrl = TextEditingController();
+    final whenCtrl = TextEditingController();
+    NaturalWhen? natural;
     final agentCtrl = TextEditingController(text: edit?.agent ?? '');
     final modelCtrl = TextEditingController(text: edit?.model ?? '');
     String kind = 'every';
@@ -423,6 +427,66 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       labelText: 'Task',
                       hintText: 'What should the agent do?',
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: whenCtrl,
+                    style: PT.body,
+                    decoration: const InputDecoration(
+                      labelText: 'When, in your words',
+                      hintText: 'e.g. every Friday at 5pm',
+                    ),
+                    onChanged: (v) {
+                      final parsed = parseNaturalWhen(v);
+                      setSheet(() {
+                        natural = parsed;
+                        if (parsed != null) {
+                          kind = parsed.kind;
+                          if (parsed.cron != null) {
+                            cronCtrl.text = parsed.cron!;
+                          }
+                          if (parsed.every != null) {
+                            everyCtrl.text = parsed.every!;
+                          }
+                          if (parsed.atMs != null) {
+                            onceAt = DateTime.fromMillisecondsSinceEpoch(
+                                parsed.atMs!);
+                          }
+                        }
+                      });
+                    },
+                  ),
+                  if (whenCtrl.text.trim().isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      natural == null
+                          ? 'Could not read that yet. Try "every day at '
+                              '06:30", "weekdays at 9am", or "in 2 hours", '
+                              'or set the schedule below.'
+                          : _nextRunsPreview(natural!),
+                      style: PT.meta,
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Ask before sending', style: PT.rowTitle),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Not supported by the server yet. The job '
+                              'runs and delivers without a hold, so this '
+                              'stays off rather than pretending.',
+                              style: PT.meta.copyWith(color: P.inkFaint),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Switch(value: false, onChanged: null),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Text('SCHEDULE', style: PT.overline),
@@ -571,11 +635,27 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       }
     } finally {
       taskCtrl.dispose();
+      whenCtrl.dispose();
       everyCtrl.dispose();
       cronCtrl.dispose();
       agentCtrl.dispose();
       modelCtrl.dispose();
     }
+  }
+
+  String _nextRunsPreview(NaturalWhen n) {
+    String fmt(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} '
+        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    if (n.cron != null) {
+      final runs = nextCronRuns(n.cron!);
+      return '${n.label} · ${n.cron} · next runs: '
+          '${runs.map(fmt).join(', ')} (server time)';
+    }
+    if (n.atMs != null) {
+      return '${n.label} · runs ${fmt(DateTime.fromMillisecondsSinceEpoch(n.atMs!))}';
+    }
+    return '${n.label} · first run one interval after you save it';
   }
 
   Widget _kindChip(StateSetter setSheet, String value, String label,
@@ -853,4 +933,187 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       ),
     );
   }
+}
+
+/// A schedule parsed from plain words ("every Friday at 5pm").
+/// Exactly one of [cron], [every], [atMs] is set. Parsing is local and
+/// conservative: anything it does not understand returns null and the
+/// form keeps its manual fields, rather than guessing a schedule.
+class NaturalWhen {
+  final String kind; // cron | every | once
+  final String? cron;
+  final String? every;
+  final int? atMs;
+  final String label;
+  const NaturalWhen(this.kind, this.label, {this.cron, this.every, this.atMs});
+}
+
+const _weekdays = {
+  'sunday': 0,
+  'monday': 1,
+  'tuesday': 2,
+  'wednesday': 3,
+  'thursday': 4,
+  'friday': 5,
+  'saturday': 6,
+};
+
+(int, int)? _parseClock(String s) {
+  final m = RegExp(r'(\d{1,2})(?::(\d{2}))?\s*(am|pm)?').firstMatch(s);
+  if (m == null) return null;
+  var h = int.parse(m.group(1)!);
+  final min = int.tryParse(m.group(2) ?? '') ?? 0;
+  final ap = m.group(3);
+  if (ap == 'pm' && h < 12) h += 12;
+  if (ap == 'am' && h == 12) h = 0;
+  if (h > 23 || min > 59) return null;
+  return (h, min);
+}
+
+String _clockLabel(int h, int min) =>
+    '${h.toString().padLeft(2, '0')}:${min.toString().padLeft(2, '0')}';
+
+NaturalWhen? parseNaturalWhen(String input, {DateTime? now}) {
+  final s = input.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  if (s.isEmpty) return null;
+  final base = now ?? DateTime.now();
+
+  // in 30 minutes / in 2 hours
+  var m =
+      RegExp(r'^in (\d+) (minute|minutes|hour|hours|day|days)$').firstMatch(s);
+  if (m != null) {
+    final n = int.parse(m.group(1)!);
+    final unit = m.group(2)!;
+    final d = unit.startsWith('minute')
+        ? Duration(minutes: n)
+        : unit.startsWith('hour')
+            ? Duration(hours: n)
+            : Duration(days: n);
+    return NaturalWhen('once', 'once, in $n $unit',
+        atMs: base.add(d).millisecondsSinceEpoch);
+  }
+
+  // every 30 minutes / every 2 hours / hourly
+  m = RegExp(r'^every (\d+) (minute|minutes|hour|hours|day|days)$')
+      .firstMatch(s);
+  if (m != null) {
+    final n = m.group(1)!;
+    final suffix = m.group(2)!.startsWith('minute')
+        ? 'm'
+        : m.group(2)!.startsWith('hour')
+            ? 'h'
+            : 'd';
+    return NaturalWhen('every', 'every $n ${m.group(2)}', every: '$n$suffix');
+  }
+  if (s == 'hourly') {
+    return const NaturalWhen('every', 'every hour', every: '1h');
+  }
+
+  // Split "<when part> at <clock>".
+  final atParts = s.split(' at ');
+  final whenPart = atParts.first.trim();
+  final clock = atParts.length > 1 ? _parseClock(atParts[1]) : null;
+
+  String cronFor(String dow) => '${clock!.$2} ${clock.$1} * * $dow';
+
+  if (clock != null) {
+    final t = _clockLabel(clock.$1, clock.$2);
+    if (whenPart == 'every day' ||
+        whenPart == 'daily' ||
+        whenPart == 'everyday') {
+      return NaturalWhen('cron', 'every day at $t', cron: cronFor('*'));
+    }
+    if (whenPart == 'weekdays' || whenPart == 'every weekday') {
+      return NaturalWhen('cron', 'weekdays at $t', cron: cronFor('1-5'));
+    }
+    if (whenPart == 'weekends' || whenPart == 'every weekend') {
+      return NaturalWhen('cron', 'weekends at $t', cron: cronFor('0,6'));
+    }
+    for (final e in _weekdays.entries) {
+      if (whenPart == 'every ${e.key}' ||
+          whenPart == '${e.key}s' ||
+          whenPart == e.key) {
+        final name = '${e.key[0].toUpperCase()}${e.key.substring(1)}';
+        return NaturalWhen('cron', 'every $name at $t',
+            cron: cronFor('${e.value}'));
+      }
+    }
+    if (whenPart == 'tomorrow' || whenPart == 'today') {
+      var d = DateTime(base.year, base.month, base.day, clock.$1, clock.$2);
+      if (whenPart == 'tomorrow') d = d.add(const Duration(days: 1));
+      if (whenPart == 'today' && d.isBefore(base)) {
+        d = d.add(const Duration(days: 1));
+      }
+      return NaturalWhen('once',
+          '${whenPart == 'today' && d.day != base.day ? 'tomorrow' : whenPart} at $t',
+          atMs: d.millisecondsSinceEpoch);
+    }
+    if (whenPart.isEmpty) {
+      var d = DateTime(base.year, base.month, base.day, clock.$1, clock.$2);
+      if (d.isBefore(base)) d = d.add(const Duration(days: 1));
+      return NaturalWhen('once', 'once at $t', atMs: d.millisecondsSinceEpoch);
+    }
+  }
+  return null;
+}
+
+/// Next [count] fire times for the simple cron shapes this app
+/// creates (`m h * * dow`). Anything else returns empty: the server
+/// owns real cron, and a wrong preview is worse than none.
+List<DateTime> nextCronRuns(String expr, {int count = 3, DateTime? now}) {
+  final parts = expr.trim().split(RegExp(r'\s+'));
+  if (parts.length != 5 || parts[2] != '*' || parts[3] != '*') return const [];
+  final min = int.tryParse(parts[0]);
+  final hour = int.tryParse(parts[1]);
+  if (min == null || hour == null) return const [];
+  bool dowOk(int cronDow) {
+    final field = parts[4];
+    if (field == '*') return true;
+    for (final piece in field.split(',')) {
+      if (piece.contains('-')) {
+        final r = piece.split('-');
+        final a = int.tryParse(r[0]), b = int.tryParse(r[1]);
+        if (a != null && b != null && cronDow >= a && cronDow <= b) {
+          return true;
+        }
+      } else if (int.tryParse(piece) == cronDow) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  final base = now ?? DateTime.now();
+  final out = <DateTime>[];
+  var d = DateTime(base.year, base.month, base.day, hour, min);
+  for (var i = 0; i < 370 && out.length < count; i++) {
+    final cronDow = d.weekday % 7; // Mon=1..Sat=6, Sun=0
+    if (d.isAfter(base) && dowOk(cronDow)) out.add(d);
+    d = d.add(const Duration(days: 1));
+  }
+  return out;
+}
+
+/// Plain-words label for the simple cron shapes, else null.
+String? naturalCronLabel(String? expr) {
+  if (expr == null) return null;
+  final parts = expr.trim().split(RegExp(r'\s+'));
+  if (parts.length != 5) return null;
+  final min = int.tryParse(parts[0]);
+  final hour = int.tryParse(parts[1]);
+  if (min == null || hour == null || parts[2] != '*' || parts[3] != '*') {
+    return null;
+  }
+  final t = _clockLabel(hour, min);
+  final dow = parts[4];
+  if (dow == '*') return 'every day at $t';
+  if (dow == '1-5') return 'weekdays at $t';
+  if (dow == '0,6' || dow == '6,0') return 'weekends at $t';
+  for (final e in _weekdays.entries) {
+    if (dow == '${e.value}') {
+      final name = '${e.key[0].toUpperCase()}${e.key.substring(1)}';
+      return 'every $name at $t';
+    }
+  }
+  return null;
 }
