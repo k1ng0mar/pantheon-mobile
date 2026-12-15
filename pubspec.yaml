@@ -34,12 +34,32 @@ flutter:
 
   assets:
     - assets/fonts/OFL-spacegrotesk.txt
+    - assets/fonts/FFL-clashdisplay.txt
+    - assets/fonts/FFL-satoshi.txt
     - assets/fonts/OFL-inter.txt
     - assets/fonts/OFL-jetbrainsmono.txt
     - assets/themes/
     - assets/avatars/
 
   fonts:
+    - family: ClashDisplay
+      fonts:
+        - asset: assets/fonts/ClashDisplay-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/ClashDisplay-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/ClashDisplay-Semibold.ttf
+          weight: 600
+        - asset: assets/fonts/ClashDisplay-Bold.ttf
+          weight: 700
+    - family: Satoshi
+      fonts:
+        - asset: assets/fonts/Satoshi-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Satoshi-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Satoshi-Bold.ttf
+          weight: 700
     - family: SpaceGrotesk
       fonts:
         - asset: assets/fonts/SpaceGrotesk.ttf

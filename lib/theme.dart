@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'services/app_preferences.dart';
 
-/// Pantheon design tokens.
+/// Pantheon design tokens, from the approved 92-screen design.
 ///
-/// Nyx's discipline, re-inked: deep purple-navy surfaces, hairline borders
-/// instead of shadows, one purple reserved for interactive/live elements.
-/// Brand gradient: #7223FF → #4B00CD → #0C0046.
+/// Light first: true neutral #FAFAFA ground, white surface, #111111 ink,
+/// #E5E5E5 hairlines. Flat brand purple #7223FF is the one primary; black
+/// stays for text, the handled card, and the active tab. Dark is the same
+/// system on near-black, with the purple lifted slightly for contrast.
 ///
 /// The palette is brightness-aware: [P.apply] selects the dark or light
 /// [_Palette] (called once per frame by the app root before building), and
@@ -43,39 +44,44 @@ class _Palette {
 }
 
 const _darkPalette = _Palette(
-  bg: Color(0xFF0B0130),
-  surface: Color(0xFF12064A),
-  tonal: Color(0xFF1A0B5C),
-  tabBar: Color(0xFF0A0128),
-  border: Color(0x14FFFFFF),
-  borderStrong: Color(0x29FFFFFF),
-  divider: Color(0x0DFFFFFF),
-  ink: Color(0xFFF4F1FF),
-  inkSecondary: Color(0xFFC9BFF0),
-  inkMuted: Color(0xFF9A8BD0),
-  inkFaint: Color(0xFF6E5FA8),
+  bg: Color(0xFF111111),
+  surface: Color(0xFF1C1C1C),
+  tonal: Color(0xFF262626),
+  tabBar: Color(0xFF161616),
+  border: Color(0xFF2E2E2E),
+  borderStrong: Color(0xFF3D3D3D),
+  divider: Color(0xFF262626),
+  ink: Color(0xFFF5F5F5),
+  inkSecondary: Color(0xFFC9C9C9),
+  inkMuted: Color(0xFF9A9A9A),
+  inkFaint: Color(0xFF6E6E6E),
 );
 
 const _lightPalette = _Palette(
-  bg: Color(0xFFF5F3FC),
+  bg: Color(0xFFFAFAFA),
   surface: Color(0xFFFFFFFF),
-  tonal: Color(0xFFEAE4FB),
-  tabBar: Color(0xFFF5F3FC),
-  border: Color(0x1A0C0046),
-  borderStrong: Color(0x330C0046),
-  divider: Color(0x140C0046),
-  ink: Color(0xFF1B1140),
-  inkSecondary: Color(0xFF3E3370),
-  inkMuted: Color(0xFF5F5490),
-  inkFaint: Color(0xFF8A7FB8),
+  tonal: Color(0xFFF0F0F0),
+  tabBar: Color(0xFFFFFFFF),
+  border: Color(0xFFE5E5E5),
+  borderStrong: Color(0xFFD4D4D4),
+  divider: Color(0xFFE5E5E5),
+  ink: Color(0xFF111111),
+  inkSecondary: Color(0xFF3D3D3D),
+  inkMuted: Color(0xFF666666),
+  inkFaint: Color(0xFF8A8A8A),
 );
 
 class P {
-  static _Palette _current = _darkPalette;
+  static _Palette _current = _lightPalette;
 
   /// Select the active palette. The app root calls this at the top of
   /// every build with the resolved brightness.
+  static Brightness _brightness = Brightness.light;
+
+  static bool get isDark => _brightness == Brightness.dark;
+
   static void apply(Brightness brightness) {
+    _brightness = brightness;
     _current = brightness == Brightness.light ? _lightPalette : _darkPalette;
   }
 
@@ -99,14 +105,22 @@ class P {
   }
 
   // Brand (identical in both modes unless the user overrides the accent)
-  static Color get accent => _accentOv ?? const Color(0xFF8B5CFF); // interactive/live only
-  static Color get accentSoft => accent.withValues(alpha: 0.14); // 14% accent wash
+  static Color get accent =>
+      _accentOv ?? (isDark ? const Color(0xFF8B5CFF) : accentDeep);
+  static Color get accentSoft =>
+      accent.withValues(alpha: 0.14); // 14% accent wash
   static const accentDeep = Color(0xFF7223FF);
+
+  /// The handled card and the active tab: black in light, purple in dark
+  /// (the design's one colour ruling, both ways).
+  static Color get handled => isDark ? accent : const Color(0xFF111111);
+  static Color get onHandled => Colors.white;
 
   // Dynamic surfaces
   static Color get bg => _bgOv ?? _current.bg; // page
   static Color get surface => _surfaceOv ?? _current.surface; // cards
-  static Color get tonal => _tonalOv ?? _current.tonal; // filled tonal: fields, chips
+  static Color get tonal =>
+      _tonalOv ?? _current.tonal; // filled tonal: fields, chips
   static Color get tabBar => _current.tabBar;
 
   // Dynamic hairlines (never shadows)
@@ -121,37 +135,39 @@ class P {
   static Color get inkFaint => _current.inkFaint;
 
   // Status (identical in both modes)
-  static const ok = Color(0xFF4ADE80);
-  static const warn = Color(0xFFFBBF24);
-  static const err = Color(0xFFF87171);
-  static const info = Color(0xFF7DD3FC);
-  static const live = Color(0xFF8B5CFF);
+  static const ok = Color(0xFF1E7A46);
+  static const warn = Color(0xFFB26A00);
+  static const err = Color(0xFFB3261E);
+  static const info = Color(0xFF7223FF);
+  static const live = Color(0xFF7223FF);
 
   // Shape (Nyx radii)
   static const r4 = 4.0;
-  static const r8 = 8.0;
-  static const r12 = 12.0;
-  static const r14 = 14.0;
-  static const r16 = 16.0;
-  static const r18 = 18.0;
-  static const r20 = 20.0;
+  static const r8 = 12.0;
+  static const r12 = 16.0;
+  static const r14 = 16.0;
+  static const r16 = 24.0;
+  static const r18 = 24.0;
+  static const r20 = 24.0;
   static const r28 = 28.0;
 
+  /// Flat brand purple. Kept under the old name so call sites that asked
+  /// for the brand fill get the design's flat primary, never a gradient.
   static const gradient = LinearGradient(
-    colors: [Color(0xFF7223FF), Color(0xFF4B00CD), Color(0xFF0C0046)],
+    colors: [Color(0xFF7223FF), Color(0xFF7223FF)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
-  static const scrim = Color(0x9905001F);
+  static const scrim = Color(0x99111111);
 }
 
-/// Typography: Space Grotesk (display), Inter (body), JetBrains Mono (machine).
+/// Typography: Clash Display (display), Satoshi (body), JetBrains Mono (machine).
 ///
 /// Styles are getters (not const) because they reference the dynamic palette.
 class PT {
-  static const displayFamily = 'SpaceGrotesk';
-  static const bodyFamily = 'Inter';
+  static const displayFamily = 'ClashDisplay';
+  static const bodyFamily = 'Satoshi';
   static const monoFamily = 'JetBrainsMono';
 
   /// User-chosen body font (Appearance page). Display and mono stay fixed.
@@ -187,14 +203,14 @@ class PT {
       );
   static TextStyle get body => TextStyle(
         fontFamily: _bodyFont,
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: FontWeight.w400,
         color: P.ink,
         height: 1.45,
       );
   static TextStyle get rowTitle => TextStyle(
         fontFamily: _bodyFont,
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: FontWeight.w500,
         color: P.ink,
         height: 1.4,
@@ -207,7 +223,7 @@ class PT {
       );
   static TextStyle get small => TextStyle(
         fontFamily: _bodyFont,
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: FontWeight.w400,
         color: P.inkSecondary,
         height: 1.4,
@@ -261,7 +277,6 @@ class PT {
 /// frame — the caller re-applies the live brightness afterwards).
 ThemeData pantheonTheme(Brightness brightness, {bool compact = false}) {
   P.apply(brightness);
-  final dark = brightness == Brightness.dark;
   final scheme = ColorScheme(
     brightness: brightness,
     primary: P.accent,
@@ -279,8 +294,7 @@ ThemeData pantheonTheme(Brightness brightness, {bool compact = false}) {
     scaffoldBackgroundColor: P.bg,
     splashFactory: InkSparkle.splashFactory,
     dividerColor: P.divider,
-    visualDensity:
-        compact ? VisualDensity.compact : VisualDensity.standard,
+    visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
     appBarTheme: AppBarTheme(
       backgroundColor: P.bg,
       foregroundColor: P.ink,
@@ -336,8 +350,7 @@ ThemeData pantheonTheme(Brightness brightness, {bool compact = false}) {
       showDragHandle: false,
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor:
-          dark ? const Color(0xFF1E1060) : const Color(0xFF241645),
+      backgroundColor: const Color(0xFF111111),
       contentTextStyle: PT.small.copyWith(color: Colors.white),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(P.r4)),
       behavior: SnackBarBehavior.floating,
@@ -386,8 +399,18 @@ String dayLabel(DateTime day) {
   if (diff == 0) return 'Today';
   if (diff == 1) return 'Yesterday';
   const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec'
   ];
   return '${months[day.month - 1]} ${day.day}';
 }
