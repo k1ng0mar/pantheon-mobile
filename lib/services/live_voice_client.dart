@@ -14,6 +14,8 @@ import 'dart:typed_data';
 /// - text `{"type":"start"}` begins an utterance
 /// - binary frames carry PCM chunks
 /// - text `{"type":"end"}` closes the utterance for transcription
+/// - text `{"type":"interrupt"}` barges in on an in-flight turn
+///   (`start` while a turn is in flight does the same)
 /// - text `{"type":"stop"}` ends the session
 ///
 /// Server -> client:
@@ -22,8 +24,10 @@ import 'dart:typed_data';
 /// - `{"type":"reply_text","text":...}` (agent reply as text, always sent)
 /// - binary PCM chunks of the spoken reply
 /// - `{"type":"audio_end"}` when the reply audio finishes
-/// - `{"type":"busy"}` when audio arrives while a turn is in flight
-///   (dropped by the server, never queued — no barge-in in v1)
+/// - `{"type":"interrupted"}` a barge-in aborted the in-flight turn;
+///   stop playback and drop buffered reply audio
+/// - `{"type":"call_ended"}` the call ended because the user said
+///   goodbye / asked to hang up (the agent can never end it itself)
 /// - `{"type":"approval_needed","text":...}` when a tool approval parks
 ///   the turn. Approvals stay text-only and are never auto-approved.
 /// - `{"type":"error","code":...}` machine-readable error code
@@ -98,6 +102,10 @@ class LiveVoiceClient {
           _events.add(const LiveVoiceAudioEnd());
         case 'busy':
           _events.add(const LiveVoiceBusy());
+        case 'interrupted':
+          _events.add(const LiveVoiceInterrupted());
+        case 'call_ended':
+          _events.add(const LiveVoiceCallEnded());
         case 'approval_needed':
           _events.add(LiveVoiceApprovalNeeded((msg['text'] ?? '').toString()));
         case 'error':
@@ -125,6 +133,9 @@ class LiveVoiceClient {
 
   /// Close the utterance; the server transcribes and runs the turn.
   void sendEnd() => _sendText({'type': 'end'});
+
+  /// Barge in: abort the in-flight turn without opening an utterance.
+  void sendInterrupt() => _sendText({'type': 'interrupt'});
 
   /// End the whole session (server replies with `end`).
   void sendStop() => _sendText({'type': 'stop'});
@@ -174,9 +185,21 @@ class LiveVoiceAudioEnd extends LiveVoiceEvent {
 }
 
 /// Audio arrived while a turn was in flight; the server dropped it.
-/// Not an error — the client should just keep listening.
+/// Legacy: current servers barge in instead. Not an error.
 class LiveVoiceBusy extends LiveVoiceEvent {
   const LiveVoiceBusy();
+}
+
+/// A barge-in aborted the in-flight turn. Stop playback, drop any
+/// buffered reply audio, and keep listening.
+class LiveVoiceInterrupted extends LiveVoiceEvent {
+  const LiveVoiceInterrupted();
+}
+
+/// The call ended because the user said goodbye / asked to hang up.
+/// The server closes the session right after (`end` follows).
+class LiveVoiceCallEnded extends LiveVoiceEvent {
+  const LiveVoiceCallEnded();
 }
 
 /// A tool approval parked the turn. Text-only: surface it, never

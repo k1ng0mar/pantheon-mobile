@@ -19,7 +19,9 @@ import '../widgets/forms.dart';
 /// Turn-taking is client-driven with energy VAD: while the mic is live,
 /// speech above the server's 400.0 RMS threshold opens an utterance
 /// (`start`), and ~800 ms of silence closes it (`end`) for transcription.
-/// The server also auto-closes as a safety net.
+/// The server also auto-closes as a safety net. Speaking while the agent
+/// is thinking/speaking barges in: playback stops locally and `start`
+/// aborts the in-flight turn server-side.
 ///
 /// Approvals stay text-only: an `approval_needed` event renders as a
 /// card and is never auto-approved — the user decides from Approvals.
@@ -160,7 +162,14 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
       _lastSpeech = DateTime.now();
       if (!_utteranceOpen && _ready) {
         _utteranceOpen = true;
+        if (_status == _Status.thinking || _status == _Status.speaking) {
+          // Barge-in: silence the reply now; the server aborts the turn
+          // on `start` and confirms with `interrupted`.
+          _replyPcm.clear();
+          _speaker.stop();
+        }
         _client?.sendStart();
+        setState(() => _status = _Status.listening);
       }
     }
     if (_utteranceOpen) _client?.sendPcm(chunk);
@@ -208,6 +217,18 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
         _replyPcm.add(pcm);
       case LiveVoiceAudioEnd():
         _playReply();
+      case LiveVoiceInterrupted():
+        _replyPcm.clear();
+        _speaker.stop();
+        setState(() {
+          _busyFlash = false;
+          _statusNote = null;
+          _status = _Status.listening;
+        });
+      case LiveVoiceCallEnded():
+        _addSystem('Call ended.');
+        setState(() => _status = _Status.ended);
+        _teardown();
       case LiveVoiceBusy():
         setState(() {
           _busyFlash = true;
@@ -228,7 +249,22 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
         });
         _scrollToEnd();
       case LiveVoiceError(:final code):
-        _fail(code);
+        // Only session-level failures end the call; a failed turn
+        // (stt_failed, turn_failed, ...) is recoverable — keep listening.
+        const fatal = {
+          'live_disabled',
+          'voice_not_configured',
+          'voice_backend_misconfigured',
+          'connection_error',
+          'realtime_connect',
+        };
+        if (fatal.contains(code) || !_ready) {
+          _fail(code);
+        } else {
+          _addSystem('That turn failed ($code). Try again.');
+          _replyPcm.clear();
+          setState(() => _status = _Status.listening);
+        }
       case LiveVoiceSessionEnd():
         if (_status != _Status.error) {
           setState(() => _status = _Status.ended);

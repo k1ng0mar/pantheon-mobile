@@ -48,6 +48,10 @@ class VoiceMic {
         encoder: AudioEncoder.pcm16bits,
         sampleRate: 16000,
         numChannels: 1,
+        // Barge-in keeps the mic live during reply playback; without
+        // echo cancellation the speaker would interrupt itself.
+        echoCancel: true,
+        noiseSuppress: true,
       ),
     );
     _sub = stream.listen(
