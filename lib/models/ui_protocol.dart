@@ -571,7 +571,8 @@ class UiCustom extends UiComponent {
 /// with no title and no body does not render natively.
 class UiCard extends UiComponent {
   @override
-  final String type; // connector | self_check | evidence | decision | suggestion
+  final String
+      type; // connector | self_check | evidence | decision | suggestion
   final String title;
   final String body;
   final String? status;
@@ -605,8 +606,7 @@ class UiCard extends UiComponent {
       };
 
   factory UiCard.fromJson(String type, Map<String, dynamic> j) =>
-      UiCard.fromPayload(type, j) ??
-      UiCard(type: type, title: '', body: '');
+      UiCard.fromPayload(type, j) ?? UiCard(type: type, title: '', body: '');
 
   static UiCard? fromPayload(String type, Map<String, dynamic> j) {
     String pick(List<String> keys) {

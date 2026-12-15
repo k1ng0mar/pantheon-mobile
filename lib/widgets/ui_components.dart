@@ -1302,8 +1302,7 @@ class _UiCardViewState extends State<UiCardView> {
   }
 
   Future<void> _act(UiActionRef action) async {
-    if (_state == _ActionState.submitting ||
-        _state == _ActionState.success) {
+    if (_state == _ActionState.submitting || _state == _ActionState.success) {
       return;
     }
     if (!action.kind.isRemote) return;
@@ -1445,8 +1444,7 @@ class _UiCardViewState extends State<UiCardView> {
                         Text(row.label, style: PT.body),
                         if (row.detail != null && row.detail!.isNotEmpty)
                           Text(row.detail!,
-                              style:
-                                  PT.small.copyWith(color: P.inkFaint)),
+                              style: PT.small.copyWith(color: P.inkFaint)),
                       ],
                     ),
                   ),
@@ -1474,8 +1472,7 @@ class _UiCardViewState extends State<UiCardView> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(_status!,
                   style: PT.small.copyWith(
-                      color:
-                          _state == _ActionState.error ? P.err : P.ok)),
+                      color: _state == _ActionState.error ? P.err : P.ok)),
             ),
         ],
       ),

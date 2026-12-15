@@ -65,8 +65,7 @@ class PantheonApp extends StatefulWidget {
   State<PantheonApp> createState() => _PantheonAppState();
 }
 
-class _PantheonAppState extends State<PantheonApp>
-    with WidgetsBindingObserver {
+class _PantheonAppState extends State<PantheonApp> with WidgetsBindingObserver {
   final _navigatorKey = GlobalKey<NavigatorState>();
 
   /// App-lock gate: locked on launch and after backgrounding whenever

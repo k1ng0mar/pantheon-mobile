@@ -273,8 +273,7 @@ class _AppLockSettingsState extends State<AppLockSettings> {
                 subtitle: 'Replace the current PIN',
                 dotColor: P.accent,
                 onTap: _changePin,
-                trailing:
-                    Icon(Icons.chevron_right_rounded, color: P.inkFaint),
+                trailing: Icon(Icons.chevron_right_rounded, color: P.inkFaint),
               ),
           ]),
           if (enabled) ...[
@@ -296,9 +295,8 @@ class _AppLockSettingsState extends State<AppLockSettings> {
                       : null,
                   trailing: Switch(
                     value: on,
-                    onChanged: _biometricAvailable == true
-                        ? lock.setBiometric
-                        : null,
+                    onChanged:
+                        _biometricAvailable == true ? lock.setBiometric : null,
                   ),
                 ),
               ]),

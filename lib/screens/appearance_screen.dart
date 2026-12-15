@@ -596,7 +596,6 @@ class _HexColorFieldState extends State<_HexColorField> {
   }
 }
 
-
 /// Live preview: a miniature chat + button in the current theme,
 /// colors, font and bubble style, so changes are visible before
 /// leaving the screen. Rebuilds off the appearance notifier.
@@ -695,7 +694,8 @@ class _AppIconPickerState extends State<_AppIconPicker> {
       if (ok) _current = name;
     });
     if (ok) {
-      actionReceipt(context, 'App icon changed. The launcher may take a moment.');
+      actionReceipt(
+          context, 'App icon changed. The launcher may take a moment.');
     } else {
       toast(context, 'This device would not change the icon.');
     }
@@ -732,9 +732,8 @@ class _AppIconPickerState extends State<_AppIconPicker> {
                   Text(label,
                       style: PT.meta.copyWith(
                           color: _current == name ? P.accent : null,
-                          fontWeight: _current == name
-                              ? FontWeight.w700
-                              : null)),
+                          fontWeight:
+                              _current == name ? FontWeight.w700 : null)),
                 ],
               ),
             ),

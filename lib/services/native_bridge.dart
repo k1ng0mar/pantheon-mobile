@@ -8,7 +8,8 @@ class SharedFile {
   final String path;
   final String name;
   final String mime;
-  const SharedFile({required this.path, required this.name, required this.mime});
+  const SharedFile(
+      {required this.path, required this.name, required this.mime});
 }
 
 /// A share payload: text, files, or both.
@@ -97,8 +98,8 @@ class NativeBridge {
 
   Future<bool> shareFile(String path, {String? mime, String? subject}) async {
     try {
-      return await _channel.invokeMethod<bool>('shareFile',
-              {'path': path, 'mime': mime, 'subject': subject}) ??
+      return await _channel.invokeMethod<bool>(
+              'shareFile', {'path': path, 'mime': mime, 'subject': subject}) ??
           false;
     } on MissingPluginException {
       return false;
@@ -122,8 +123,7 @@ class NativeBridge {
 
   Future<bool> setAppIcon(String name) async {
     try {
-      return await _channel
-              .invokeMethod<bool>('setAppIcon', {'name': name}) ??
+      return await _channel.invokeMethod<bool>('setAppIcon', {'name': name}) ??
           false;
     } on MissingPluginException {
       return false;

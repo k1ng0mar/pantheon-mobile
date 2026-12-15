@@ -43,7 +43,9 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
   }
 
   void _load() {
-    setState(() => _future = widget.api.deviceSharing());
+    setState(() {
+      _future = widget.api.deviceSharing();
+    });
   }
 
   Future<void> _apply(
@@ -186,8 +188,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
                           c,
                           () => widget.api
                               .setDeviceSharing(c.name, retention: value),
-                          receipt:
-                              '${c.label} kept ${label.toLowerCase()}.',
+                          receipt: '${c.label} kept ${label.toLowerCase()}.',
                         ),
                       ),
                   ],

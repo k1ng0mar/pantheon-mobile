@@ -80,8 +80,8 @@ class _ShareInboxScreenState extends State<ShareInboxScreen> {
       if (ids.isNotEmpty) {
         // Creation takes no attachments; queue them behind the
         // opening turn so the agent still receives the files.
-        await widget.api.sendRunMessage(run.id, _message,
-            queue: true, attachments: ids);
+        await widget.api
+            .sendRunMessage(run.id, _message, queue: true, attachments: ids);
       }
       if (!mounted) return;
       Navigator.of(context).pushReplacement(buildDetailRoute(
@@ -191,12 +191,11 @@ class _ShareInboxScreenState extends State<ShareInboxScreen> {
                   PRow(
                     title: run.displayTitle,
                     subtitle: run.status,
-                    dotColor:
-                        run.status == 'running' ? P.ok : P.inkFaint,
+                    dotColor: run.status == 'running' ? P.ok : P.inkFaint,
                     dotHollow: run.status != 'running',
                     onTap: _busy ? null : () => _toExisting(run),
-                    trailing: Icon(Icons.chevron_right_rounded,
-                        color: P.inkFaint),
+                    trailing:
+                        Icon(Icons.chevron_right_rounded, color: P.inkFaint),
                   ),
               ]);
             },

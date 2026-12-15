@@ -90,7 +90,13 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
   String _query = '';
   String _filter = 'All';
 
-  static const _filters = ['All', 'Skill', 'Tool plugin', 'Hook plugin', 'MCP server'];
+  static const _filters = [
+    'All',
+    'Skill',
+    'Tool plugin',
+    'Hook plugin',
+    'MCP server'
+  ];
 
   @override
   void initState() {
@@ -129,8 +135,7 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
       'MCP server' => McpScreen(api: widget.api),
       _ => PluginsScreen(api: widget.api),
     };
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => screen));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
   }
 
   @override
@@ -207,8 +212,8 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
                       dotColor: e.enabled ? P.ok : P.inkFaint,
                       dotHollow: !e.enabled,
                       onTap: () => _open(e),
-                      trailing: Icon(Icons.chevron_right_rounded,
-                          color: P.inkFaint),
+                      trailing:
+                          Icon(Icons.chevron_right_rounded, color: P.inkFaint),
                     ),
                 ]),
             ],

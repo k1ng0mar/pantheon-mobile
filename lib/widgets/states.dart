@@ -75,7 +75,11 @@ class LoadingState extends StatelessWidget {
   final int? total;
 
   const LoadingState(
-      {super.key, this.label = 'Loading...', this.stage, this.done, this.total});
+      {super.key,
+      this.label = 'Loading...',
+      this.stage,
+      this.done,
+      this.total});
 
   bool get _hasProgress => done != null && total != null && total! > 0;
 
@@ -242,8 +246,7 @@ class TurnErrorCard extends StatelessWidget {
             children: [
               if (kind == TurnErrorKind.providerKey && onFixKeys != null)
                 action('Open Keys', onFixKeys),
-              if (kind == TurnErrorKind.modelUnavailable &&
-                  onPickModel != null)
+              if (kind == TurnErrorKind.modelUnavailable && onPickModel != null)
                 action('Pick model', onPickModel),
               if (onRetry != null)
                 action(retrying ? 'Retrying...' : 'Retry turn',
@@ -394,8 +397,7 @@ class CountUp extends StatefulWidget {
   State<CountUp> createState() => _CountUpState();
 }
 
-class _CountUpState extends State<CountUp>
-    with SingleTickerProviderStateMixin {
+class _CountUpState extends State<CountUp> with SingleTickerProviderStateMixin {
   late final AnimationController _c;
   late double _from;
   late double _to;
@@ -450,9 +452,8 @@ class _CountUpState extends State<CountUp>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _c,
-      builder: (_, __) =>
-          Text(widget.format(_from + (_to - _from) * _c.value),
-              style: widget.style),
+      builder: (_, __) => Text(widget.format(_from + (_to - _from) * _c.value),
+          style: widget.style),
     );
   }
 }

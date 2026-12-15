@@ -2174,8 +2174,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       retrying: _retryingTurn,
       onRetry: _retryTurn,
       onContinue: _continueTurn,
-      onFixKeys: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => KeysScreen(api: widget.api))),
+      onFixKeys: () => Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => KeysScreen(api: widget.api))),
       onPickModel: _openConfigSheet,
     );
   }
@@ -2210,17 +2210,18 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   Widget _planCard() {
     final total = _todos.length;
     final done = _todos.where((t) => t.done).length;
-    final current = _todos.where((t) => t.status == 'in_progress').firstOrNull ??
-        _todos.where((t) => !t.done).firstOrNull;
+    final current =
+        _todos.where((t) => t.status == 'in_progress').firstOrNull ??
+            _todos.where((t) => !t.done).firstOrNull;
     final live = _isLive(_run?.status ?? '');
     String? eta;
     if (live && done > 0 && done < total && _liveSinceMs != null) {
-      final elapsedMs =
-          DateTime.now().millisecondsSinceEpoch - _liveSinceMs!;
+      final elapsedMs = DateTime.now().millisecondsSinceEpoch - _liveSinceMs!;
       if (elapsedMs > 0) {
         final remainingMs = elapsedMs ~/ done * (total - done);
         final mins = (remainingMs / 60000).ceil();
-        eta = mins <= 1 ? '~1 min left (estimate)' : '~$mins min left (estimate)';
+        eta =
+            mins <= 1 ? '~1 min left (estimate)' : '~$mins min left (estimate)';
       }
     }
     return Container(
@@ -2239,8 +2240,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
               Icon(Icons.checklist_rounded, size: 18, color: P.accent),
               const SizedBox(width: 8),
               Expanded(
-                child: Text('Plan · $done of $total done',
-                    style: PT.label),
+                child: Text('Plan · $done of $total done', style: PT.label),
               ),
               if (eta != null) Text(eta, style: PT.meta),
             ],
@@ -5119,8 +5119,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     if (a.id == null) return;
     setState(() {
       _attachments.add(_PendingAttachment(name: a.name)
-        ..record = UploadRecord(
-            id: a.id!, name: a.name, mime: a.mime, sizeBytes: 0));
+        ..record =
+            UploadRecord(id: a.id!, name: a.name, mime: a.mime, sizeBytes: 0));
       if (_composer.text.trim().isEmpty) {
         _composer.text = 'About this image: ';
         _composer.selection =
@@ -5997,15 +5997,13 @@ class _ImageViewerDialogState extends State<_ImageViewerDialog> {
                   },
                   icon: const Icon(Icons.chat_bubble_outline_rounded,
                       color: Colors.white),
-                  style:
-                      IconButton.styleFrom(backgroundColor: Colors.black54),
+                  style: IconButton.styleFrom(backgroundColor: Colors.black54),
                 ),
                 IconButton(
                   tooltip: 'Share',
                   onPressed: () => _share(current),
                   icon: const Icon(Icons.share_outlined, color: Colors.white),
-                  style:
-                      IconButton.styleFrom(backgroundColor: Colors.black54),
+                  style: IconButton.styleFrom(backgroundColor: Colors.black54),
                 ),
               ],
             ),
@@ -6039,8 +6037,7 @@ class _FileViewerDialog extends StatefulWidget {
   final _SentAttachment attachment;
   final Future<List<int>> Function() loadBytes;
 
-  const _FileViewerDialog(
-      {required this.attachment, required this.loadBytes});
+  const _FileViewerDialog({required this.attachment, required this.loadBytes});
 
   @override
   State<_FileViewerDialog> createState() => _FileViewerDialogState();
@@ -6050,9 +6047,34 @@ class _FileViewerDialogState extends State<_FileViewerDialog> {
   late Future<List<int>> _future;
 
   static const _textExts = {
-    'txt', 'md', 'json', 'toml', 'yaml', 'yml', 'csv', 'log', 'dart',
-    'rs', 'py', 'js', 'ts', 'tsx', 'jsx', 'html', 'css', 'sh', 'kt',
-    'swift', 'java', 'c', 'h', 'cpp', 'go', 'rb', 'xml', 'sql',
+    'txt',
+    'md',
+    'json',
+    'toml',
+    'yaml',
+    'yml',
+    'csv',
+    'log',
+    'dart',
+    'rs',
+    'py',
+    'js',
+    'ts',
+    'tsx',
+    'jsx',
+    'html',
+    'css',
+    'sh',
+    'kt',
+    'swift',
+    'java',
+    'c',
+    'h',
+    'cpp',
+    'go',
+    'rb',
+    'xml',
+    'sql',
   };
 
   bool get _looksText {
@@ -6060,7 +6082,8 @@ class _FileViewerDialogState extends State<_FileViewerDialog> {
     if (a.mime.startsWith('text/') || a.mime == 'application/json') {
       return true;
     }
-    final ext = a.name.contains('.') ? a.name.split('.').last.toLowerCase() : '';
+    final ext =
+        a.name.contains('.') ? a.name.split('.').last.toLowerCase() : '';
     return _textExts.contains(ext);
   }
 
@@ -6072,8 +6095,7 @@ class _FileViewerDialogState extends State<_FileViewerDialog> {
 
   Future<File> _tempFile(List<int> bytes) async {
     final dir = await getTemporaryDirectory();
-    final safe =
-        widget.attachment.name.replaceAll(RegExp(r'[^\w\-. ]'), '_');
+    final safe = widget.attachment.name.replaceAll(RegExp(r'[^\w\-. ]'), '_');
     final file = File('${dir.path}/pantheon_$safe');
     await file.writeAsBytes(bytes, flush: true);
     return file;
@@ -6085,8 +6107,7 @@ class _FileViewerDialogState extends State<_FileViewerDialog> {
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
       backgroundColor: P.surface,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(P.r20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(P.r20)),
       child: ConstrainedBox(
         constraints:
             BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
@@ -6102,8 +6123,7 @@ class _FileViewerDialogState extends State<_FileViewerDialog> {
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.search_off_rounded,
-                        size: 40, color: P.inkFaint),
+                    Icon(Icons.search_off_rounded, size: 40, color: P.inkFaint),
                     const SizedBox(height: 12),
                     Text('File not found', style: PT.sectionTitle),
                     const SizedBox(height: 6),
@@ -6136,9 +6156,8 @@ class _FileViewerDialogState extends State<_FileViewerDialog> {
                 );
               }
               final bytes = snap.data!;
-              final text = _looksText
-                  ? utf8.decode(bytes, allowMalformed: true)
-                  : null;
+              final text =
+                  _looksText ? utf8.decode(bytes, allowMalformed: true) : null;
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -6206,8 +6225,7 @@ class _FileViewerDialogState extends State<_FileViewerDialog> {
                                 mime: a.mime,
                                 subject: a.name);
                             if (!ok && context.mounted) {
-                              toast(context,
-                                  'Sharing is not available here.');
+                              toast(context, 'Sharing is not available here.');
                             }
                           },
                         ),
@@ -6354,9 +6372,7 @@ class _AudioBubbleState extends State<_AudioBubble> {
                           strokeWidth: 2, color: Colors.white),
                     )
                   : Icon(
-                      _playing
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
+                      _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       color: Colors.white,
                       size: 24,
                     ),
@@ -6376,13 +6392,11 @@ class _AudioBubbleState extends State<_AudioBubble> {
                 Slider(
                   value: _duration.inMilliseconds == 0
                       ? 0
-                      : (_position.inMilliseconds /
-                              _duration.inMilliseconds)
+                      : (_position.inMilliseconds / _duration.inMilliseconds)
                           .clamp(0.0, 1.0),
                   onChanged: _loaded && _duration.inMilliseconds > 0
                       ? (v) => _player.seek(Duration(
-                          milliseconds:
-                              (v * _duration.inMilliseconds).round()))
+                          milliseconds: (v * _duration.inMilliseconds).round()))
                       : null,
                 ),
               ],

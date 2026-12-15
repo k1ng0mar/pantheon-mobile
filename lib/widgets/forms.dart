@@ -246,8 +246,7 @@ class _UndoToastContentState extends State<_UndoToastContent>
   @override
   void initState() {
     super.initState();
-    _c = AnimationController(
-        vsync: this, duration: const Duration(seconds: 6))
+    _c = AnimationController(vsync: this, duration: const Duration(seconds: 6))
       ..forward();
   }
 
@@ -301,8 +300,7 @@ void actionReceipt(BuildContext context, String message,
       content: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.check_circle_rounded,
-              size: 18, color: Colors.white),
+          const Icon(Icons.check_circle_rounded, size: 18, color: Colors.white),
           const SizedBox(width: 8),
           Flexible(child: Text(message)),
         ],
@@ -439,7 +437,8 @@ class _PStepperState extends State<PStepper>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        step(Icons.remove_rounded, widget.value - 1, widget.value <= widget.min),
+        step(
+            Icons.remove_rounded, widget.value - 1, widget.value <= widget.min),
         SizedBox(
           width: 44,
           child: AnimatedBuilder(
