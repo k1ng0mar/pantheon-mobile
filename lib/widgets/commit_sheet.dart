@@ -78,8 +78,8 @@ class _CommitSheetState extends State<_CommitSheet> {
   }
 
   Future<CheckpointDiff> _diffFor(FileCheckpoint cp, CheckpointFile f) {
-    return _diffs.putIfAbsent(
-        '${cp.id}:${f.path}', () => widget.api.checkpointFileDiff(cp.id, f.path));
+    return _diffs.putIfAbsent('${cp.id}:${f.path}',
+        () => widget.api.checkpointFileDiff(cp.id, f.path));
   }
 
   Future<void> _keep(FileCheckpoint cp, CheckpointFile f) async {

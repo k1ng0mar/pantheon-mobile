@@ -149,10 +149,10 @@ class ProviderVoice {
   const ProviderVoice({required this.id, required this.name, this.detail});
 
   factory ProviderVoice.fromJson(Map<String, dynamic> j) => ProviderVoice(
-    id: j['id'] as String? ?? '',
-    name: j['name'] as String? ?? j['id'] as String? ?? '',
-    detail: j['detail'] as String?,
-  );
+        id: j['id'] as String? ?? '',
+        name: j['name'] as String? ?? j['id'] as String? ?? '',
+        detail: j['detail'] as String?,
+      );
 }
 
 /// `GET /api/voice/voices/:provider` payload.

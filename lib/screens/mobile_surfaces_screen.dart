@@ -860,6 +860,21 @@ class DeviceSharingScreen extends StatefulWidget {
 
 class _DeviceSharingScreenState extends State<DeviceSharingScreen> {
   Future<DeviceSharing>? _future;
+  bool _syncing = false;
+  List<DeviceSyncResult> _syncResults = const [];
+
+  Future<void> _sync() async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    try {
+      final results = await DeviceDataSync(widget.api).sync();
+      if (mounted) setState(() => _syncResults = results);
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
 
   @override
   void initState() {
@@ -949,6 +964,16 @@ class _DeviceSharingScreenState extends State<DeviceSharingScreen> {
                 'it on.',
                 style: PT.small,
               ),
+              const SizedBox(height: 12),
+              TonalButton(
+                label: _syncing ? 'Syncing…' : 'Sync now',
+                onTap: _syncing ? null : _sync,
+              ),
+              for (final r in _syncResults)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('${r.label}: ${r.detail}', style: PT.meta),
+                ),
               const Overline('Categories'),
               PRowCard(rows: [
                 for (final c in sharing.categories)

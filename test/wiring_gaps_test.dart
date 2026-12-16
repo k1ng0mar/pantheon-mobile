@@ -261,10 +261,10 @@ void main() {
       expect(api.savedMeta?['owner'], 'Umar');
     });
 
-    testWidgets('sharing screen says consent only, not sending',
+    testWidgets('sharing screen offers real sync, health honest',
         (tester) async {
       await _pump(tester, DeviceSharingScreen(api: _FakeApi()));
-      expect(find.textContaining('Consent only'), findsOneWidget);
+      expect(find.textContaining('Sync now'), findsOneWidget);
       expect(find.textContaining('nothing sent'), findsWidgets);
     });
   });

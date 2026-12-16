@@ -307,8 +307,9 @@ void main() {
     expect(api.lastRetention, '90_days');
     // Location precision Off goes through the delete confirm.
     final offSegments = find.text('Off');
-    await tester.ensureVisible(offSegments.last);
-    await tester.tap(offSegments.last);
+    await tester.ensureVisible(offSegments.first);
+    await tester.pumpAndSettle();
+    await tester.tap(offSegments.first);
     await tester.pumpAndSettle();
     expect(find.text('Turn off and delete'), findsOneWidget);
     await tester.tap(find.text('Turn off and delete'));

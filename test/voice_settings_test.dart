@@ -5,65 +5,65 @@ import 'package:pantheon_mobile/screens/voice_settings_screen.dart';
 import 'package:pantheon_mobile/services/pantheon_api.dart';
 
 Map<String, dynamic> providersJson({required bool elevenKey}) => {
-  'server': {
-    'voice_tools_enabled': true,
-    'live_enabled': true,
-    'realtime_backend': null,
-    'realtime_voice': null,
-    'stt': {
-      'backend': 'groq',
-      'label': 'Groq Whisper',
-      'model': null,
-      'voice': null,
-      'key_env': 'GROQ_API_KEY',
-      'key_configured': true,
-      'ready': true,
-      'error_code': null,
-    },
-    'tts': {
-      'backend': 'elevenlabs',
-      'label': 'ElevenLabs',
-      'model': null,
-      'voice': 'voice-old',
-      'key_env': 'ELEVENLABS_API_KEY',
-      'key_configured': elevenKey,
-      'ready': true,
-      'error_code': null,
-    },
-  },
-  'stt_providers': [
-    {
-      'id': 'groq',
-      'label': 'Groq Whisper',
-      'recommended': true,
-      'key_env': 'GROQ_API_KEY',
-      'key_configured': true,
-    },
-  ],
-  'tts_providers': [
-    {
-      'id': 'elevenlabs',
-      'label': 'ElevenLabs',
-      'recommended': false,
-      'key_env': 'ELEVENLABS_API_KEY',
-      'key_configured': elevenKey,
-      'voice_source': 'live',
-    },
-    {
-      'id': 'piper-local',
-      'label': 'Piper (on-device)',
-      'recommended': true,
-      'key_env': null,
-      'key_configured': true,
-      'voice_source': 'unsupported',
-    },
-  ],
-  'restart_required_to_apply': true,
-};
+      'server': {
+        'voice_tools_enabled': true,
+        'live_enabled': true,
+        'realtime_backend': null,
+        'realtime_voice': null,
+        'stt': {
+          'backend': 'groq',
+          'label': 'Groq Whisper',
+          'model': null,
+          'voice': null,
+          'key_env': 'GROQ_API_KEY',
+          'key_configured': true,
+          'ready': true,
+          'error_code': null,
+        },
+        'tts': {
+          'backend': 'elevenlabs',
+          'label': 'ElevenLabs',
+          'model': null,
+          'voice': 'voice-old',
+          'key_env': 'ELEVENLABS_API_KEY',
+          'key_configured': elevenKey,
+          'ready': true,
+          'error_code': null,
+        },
+      },
+      'stt_providers': [
+        {
+          'id': 'groq',
+          'label': 'Groq Whisper',
+          'recommended': true,
+          'key_env': 'GROQ_API_KEY',
+          'key_configured': true,
+        },
+      ],
+      'tts_providers': [
+        {
+          'id': 'elevenlabs',
+          'label': 'ElevenLabs',
+          'recommended': false,
+          'key_env': 'ELEVENLABS_API_KEY',
+          'key_configured': elevenKey,
+          'voice_source': 'live',
+        },
+        {
+          'id': 'piper-local',
+          'label': 'Piper (on-device)',
+          'recommended': true,
+          'key_env': null,
+          'key_configured': true,
+          'voice_source': 'unsupported',
+        },
+      ],
+      'restart_required_to_apply': true,
+    };
 
 class FakeApi extends PantheonApi {
   FakeApi({this.elevenKey = true})
-    : super(baseUrl: 'http://127.0.0.1:1', token: 'test-token');
+      : super(baseUrl: 'http://127.0.0.1:1', token: 'test-token');
 
   bool elevenKey;
   final List<Map<String, dynamic>> putCalls = [];
@@ -72,17 +72,17 @@ class FakeApi extends PantheonApi {
 
   @override
   Future<ConfigDoc> getConfig() async => ConfigDoc(
-    path: 'config.toml',
-    raw: '',
-    values: {
-      'voice': {'live_enabled': true},
-      'stt': {'backend': 'groq', 'options': <String, dynamic>{}},
-      'tts': {
-        'backend': 'elevenlabs',
-        'options': {'voice': 'voice-old'},
-      },
-    },
-  );
+        path: 'config.toml',
+        raw: '',
+        values: {
+          'voice': {'live_enabled': true},
+          'stt': {'backend': 'groq', 'options': <String, dynamic>{}},
+          'tts': {
+            'backend': 'elevenlabs',
+            'options': {'voice': 'voice-old'},
+          },
+        },
+      );
 
   @override
   Future<VoiceProviders> voiceProviders() async =>

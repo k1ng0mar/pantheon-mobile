@@ -396,8 +396,7 @@ class _DesktopScreenState extends State<DesktopScreen> {
                   const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
           if (detail != null && detail.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text(detail,
-                style: TextStyle(fontSize: 13, color: P.inkSecondary)),
+            Text(detail, style: TextStyle(fontSize: 13, color: P.inkSecondary)),
           ],
           if (next != null && next.isNotEmpty) ...[
             const SizedBox(height: 4),
@@ -438,42 +437,42 @@ class _DesktopScreenState extends State<DesktopScreen> {
         const SizedBox(height: 12),
         if (st.canTakeOver || controlling || heldElsewhere)
           PCard(
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Driver: ${st.driver}',
-                        style: const TextStyle(fontSize: 13)),
-                    const SizedBox(height: 4),
-                    Text(
-                      controlling
-                          ? 'You are controlling the desktop'
-                          : st.taken
-                              ? 'Controlled by ${st.controller}'
-                              : 'Agent-driven · ${st.viewers} watching',
-                      style: TextStyle(fontSize: 13, color: P.inkSecondary),
-                    ),
-                  ],
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Driver: ${st.driver}',
+                          style: const TextStyle(fontSize: 13)),
+                      const SizedBox(height: 4),
+                      Text(
+                        controlling
+                            ? 'You are controlling the desktop'
+                            : st.taken
+                                ? 'Controlled by ${st.controller}'
+                                : 'Agent-driven · ${st.viewers} watching',
+                        style: TextStyle(fontSize: 13, color: P.inkSecondary),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (controlling)
-                PillButton(
-                  label: _releasing ? 'Releasing...' : 'Release',
-                  onTap: _releasing ? null : _release,
-                  color: P.warn,
-                )
-              else
-                PillButton(
-                  label: _takingOver ? 'Taking over...' : 'Take over',
-                  onTap: (_takingOver || heldElsewhere || !st.canTakeOver)
-                      ? null
-                      : _takeOver,
-                ),
-            ],
+                if (controlling)
+                  PillButton(
+                    label: _releasing ? 'Releasing...' : 'Release',
+                    onTap: _releasing ? null : _release,
+                    color: P.warn,
+                  )
+                else
+                  PillButton(
+                    label: _takingOver ? 'Taking over...' : 'Take over',
+                    onTap: (_takingOver || heldElsewhere || !st.canTakeOver)
+                        ? null
+                        : _takeOver,
+                  ),
+              ],
+            ),
           ),
-        ),
         if (heldElsewhere) ...[
           const SizedBox(height: 8),
           Text(
