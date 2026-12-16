@@ -72,6 +72,10 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
   bool _busyFlash = false;
   bool _backgrounded = false; // torn down because the app backgrounded
   final _replyPcm = BytesBuilder();
+  Timer? _callTimer;
+  int _callSeconds = 0;
+  String _agentName = 'Pantheon';
+  bool _speakerMuted = false;
   final _scroll = ScrollController();
   String? _fatalError;
 
@@ -82,6 +86,19 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _callTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _status != _Status.ended && _status != _Status.error) {
+        setState(() => _callSeconds++);
+      }
+    });
+    // The name on the call screen is the server's active agent,
+    // read from config; Pantheon until it answers.
+    widget.api.getConfig().then((doc) {
+      final name = doc.activeAgent;
+      if (mounted && name != null && name.isNotEmpty) {
+        setState(() => _agentName = name);
+      }
+    }).catchError((_) {});
     _boot();
   }
 
@@ -279,6 +296,10 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
       _updateStatus();
       return;
     }
+    if (_speakerMuted) {
+      _updateStatus();
+      return;
+    }
     setState(() => _status = _Status.speaking);
     await _speakerDoneSub?.cancel();
     _speakerDoneSub = _speaker.onDone.listen((_) {
@@ -379,6 +400,7 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _callTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _teardown();
     _speaker.dispose();
@@ -441,23 +463,118 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
     await _boot();
   }
 
+  String get _callClock {
+    final m = (_callSeconds ~/ 60).toString().padLeft(2, '0');
+    final sec = (_callSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$sec';
+  }
+
+  String get _statusLabel => switch (_status) {
+        _Status.connecting => 'Connecting',
+        _Status.listening => !_listening ? 'Muted' : 'Listening',
+        _Status.thinking => 'Thinking',
+        _Status.speaking => 'Speaking',
+        _Status.error => 'Call failed',
+        _Status.ended => _backgrounded ? 'Paused' : 'Call ended',
+      };
+
+  /// The call screen (design 44) is black in every theme: purple
+  /// avatar, name, on-call clock, status in purple, the transcript
+  /// as plain lines, and Mute / End call / Speaker at the bottom.
   @override
   Widget build(BuildContext context) {
+    const bg = Color(0xFF111111);
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: Icon(Icons.chevron_left_rounded,
-              size: 30, color: P.ink, weight: 1.6),
-          onPressed: _endCall,
-        ),
-        title: const Text('Live voice'),
-        centerTitle: false,
-      ),
+      backgroundColor: bg,
       body: SafeArea(
         child: Column(
           children: [
-            _statusHeader(),
-            _levelMeter(),
+            const SizedBox(height: 28),
+            Container(
+              width: 92,
+              height: 92,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: P.accentDeep,
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: Text(
+                _agentName.isEmpty
+                    ? 'P'
+                    : _agentName.substring(0, 1).toUpperCase(),
+                style: const TextStyle(
+                  fontFamily: PT.displayFamily,
+                  fontSize: 40,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              _agentName,
+              style: const TextStyle(
+                fontFamily: PT.displayFamily,
+                fontSize: 30,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _status == _Status.connecting
+                  ? 'Connecting'
+                  : 'On call, $_callClock',
+              style: const TextStyle(
+                fontFamily: PT.bodyFamily,
+                fontSize: 15,
+                color: Color(0xFF9A9A9A),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              _statusLabel,
+              style: TextStyle(
+                fontFamily: PT.bodyFamily,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: _status == _Status.error
+                    ? const Color(0xFFFF6B61)
+                    : const Color(0xFF8B5CFF),
+              ),
+            ),
+            if (_busyFlash && _statusNote != null) ...[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  _statusNote!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: PT.bodyFamily,
+                    fontSize: 13,
+                    color: Color(0xFFE8A33D),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            // Mic level, kept quiet under the status.
+            SizedBox(
+              width: 120,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  height: 4,
+                  color: const Color(0xFF262626),
+                  child: FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: _level.clamp(0.0, 1.0),
+                    child: Container(color: P.accentDeep),
+                  ),
+                ),
+              ),
+            ),
             Expanded(child: _transcript()),
             _controls(),
           ],
@@ -466,219 +583,197 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _statusHeader() {
-    final (label, color) = switch (_status) {
-      _Status.connecting => ('Connecting…', P.inkMuted),
-      _Status.listening => !_listening
-          ? ('Paused', P.inkFaint)
-          : _utteranceOpen
-              ? ('Listening…', P.live)
-              : ('Listening', P.inkMuted),
-      _Status.thinking => ('Thinking…', P.info),
-      _Status.speaking => ('Speaking', P.ok),
-      _Status.error => ('Error', P.err),
-      _Status.ended =>
-        _backgrounded ? ('Paused', P.warn) : ('Ended', P.inkFaint),
-    };
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Row(
-        children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: color,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(label, style: PT.label.copyWith(color: color)),
-          if (_busyFlash && _statusNote != null) ...[
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                _statusNote!,
-                style: PT.small.copyWith(color: P.warn),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _levelMeter() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(P.r8),
-        child: Container(
-          height: 10,
-          color: P.tonal,
-          child: FractionallySizedBox(
-            alignment: Alignment.centerLeft,
-            widthFactor: _level.clamp(0.0, 1.0),
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFF7223FF), Color(0xFF8B5CFF)],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _transcript() {
     if (_fatalError != null) {
       return Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.mic_off_outlined, size: 48, color: P.err),
+            const Icon(Icons.mic_off_outlined,
+                size: 44, color: Color(0xFFFF6B61)),
             const SizedBox(height: 16),
-            Text(_fatalError!, style: PT.body, textAlign: TextAlign.center),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Back'),
-            ),
-          ],
-        ),
-      );
-    }
-    if (_messages.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Text(
-            _status == _Status.connecting
-                ? 'Opening the voice session…'
-                : 'Speak and the agent will answer in voice.\nTap the mic to pause listening.',
-            style: PT.body.copyWith(color: P.inkMuted),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
-    return ListView.builder(
-      controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      itemCount: _messages.length,
-      itemBuilder: (context, i) => _bubble(_messages[i]),
-    );
-  }
-
-  Widget _bubble(_VoiceMsg msg) {
-    if (msg.approval) {
-      return Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: P.warn.withValues(alpha: 0.08),
-          border: Border.all(color: P.warn.withValues(alpha: 0.4)),
-          borderRadius: BorderRadius.circular(P.r12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.lock_outline_rounded, size: 16, color: P.warn),
-                const SizedBox(width: 6),
-                Text('Approval needed',
-                    style: PT.label.copyWith(color: P.warn)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(msg.text, style: PT.body),
-            const SizedBox(height: 8),
             Text(
-              'Voice never auto-approves. Decide from the Approvals tab.',
-              style: PT.small.copyWith(color: P.inkMuted),
+              _fatalError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: PT.bodyFamily,
+                fontSize: 16,
+                height: 1.5,
+                color: Colors.white,
+              ),
             ),
           ],
         ),
       );
     }
-    final align = msg.user ? CrossAxisAlignment.end : CrossAxisAlignment.start;
-    final bg = msg.user ? P.accentSoft : P.surface;
-    final border = msg.user
-        ? Border.all(color: P.accent.withValues(alpha: 0.35))
-        : Border.all(color: P.border);
-    return Column(
-      crossAxisAlignment: align,
+    return ListView(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 12),
       children: [
-        Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: bg,
-            border: border,
-            borderRadius: BorderRadius.circular(P.r14),
+        if (_messages.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              _status == _Status.connecting
+                  ? 'Opening the voice session…'
+                  : 'Speak and $_agentName will answer in voice.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: PT.bodyFamily,
+                fontSize: 15,
+                height: 1.5,
+                color: Color(0xFF9A9A9A),
+              ),
+            ),
           ),
-          child: Text(msg.text, style: PT.body),
+        for (final msg in _messages) _line(msg),
+        const SizedBox(height: 14),
+        Text(
+          'Hang up any time. Work started on this call keeps '
+          'running.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontFamily: PT.bodyFamily,
+            fontSize: 14,
+            height: 1.5,
+            color: Color(0xFF9A9A9A),
+          ),
         ),
       ],
     );
   }
 
-  Widget _controls() {
-    if (_backgrounded) {
+  Widget _line(_VoiceMsg msg) {
+    if (msg.approval) {
       return Container(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: P.divider)),
+          color: P.warn.withValues(alpha: 0.14),
+          border: Border.all(color: P.warn.withValues(alpha: 0.5)),
+          borderRadius: BorderRadius.circular(16),
         ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.lock_outline_rounded,
+                    size: 16, color: Color(0xFFE8A33D)),
+                SizedBox(width: 6),
+                Text('Approval needed',
+                    style: TextStyle(
+                      fontFamily: PT.bodyFamily,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFE8A33D),
+                    )),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(msg.text,
+                style: const TextStyle(
+                  fontFamily: PT.bodyFamily,
+                  fontSize: 15,
+                  height: 1.45,
+                  color: Colors.white,
+                )),
+            const SizedBox(height: 8),
+            const Text(
+              'Voice never auto-approves. Decide from the Approvals tab.',
+              style: TextStyle(
+                fontFamily: PT.bodyFamily,
+                fontSize: 13,
+                color: Color(0xFF9A9A9A),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: msg.user ? 'You: ' : '$_agentName: '),
+            TextSpan(text: '“${msg.text}”'),
+          ],
+        ),
+        style: TextStyle(
+          fontFamily: PT.bodyFamily,
+          fontSize: 16,
+          height: 1.5,
+          color: msg.user ? const Color(0xFF9A9A9A) : Colors.white,
+        ),
+      ),
+    );
+  }
+
+  Widget _controls() {
+    if (_backgrounded || _fatalError != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _roundButton(
-              icon: Icons.refresh_rounded,
-              label: 'New session',
-              background: P.accent,
-              foreground: Colors.white,
-              onPressed: _reconnect,
-            ),
+            if (_backgrounded)
+              _roundButton(
+                icon: Icons.refresh_rounded,
+                label: 'New session',
+                background: P.accentDeep,
+                foreground: Colors.white,
+                size: 72,
+                onPressed: _reconnect,
+              ),
             _roundButton(
               icon: Icons.call_end_rounded,
               label: 'Close',
-              background: P.tonal,
-              foreground: P.inkMuted,
+              background: const Color(0xFF262626),
+              foreground: Colors.white,
+              size: 72,
               onPressed: () => Navigator.of(context).pop(),
             ),
           ],
         ),
       );
     }
-    return Container(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: P.divider)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _roundButton(
             icon: _listening ? Icons.mic_rounded : Icons.mic_off_rounded,
             label: _listening ? 'Mute' : 'Unmute',
-            background: _listening ? P.accent : P.tonal,
-            foreground: _listening ? Colors.white : P.inkMuted,
-            onPressed: _ready && _fatalError == null
-                ? () => _setListening(!_listening)
-                : null,
+            background: const Color(0xFF262626),
+            foreground: Colors.white,
+            size: 72,
+            onPressed: _ready ? () => _setListening(!_listening) : null,
           ),
           _roundButton(
             icon: Icons.call_end_rounded,
-            label: 'End',
-            background: P.err,
+            label: 'End call',
+            background: const Color(0xFFC62828),
             foreground: Colors.white,
+            size: 84,
+            labelColor: Colors.white,
             onPressed: _endCall,
+          ),
+          _roundButton(
+            icon: _speakerMuted
+                ? Icons.volume_off_rounded
+                : Icons.volume_up_rounded,
+            label: 'Speaker',
+            background: const Color(0xFF262626),
+            foreground: _speakerMuted ? const Color(0xFF9A9A9A) : Colors.white,
+            size: 72,
+            onPressed: () {
+              setState(() => _speakerMuted = !_speakerMuted);
+              if (_speakerMuted) _speaker.stop();
+            },
           ),
         ],
       ),
@@ -690,7 +785,9 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
     required String label,
     required Color background,
     required Color foreground,
+    required double size,
     required VoidCallback? onPressed,
+    Color labelColor = const Color(0xFF9A9A9A),
   }) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -704,15 +801,21 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
               customBorder: const CircleBorder(),
               onTap: onPressed,
               child: SizedBox(
-                width: 64,
-                height: 64,
+                width: size,
+                height: size,
                 child: Icon(icon, color: foreground, size: 28),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 6),
-        Text(label, style: PT.small.copyWith(color: P.inkMuted)),
+        const SizedBox(height: 8),
+        Text(label,
+            style: TextStyle(
+              fontFamily: PT.bodyFamily,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: labelColor,
+            )),
       ],
     );
   }

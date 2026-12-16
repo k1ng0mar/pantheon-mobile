@@ -110,6 +110,16 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
                 GradientButton(
                     label: existing == null ? 'Add' : 'Save',
                     onTap: () => Navigator.pop(ctx, true)),
+                if (existing != null) ...[
+                  const SizedBox(height: 10),
+                  TonalButton(
+                    label: 'Delete',
+                    onTap: () {
+                      Navigator.pop(ctx, false);
+                      _delete(existing);
+                    },
+                  ),
+                ],
               ],
             ),
           ),
@@ -176,7 +186,13 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Commitments')),
+      appBar: AppBar(
+        leading: IconButton(
+          icon: Icon(Icons.chevron_left_rounded,
+              size: 30, color: P.ink, weight: 1.6),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _add,
         backgroundColor: P.accent,
@@ -193,16 +209,6 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
             return ErrorState(message: snap.error.toString(), onRetry: _load);
           }
           final all = snap.data!;
-          if (all.isEmpty) {
-            return EmptyState(
-              icon: Icons.flag_outlined,
-              title: 'No commitments yet',
-              body: 'Goals and habits you set here stay in focus '
-                  'for the agent. Habits build a streak when you check in.',
-              ctaLabel: 'Add one',
-              onCta: _add,
-            );
-          }
           final goals = all.where((c) => !c.isHabit).toList();
           final habits = all.where((c) => c.isHabit).toList();
           String summary(List<Commitment> cs, String noun) {
@@ -223,15 +229,54 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
             color: P.accent,
             backgroundColor: P.surface,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
               children: [
+                Text('Commitments',
+                    style: PT.screenTitle.copyWith(fontSize: 34)),
+                const SizedBox(height: 8),
+                Text(
+                  'Goals and habits kept in focus for you.',
+                  style: PT.body.copyWith(color: P.inkMuted),
+                ),
+                if (all.isEmpty) ...[
+                  const SizedBox(height: 32),
+                  EmptyState(
+                    icon: Icons.flag_outlined,
+                    title: 'No commitments yet',
+                    body: 'Goals and habits you set here stay in focus '
+                        'for the agent. Habits build a streak when you '
+                        'check in.',
+                    ctaLabel: 'Add one',
+                    onCta: _add,
+                  ),
+                ],
                 if (goals.isNotEmpty) ...[
-                  Overline(summary(goals, 'Goals')),
-                  for (final c in goals) _card(c),
+                  _sectionHead(summary(goals, 'Goals')),
+                  for (final c in goals) ...[
+                    _goalCard(c),
+                    const SizedBox(height: 14),
+                  ],
                 ],
                 if (habits.isNotEmpty) ...[
-                  Overline(summary(habits, 'Habits')),
-                  for (final c in habits) _card(c),
+                  _sectionHead(summary(habits, 'Habits')),
+                  PCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < habits.length; i++) ...[
+                          if (i > 0)
+                            const Divider(height: 1, indent: 18, endIndent: 18),
+                          _habitRow(habits[i]),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Tap a habit to edit it, long-press to delete. '
+                    'Nothing here nags without a reason.',
+                    style: PT.small.copyWith(color: P.inkMuted, height: 1.5),
+                  ),
                 ],
               ],
             ),
@@ -241,94 +286,122 @@ class _CommitmentsScreenState extends State<CommitmentsScreen> {
     );
   }
 
+  Widget _sectionHead(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(0, 28, 0, 12),
+        child: Text(text, style: PT.sectionTitle.copyWith(fontSize: 23)),
+      );
+
   /// Pace from what the server actually records: status, streak, and
-  /// last check-in. No invented progress percentage.
+  /// last check-in. No invented progress percentage, so no bar.
   String _paceLabel(Commitment c) {
     if (c.status == 'done') return 'Done';
     if (c.status == 'paused') return 'Paused';
-    if (c.status == 'queued') return 'Queued, not started yet';
+    if (c.status == 'queued') return 'Queued';
     if (c.isHabit) {
-      if (c.checkedInToday) return 'On pace · done today';
+      if (c.checkedInToday) return 'On pace';
       final last = c.lastCheckinMs;
-      if (last == null) return 'Not started · no check-in yet';
+      if (last == null) return 'Not started';
       final days = DateTime.now()
           .difference(DateTime.fromMillisecondsSinceEpoch(last))
           .inDays;
-      if (days <= 1) return 'Due today · streak at risk tonight';
-      return 'Off pace · last check-in ${timeAgo(last)}';
+      return days <= 1 ? 'Due today' : 'Off pace';
     }
-    final ageDays = c.createdMs == 0
-        ? null
-        : DateTime.now()
-            .difference(DateTime.fromMillisecondsSinceEpoch(c.createdMs))
-            .inDays;
-    return ageDays == null
-        ? 'Active'
-        : 'Active · started ${ageDays == 0 ? 'today' : '$ageDays ${ageDays == 1 ? 'day' : 'days'} ago'}';
+    return 'Active';
   }
 
   Color _paceColor(Commitment c) {
     final label = _paceLabel(c);
-    if (label.startsWith('On pace') || label == 'Done') return P.ok;
-    if (label.startsWith('Off pace') || label.startsWith('Due')) {
-      return P.warn;
-    }
+    if (label == 'On pace' || label == 'Done') return P.ok;
+    if (label == 'Off pace' || label == 'Due today') return P.err;
     return P.inkMuted;
   }
 
-  Widget _card(Commitment c) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: PCard(
-        onTap: () => _editSheet(c),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(c.title, style: PT.rowTitle)),
-                if (c.isHabit)
-                  StatusChip(
-                    label: c.streak == 0
-                        ? 'no streak yet'
-                        : '${c.streak} day streak',
-                    color: c.checkedInToday ? P.ok : P.warn,
-                  ),
-                if (c.status != 'active')
-                  StatusChip(
-                    label: c.status,
-                    color: c.status == 'done' ? P.ok : P.warn,
-                  ),
-                IconButton(
-                  icon: Icon(Icons.edit_outlined, color: P.inkFaint),
-                  tooltip: 'Edit',
-                  onPressed: () => _editSheet(c),
-                ),
-                IconButton(
-                  icon: Icon(Icons.delete_outline_rounded, color: P.inkFaint),
-                  tooltip: 'Delete',
-                  onPressed: () => _delete(c),
-                ),
-              ],
-            ),
-            if (c.detail.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(c.detail, style: PT.small),
-            ],
-            if (c.schedule.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(c.schedule, style: PT.meta),
-            ],
-            const SizedBox(height: 4),
-            Text(_paceLabel(c), style: PT.meta.copyWith(color: _paceColor(c))),
-            if (c.isHabit) ...[
-              const SizedBox(height: 12),
-              PillButton(
-                label: c.checkedInToday ? 'Checked in today' : 'Check in',
-                filled: !c.checkedInToday,
-                onTap: c.checkedInToday ? null : () => _checkin(c),
+  String _detailLine(Commitment c) {
+    final parts = <String>[
+      if (c.detail.isNotEmpty) c.detail,
+      if (c.schedule.isNotEmpty) c.schedule,
+      if (c.isHabit && c.checkedInToday) 'done today',
+      if (c.isHabit && c.streak > 0) '${c.streak} day streak',
+      if (c.isHabit && !c.checkedInToday && c.lastCheckinMs != null)
+        'last check-in ${timeAgo(c.lastCheckinMs!)}',
+      if (!c.isHabit && c.createdMs != 0) 'started ${timeAgo(c.createdMs)}',
+    ];
+    return parts.join(', ');
+  }
+
+  Widget _goalCard(Commitment c) {
+    return PCard(
+      padding: const EdgeInsets.all(18),
+      onTap: () => _editSheet(c),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(c.title,
+                    style: PT.rowTitle
+                        .copyWith(fontSize: 18, fontWeight: FontWeight.w700)),
               ),
+              const SizedBox(width: 12),
+              Text(_paceLabel(c),
+                  style: PT.label.copyWith(fontSize: 15, color: _paceColor(c))),
             ],
+          ),
+          if (_detailLine(c).isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(_detailLine(c), style: PT.small.copyWith(color: P.inkMuted)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _habitRow(Commitment c) {
+    final done = c.checkedInToday;
+    return InkWell(
+      onTap: () => _editSheet(c),
+      onLongPress: () => _delete(c),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+        child: Row(
+          children: [
+            GestureDetector(
+              onTap: done ? null : () => _checkin(c),
+              child: Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                      color: done ? P.accent : P.borderStrong, width: 2),
+                ),
+                child: done
+                    ? Icon(Icons.check_rounded, size: 18, color: P.accent)
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(c.title,
+                      style: PT.rowTitle
+                          .copyWith(fontSize: 17, fontWeight: FontWeight.w700)),
+                  if (_detailLine(c).isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(_detailLine(c),
+                        style: PT.small.copyWith(color: P.inkMuted)),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(_paceLabel(c),
+                style: PT.label.copyWith(fontSize: 14, color: _paceColor(c))),
           ],
         ),
       ),

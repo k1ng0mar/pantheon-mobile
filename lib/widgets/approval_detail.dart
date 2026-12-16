@@ -36,20 +36,21 @@ class _ApprovalDetailState extends State<ApprovalDetail> {
   @override
   Widget build(BuildContext context) {
     final truncatable = approvalDetailTruncatable(widget.text);
+    // Design 07: the request itself is plain mono text on the card, no
+    // nested box. Expanding animates the height so the buttons below
+    // slide instead of jumping (storyboard frame 88).
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: P.bg,
-            borderRadius: BorderRadius.circular(P.r12),
-            border: Border.all(color: P.border),
-          ),
+        AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topLeft,
           child: SelectableText(
             widget.text,
-            style: PT.mono.copyWith(fontSize: 12),
+            style: PT.mono.copyWith(fontSize: 12.5, height: 1.5),
             maxLines: _expanded ? null : 6,
           ),
         ),
@@ -66,9 +67,22 @@ class _ApprovalDetailState extends State<ApprovalDetail> {
               child: Container(
                 constraints: const BoxConstraints(minHeight: 44),
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  _expanded ? 'Show less' : 'Show full request',
-                  style: PT.label.copyWith(color: P.accent),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _expanded ? 'Show less' : 'Show full request',
+                      style: PT.label.copyWith(
+                          color: P.accent, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(width: 4),
+                    AnimatedRotation(
+                      turns: _expanded ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(Icons.expand_more_rounded,
+                          size: 18, color: P.accent),
+                    ),
+                  ],
                 ),
               ),
             ),

@@ -6,23 +6,17 @@ import '../services/notification_service.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
-import '../widgets/chips.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
 
-/// Notification preferences.
-///
-/// Persisted locally and consulted by [NotificationService] before every
-/// local notification: master switch, per-event toggles, quiet hours
-/// (`isQuietNow()`, approvals exempt), per-session mute
-/// (`isSessionMuted(id)`), and sound. There is no push (FCM/APNs)
-/// path, delivery is local notifications only, so events are
-/// observed while the app polls: the run poller in a session, and
-/// the shell watcher for approvals, scheduled results, the morning
-/// brief and nightly reports. The server push relay state is shown
-/// from `/api/push/status`; this build registers no push token, so
-/// delivery stays local until that changes.
+/// Notifications (design 58): what is allowed to interrupt you.
+/// Persisted locally and consulted by [NotificationService] before
+/// every local notification: master switch, per-event toggles, quiet
+/// hours (approvals exempt), per-session mute, and sound. Delivery
+/// is local notifications only, observed while the app polls; the
+/// server push relay state is shown from `/api/push/status`, and
+/// this build registers no push token.
 class NotificationsScreen extends StatelessWidget {
   final PantheonApi api;
 
@@ -32,167 +26,99 @@ class NotificationsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final prefs = AppPreferences.instance;
     return Scaffold(
-      appBar: AppBar(title: const Text('Notifications')),
+      appBar: AppBar(
+        leading: IconButton(
+          icon: Icon(Icons.chevron_left_rounded,
+              size: 30, color: P.ink, weight: 1.6),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
-            child: Text(
-              'Choose what the app may tell you about. '
-              'The app checks these preferences before showing '
-              'anything.',
-              style: PT.meta.copyWith(height: 1.4),
-            ),
-          ),
-          FutureBuilder<PushStatus>(
-            future: api.pushStatus(),
-            builder: (_, snap) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-              child: Text(
-                snap.hasData
-                    ? snap.data!.summary
-                    : snap.hasError
-                        ? 'Push status unavailable from this server.'
-                        : 'Checking push status…',
-                style: PT.meta.copyWith(height: 1.4),
-              ),
-            ),
-          ),
+          Text('Notifications', style: PT.sectionTitle.copyWith(fontSize: 24)),
+          const SizedBox(height: 2),
+          Text('What is allowed to interrupt you',
+              style: PT.small.copyWith(color: P.inkMuted)),
+          const SizedBox(height: 24),
           ValueListenableBuilder<bool>(
             valueListenable: prefs.notificationsEnabled,
-            builder: (_, enabled, __) => PRowCard(
-              rows: [
-                PRow(
-                  title: 'Notifications',
-                  subtitle: 'Master switch for all alerts',
-                  dotColor: P.accent,
-                  onTap: () => prefs.setNotificationsEnabled(!enabled),
-                  trailing: Switch(
-                      value: enabled, onChanged: prefs.setNotificationsEnabled),
-                ),
-              ],
-            ),
-          ),
-          const Overline('Events'),
-          PRowCard(
-            rows: [
-              _eventRow(prefs.notifRunCompleted, prefs.setNotifRunCompleted,
-                  'Run completed', 'A turn finished successfully', P.ok),
-              _eventRow(prefs.notifRunFailed, prefs.setNotifRunFailed,
-                  'Run failed or canceled', 'A turn ended in error', P.err),
-              _eventRow(
-                  prefs.notifApprovalParked,
-                  prefs.setNotifApprovalParked,
-                  'Approval parked',
-                  'Informational only, never a phone approval loop',
-                  P.warn),
-              _eventRow(
-                  prefs.notifScheduleResults,
-                  prefs.setNotifScheduleResults,
-                  'Scheduled task results',
-                  'When a cron or scheduled run reports back',
-                  P.info),
-              _eventRow(
-                  prefs.notifNightlyRepair,
-                  prefs.setNotifNightlyRepair,
-                  'Nightly repair reports',
-                  'What the nightly loop fixed',
-                  P.accent),
-              _eventRow(
-                  prefs.notifMorningBrief,
-                  prefs.setNotifMorningBrief,
-                  'Morning brief',
-                  'When a scheduled morning brief job reports back',
-                  P.warn),
-              PRow(
-                title: 'Live progress',
-                subtitle: 'Shown in the app while a run is open. '
-                    'No background alerts for progress yet.',
-                dotColor: P.inkFaint,
-                trailing: const Text('in-app only'),
+            builder: (_, enabled, __) => _card([
+              _switchRow(
+                'Notifications',
+                'Master switch for all alerts',
+                enabled,
+                prefs.setNotificationsEnabled,
               ),
-            ],
+            ]),
           ),
-          const Overline('Quiet hours'),
-          ValueListenableBuilder<bool>(
-            valueListenable: prefs.quietHoursEnabled,
-            builder: (_, enabled, __) => PRowCard(
-              rows: [
-                PRow(
-                  title: 'Quiet hours',
-                  subtitle: 'Reports wait until morning. Approvals '
-                      'still come through.',
-                  dotColor: P.inkFaint,
-                  onTap: () => prefs.setQuietHoursEnabled(!enabled),
-                  trailing: Switch(
-                      value: enabled, onChanged: prefs.setQuietHoursEnabled),
-                ),
-                PRow(
-                  title: 'Start',
-                  dotColor: P.inkFaint,
-                  onTap: () => _pickTime(context, true),
-                  trailing: ValueListenableBuilder<int>(
-                    valueListenable: prefs.quietStartMin,
-                    builder: (_, mins, __) =>
-                        Text(_fmtTime(context, mins), style: PT.mono),
-                  ),
-                ),
-                PRow(
-                  title: 'End',
-                  dotColor: P.inkFaint,
-                  onTap: () => _pickTime(context, false),
-                  trailing: ValueListenableBuilder<int>(
-                    valueListenable: prefs.quietEndMin,
-                    builder: (_, mins, __) =>
-                        Text(_fmtTime(context, mins), style: PT.mono),
-                  ),
-                ),
-              ],
+          _sectionHead('Notify me when'),
+          _card([
+            _eventRow(prefs.notifApprovalParked, prefs.setNotifApprovalParked,
+                'An agent needs approval', 'Approve or deny from the banner'),
+            _eventRow(prefs.notifRunCompleted, prefs.setNotifRunCompleted,
+                'A run finishes', 'Teams and long jobs, not every reply'),
+            _eventRow(prefs.notifRunFailed, prefs.setNotifRunFailed,
+                'Something fails', 'With the fix, when there is one'),
+            _eventRow(
+                prefs.notifMorningBrief,
+                prefs.setNotifMorningBrief,
+                'Morning brief is ready',
+                'When a scheduled morning brief reports back'),
+            _eventRow(
+                prefs.notifScheduleResults,
+                prefs.setNotifScheduleResults,
+                'Scheduled task results',
+                'When a cron or scheduled run reports back'),
+            _eventRow(prefs.notifNightlyRepair, prefs.setNotifNightlyRepair,
+                'Nightly repair reports', 'What the nightly loop fixed'),
+          ]),
+          _sectionHead('Lock screen'),
+          _card([
+            _plainRow(
+              'Live progress',
+              'Step and elapsed for running work, in the app',
+              trailing: Text('in-app only',
+                  style: PT.label.copyWith(color: P.inkMuted)),
             ),
-          ),
-          const Overline('Sounds'),
-          ValueListenableBuilder<bool>(
-            valueListenable: prefs.notifSoundEnabled,
-            builder: (_, sound, __) => PRowCard(
-              rows: [
-                PRow(
-                  title: 'Notification sound',
-                  subtitle: 'Tone choice arrives with the delivery path',
-                  dotColor: P.accent,
-                  onTap: () => prefs.setNotifSoundEnabled(!sound),
-                  trailing: Switch(
-                      value: sound, onChanged: prefs.setNotifSoundEnabled),
-                ),
-              ],
+            _quietHoursRow(context),
+          ]),
+          _sectionHead('More'),
+          _card([
+            ValueListenableBuilder<bool>(
+              valueListenable: prefs.notifSoundEnabled,
+              builder: (_, sound, __) => _switchRow(
+                'Notification sound',
+                'Tone choice arrives with the delivery path',
+                sound,
+                prefs.setNotifSoundEnabled,
+              ),
             ),
-          ),
-          const Overline('Sessions'),
-          PRowCard(
-            rows: [
-              PRow(
-                title: 'Muted sessions',
-                dotColor: P.warn,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                      builder: (_) => _MutedSessionsScreen(api: api)),
-                ),
+            InkWell(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                    builder: (_) => _MutedSessionsScreen(api: api)),
+              ),
+              child: _plainRow(
+                'Muted sessions',
+                'Sessions that never fire notifications',
                 trailing: ValueListenableBuilder<Set<String>>(
                   valueListenable: prefs.mutedSessions,
                   builder: (_, muted, __) => Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('${muted.length} muted', style: PT.monoSm),
+                      Text('${muted.length} muted',
+                          style: PT.label.copyWith(fontSize: 15)),
                       const SizedBox(width: 4),
                       Icon(Icons.chevron_right_rounded,
-                          size: 18, color: P.inkFaint),
+                          size: 20, color: P.inkMuted),
                     ],
                   ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 16),
+            ),
+          ]),
+          const SizedBox(height: 20),
           TonalButton(
             label: 'Send a test notification',
             onTap: () async {
@@ -213,37 +139,188 @@ class NotificationsScreen extends StatelessWidget {
               }
             },
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
-            child: Text(
-              'Quiet hours hold back reports, never approvals. '
-              'Session mutes and the sound toggle are checked before '
-              'anything fires.',
-              style: PT.faint.copyWith(height: 1.4),
+          const SizedBox(height: 20),
+          FutureBuilder<PushStatus>(
+            future: api.pushStatus(),
+            builder: (_, snap) => Text(
+              snap.hasData
+                  ? snap.data!.summary
+                  : snap.hasError
+                      ? 'Push status unavailable from this server.'
+                      : 'Checking push status…',
+              style: PT.small.copyWith(color: P.inkMuted, height: 1.5),
             ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Quiet hours hold back reports, never approvals. Session '
+            'mutes and the sound toggle are checked before anything '
+            'fires.',
+            style: PT.small.copyWith(color: P.inkMuted, height: 1.5),
           ),
         ],
       ),
     );
   }
 
-  PRow _eventRow(ValueNotifier<bool> notifier,
-      Future<void> Function(bool) setter, String title, String subtitle,
-      [Color? dot]) {
-    return PRow(
-      title: title,
-      subtitle: subtitle,
-      dotColor: dot,
-      onTap: () => setter(!notifier.value),
-      trailing: ValueListenableBuilder<bool>(
-        valueListenable: notifier,
-        builder: (_, v, __) => Switch(value: v, onChanged: setter),
+  Widget _sectionHead(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(0, 30, 0, 12),
+        child: Text(text, style: PT.sectionTitle.copyWith(fontSize: 23)),
+      );
+
+  Widget _card(List<Widget> rows) {
+    return PCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const Divider(height: 1, indent: 18, endIndent: 18),
+            rows[i],
+          ],
+        ],
       ),
     );
   }
 
-  static String _fmtTime(BuildContext context, int mins) =>
-      TimeOfDay(hour: mins ~/ 60, minute: mins % 60).format(context);
+  Widget _plainRow(String title, String subtitle, {Widget? trailing}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: PT.rowTitle
+                        .copyWith(fontSize: 17, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: PT.small.copyWith(color: P.inkMuted)),
+              ],
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 12),
+            trailing,
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _switchRow(String title, String subtitle, bool value,
+      Future<void> Function(bool) setter) {
+    return _plainRow(
+      title,
+      subtitle,
+      trailing: Switch(
+        value: value,
+        activeTrackColor: P.accent,
+        onChanged: setter,
+      ),
+    );
+  }
+
+  Widget _eventRow(ValueNotifier<bool> notifier,
+      Future<void> Function(bool) setter, String title, String subtitle) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: notifier,
+      builder: (_, v, __) => _switchRow(title, subtitle, v, setter),
+    );
+  }
+
+  Widget _quietHoursRow(BuildContext context) {
+    final prefs = AppPreferences.instance;
+    return InkWell(
+      onTap: () => _quietHoursSheet(context),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: prefs.quietHoursEnabled,
+        builder: (_, enabled, __) => ValueListenableBuilder<int>(
+          valueListenable: prefs.quietStartMin,
+          builder: (_, start, __) => ValueListenableBuilder<int>(
+            valueListenable: prefs.quietEndMin,
+            builder: (_, end, __) => _plainRow(
+              'Quiet hours',
+              enabled
+                  ? 'Approvals still come through'
+                  : 'Off. Reports can arrive any time',
+              trailing: Text(
+                '${_fmt24(start)} to ${_fmt24(end)}',
+                style: PT.label.copyWith(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: enabled ? P.ink : P.inkFaint),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _fmt24(int mins) =>
+      '${(mins ~/ 60).toString().padLeft(2, '0')}:'
+      '${(mins % 60).toString().padLeft(2, '0')}';
+
+  Future<void> _quietHoursSheet(BuildContext context) async {
+    final prefs = AppPreferences.instance;
+    await showPSheet<void>(
+      context,
+      SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Text('Quiet hours', style: PT.sectionTitle),
+              const SizedBox(height: 4),
+              Text(
+                  'Reports wait until morning. Approvals still come '
+                  'through.',
+                  style: PT.small.copyWith(color: P.inkMuted)),
+              const SizedBox(height: 16),
+              ValueListenableBuilder<bool>(
+                valueListenable: prefs.quietHoursEnabled,
+                builder: (_, enabled, __) => _card([
+                  _switchRow('Quiet hours', 'Hold reports overnight', enabled,
+                      prefs.setQuietHoursEnabled),
+                  InkWell(
+                    onTap: () => _pickTime(context, true),
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: prefs.quietStartMin,
+                      builder: (_, mins, __) => _plainRow(
+                        'Start',
+                        'Reports stop interrupting',
+                        trailing: Text(_fmt24(mins),
+                            style: PT.label.copyWith(
+                                fontSize: 16, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => _pickTime(context, false),
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: prefs.quietEndMin,
+                      builder: (_, mins, __) => _plainRow(
+                        'End',
+                        'Reports come through again',
+                        trailing: Text(_fmt24(mins),
+                            style: PT.label.copyWith(
+                                fontSize: 16, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   static Future<void> _pickTime(BuildContext context, bool isStart) async {
     final prefs = AppPreferences.instance;
@@ -272,7 +349,14 @@ class _MutedSessionsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final prefs = AppPreferences.instance;
     return Scaffold(
-      appBar: AppBar(title: const Text('Muted sessions')),
+      appBar: AppBar(
+        leading: IconButton(
+          icon: Icon(Icons.chevron_left_rounded,
+              size: 30, color: P.ink, weight: 1.6),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        title: const Text('Muted sessions'),
+      ),
       body: FutureBuilder<List<PantheonRun>>(
         future: api.runs(limit: 200),
         builder: (context, snap) {
@@ -294,27 +378,54 @@ class _MutedSessionsScreen extends StatelessWidget {
           }
           return ValueListenableBuilder<Set<String>>(
             valueListenable: prefs.mutedSessions,
-            builder: (_, muted, __) => ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              itemCount: runs.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (_, i) {
-                final r = runs[i];
-                final isMuted = muted.contains(r.id);
-                return PCard(
+            builder: (_, muted, __) => ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+              children: [
+                PCard(
                   padding: EdgeInsets.zero,
-                  child: PRow(
-                    title: r.displayTitle,
-                    subtitle: r.id.length > 8 ? r.id.substring(0, 8) : r.id,
-                    dotColor: isMuted ? P.warn : P.inkFaint,
-                    onTap: () => prefs.setSessionMuted(r.id, !isMuted),
-                    trailing: Switch(
-                      value: isMuted,
-                      onChanged: (v) => prefs.setSessionMuted(r.id, v),
-                    ),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < runs.length; i++) ...[
+                        if (i > 0)
+                          const Divider(height: 1, indent: 18, endIndent: 18),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 18, vertical: 13),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(runs[i].displayTitle,
+                                        style: PT.rowTitle.copyWith(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis),
+                                    Text(
+                                      runs[i].id.length > 8
+                                          ? runs[i].id.substring(0, 8)
+                                          : runs[i].id,
+                                      style: PT.meta,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Switch(
+                                value: muted.contains(runs[i].id),
+                                activeTrackColor: P.accent,
+                                onChanged: (v) =>
+                                    prefs.setSessionMuted(runs[i].id, v),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                );
-              },
+                ),
+              ],
             ),
           );
         },

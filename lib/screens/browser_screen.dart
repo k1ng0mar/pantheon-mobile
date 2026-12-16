@@ -298,15 +298,43 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final live = _streamState == BrowserStreamState.live;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Browser'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              live ? '$_session, browsing' : 'Browser',
+              style: PT.appBarTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (live)
+              Text('Live page, take over any time',
+                  style: PT.meta.copyWith(fontSize: 13)),
+          ],
+        ),
         actions: [
-          IconButton(
-            icon:
-                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
-            onPressed: _reloadStatus,
-          ),
+          if (live)
+            TextButton(
+              onPressed: _sending ? null : _stopSession,
+              child: Text(
+                'Stop',
+                style: PT.label.copyWith(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: P.err,
+                ),
+              ),
+            )
+          else
+            IconButton(
+              icon: Icon(Icons.refresh_rounded,
+                  color: P.inkSecondary, weight: 1.6),
+              onPressed: _reloadStatus,
+            ),
         ],
       ),
       body: FutureBuilder<BrowserStatus>(
@@ -364,12 +392,28 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 ],
               ),
               if (_narration != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  _narration!,
-                  style: PT.meta,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: P.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _narration!,
+                        style: PT.label.copyWith(
+                            fontSize: 15, fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
               ],
               if (!live) ...[
@@ -414,12 +458,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    TonalButton(
-                      label: 'Stop session',
-                      onTap: _sending ? null : _stopSession,
-                    ),
-                    const SizedBox(width: 8),
-                    TonalButton(label: 'Disconnect', onTap: _disconnect),
+                    // Stop lives in the header, design 56. This only
+                    // closes the view; the session keeps running.
+                    TonalButton(label: 'Disconnect view', onTap: _disconnect),
                   ],
                 ),
               ],
@@ -499,7 +540,17 @@ class _BrowserScreenState extends State<BrowserScreen> {
         ],
         if (_streamState != null) ...[
           const SizedBox(height: 12),
+          _buildAddressPill(),
+          const SizedBox(height: 12),
           _buildViewer(),
+          if (live) ...[
+            const SizedBox(height: 14),
+            Text(
+              'You can take over the page any time. Tap the page, '
+              'type into it, scroll, or navigate below.',
+              style: PT.small.copyWith(fontSize: 15, color: P.inkMuted),
+            ),
+          ],
           if (live) ...[
             const SizedBox(height: 12),
             _buildTypeBar(),
@@ -510,6 +561,53 @@ class _BrowserScreenState extends State<BrowserScreen> {
           ],
         ],
       ],
+    );
+  }
+
+  /// Address pill, design 56: where the page is on the left, its
+  /// state on the right. The backend reports no current URL, so the
+  /// left side is the last navigation target when one was recorded,
+  /// else the session name. Nothing is invented.
+  Widget _buildAddressPill() {
+    final a = _activity;
+    final target = (a != null && a.action == 'navigate' && a.detail.isNotEmpty)
+        ? a.detail
+        : _session;
+    final (stateLabel, stateColor) = switch (_streamState) {
+      BrowserStreamState.live => ('Loaded', P.ok),
+      BrowserStreamState.connecting => ('Connecting', P.inkMuted),
+      BrowserStreamState.error => ('Dropped', P.err),
+      BrowserStreamState.disconnected => ('Disconnected', P.inkMuted),
+      null => ('', P.inkMuted),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: BoxDecoration(
+        color: P.tonal,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              target,
+              style:
+                  PT.label.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            stateLabel,
+            style: PT.label.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: stateColor,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

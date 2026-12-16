@@ -283,11 +283,16 @@ class _SplashState extends State<_Splash> {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const TempleMark(size: 120),
-        const SizedBox(height: 24),
-        Text('PANTHEON',
-            style: PT.screenTitle.copyWith(fontSize: 30, letterSpacing: 6.6)),
-        const SizedBox(height: 12),
+        const TempleMark(size: 150),
+        const SizedBox(height: 26),
+        // Left pad cancels the trailing letterspacing so the
+        // wordmark sits optically centred.
+        Padding(
+          padding: const EdgeInsets.only(left: 6.6),
+          child: Text('PANTHEON',
+              style: PT.screenTitle.copyWith(fontSize: 30, letterSpacing: 6.6)),
+        ),
+        const SizedBox(height: 14),
         Text('Connecting to your server…',
             style: PT.small.copyWith(color: P.inkMuted)),
       ],
@@ -521,21 +526,57 @@ class _MainShellState extends State<MainShell> {
     setState(() => _api = api);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final pages = [
-      HomeScreen(api: _api, pendingApprovals: _pendingApprovals),
-      SessionsScreen(api: _api, pendingApprovals: _pendingApprovals),
-      // Ask is an action, not a page: the centre tab opens the new
-      // chat sheet and never becomes the selected tab.
-      const SizedBox.shrink(),
-      ScheduleScreen(api: _api),
-      MoreTab(
+  void _openMore() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => MoreTab(
         api: _api,
         settings: widget.settings,
         onSignOut: widget.onSignOut,
         onReconnect: _onReconnect,
         pendingApprovals: _pendingApprovals,
+      ),
+    ));
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => SettingsScreen(
+        api: _api,
+        settings: widget.settings,
+        onSignOut: widget.onSignOut,
+        onReconnect: _onReconnect,
+        onOpenMore: _openMore,
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Design destinations: Today, Chats, Ask, Agents, Settings.
+    // Tasks and the full More hub stay reachable from Today and
+    // Settings; nothing that lived in the old Tasks/More tabs is lost.
+    final pages = [
+      HomeScreen(
+        api: _api,
+        pendingApprovals: _pendingApprovals,
+        onOpenMore: _openMore,
+        onOpenSettings: _openSettings,
+      ),
+      SessionsScreen(
+        api: _api,
+        pendingApprovals: _pendingApprovals,
+        onOpenSettings: _openSettings,
+      ),
+      // Ask is an action, not a page: the centre tab opens the new
+      // chat sheet and never becomes the selected tab.
+      const SizedBox.shrink(),
+      ProfilesScreen(api: _api),
+      SettingsScreen(
+        api: _api,
+        settings: widget.settings,
+        onSignOut: widget.onSignOut,
+        onReconnect: _onReconnect,
+        onOpenMore: _openMore,
       ),
     ];
     return Scaffold(
@@ -565,11 +606,14 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-/// Floating pill tab bar: Home, Sessions, Tasks and More inside one
-/// white pill (dark surface in dark mode), the active tab a black
-/// pill with icon and label, inactive tabs grey icon and label, and
-/// a separate purple Ask circle to the right. The badge means
-/// approvals waiting, nothing else.
+/// Floating pill tab bar, from the design: one white pill (dark
+/// surface in dark mode) holding Today and Chats on the left of the
+/// centre Ask button and Agents and Settings on the right. The
+/// active tab is a horizontal black pill, icon beside label (purple
+/// fill in dark); inactive tabs are a grey icon over an 11sp label.
+/// Ask is the design's 62dp purple squircle, raised over the pill's
+/// centre. The badge means approvals waiting, nothing else, and it
+/// sits on Today, where the needs-you queue lives.
 class _NyxTabBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -583,51 +627,75 @@ class _NyxTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const tabs = [
-      (0, _TabDef(Icons.home_outlined, Icons.home_rounded, 'Home')),
-      (1, _TabDef(Icons.forum_outlined, Icons.forum_rounded, 'Sessions')),
-      (3, _TabDef(Icons.schedule_outlined, Icons.schedule_rounded, 'Tasks')),
-      (4, _TabDef(Icons.more_horiz_rounded, Icons.more_horiz_rounded, 'More')),
+    const left = [
+      (0, _TabDef(Icons.home_outlined, Icons.home_rounded, 'Today')),
+      (
+        1,
+        _TabDef(Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded,
+            'Chats')
+      ),
+    ];
+    const right = [
+      (3, _TabDef(Icons.hub_outlined, Icons.hub_rounded, 'Agents')),
+      (4, _TabDef(Icons.settings_outlined, Icons.settings_rounded, 'Settings')),
     ];
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
           children: [
-            Expanded(
-              child: Container(
-                height: 64,
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: P.tabBar,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: P.border),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    for (final (index, (i, def)) in tabs.indexed) ...[
-                      if (index > 0) const SizedBox(width: 4),
-                      // Active tab gets the wider share so its black
-                      // pill and label are never squeezed.
-                      Expanded(
-                        flex: i == this.index ? 5 : 4,
-                        child: _tabButton(def, i),
-                      ),
+            Container(
+              height: 66,
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: P.tabBar,
+                borderRadius: BorderRadius.circular(P.tabBarRadius),
+                border: Border.all(color: P.border),
+                boxShadow: [
+                  BoxShadow(
+                    color:
+                        Colors.black.withValues(alpha: P.isDark ? 0.45 : 0.10),
+                    blurRadius: 32,
+                    offset: const Offset(0, 12),
+                  ),
+                ],
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // Inactive tabs keep a fixed 50dp so the active
+                  // pill gets every remaining point; equal flex
+                  // squeezed Settings to an ellipsis beside Ask.
+                  const inactiveWidth = 50.0;
+                  const askGap = 64.0;
+                  final activeWidth =
+                      constraints.maxWidth - inactiveWidth * 3 - askGap;
+                  Widget tab((int, _TabDef) entry) {
+                    final (i, def) = entry;
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      width: i == index ? activeWidth : inactiveWidth,
+                      child: _tabButton(def, i),
+                    );
+                  }
+
+                  return Row(
+                    children: [
+                      for (final entry in left) tab(entry),
+                      const SizedBox(width: askGap),
+                      for (final entry in right) tab(entry),
                     ],
-                  ],
-                ),
+                  );
+                },
               ),
             ),
-            const SizedBox(width: 10),
-            _askButton(),
+            Positioned(
+              top: -16,
+              child: _askButton(),
+            ),
           ],
         ),
       ),
@@ -641,30 +709,32 @@ class _NyxTabBar extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onTap(2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: P.accent,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: P.accent.withValues(alpha: 0.35),
-                    blurRadius: 14,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
+        child: Container(
+          width: 62,
+          height: 62,
+          decoration: BoxDecoration(
+            color: P.accentFill,
+            borderRadius: BorderRadius.circular(30),
+            boxShadow: [
+              BoxShadow(
+                color: P.accentFill.withValues(alpha: 0.32),
+                blurRadius: 28,
+                offset: const Offset(0, 12),
               ),
-              child:
-                  const Icon(Icons.add_rounded, size: 27, color: Colors.white),
-            ),
-            const SizedBox(height: 3),
-            Text('Ask',
-                style: PT.faint.copyWith(color: P.inkSecondary, fontSize: 11)),
-          ],
+            ],
+          ),
+          child: const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.add_rounded, size: 22, color: Colors.white),
+              Text('Ask',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      height: 1.1)),
+            ],
+          ),
         ),
       ),
     );
@@ -672,7 +742,6 @@ class _NyxTabBar extends StatelessWidget {
 
   Widget _tabButton(_TabDef def, int i) {
     final active = i == index;
-    final fg = active ? P.onHandled : P.inkSecondary;
     return Semantics(
       button: true,
       selected: active,
@@ -682,57 +751,83 @@ class _NyxTabBar extends StatelessWidget {
         onTap: () => onTap(i),
         child: Stack(
           clipBehavior: Clip.none,
+          alignment: Alignment.center,
           children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
-              width: double.infinity,
-              height: 54,
+              height: active ? 44 : 52,
+              padding: EdgeInsets.symmetric(horizontal: active ? 15 : 2),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
                 color: active ? P.handled : Colors.transparent,
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(active ? def.activeIcon : def.icon,
-                      size: 21, weight: 1.6, color: fg),
-                  const SizedBox(height: 2),
-                  Text(
-                    def.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: PT.faint.copyWith(
-                      color: fg,
-                      fontSize: 11,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+              child: active
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(def.activeIcon,
+                            size: 19, weight: 1.8, color: P.onHandled),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            def.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: PT.bodyFamily,
+                              color: P.onHandled,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(def.icon,
+                            size: 22, weight: 1.6, color: P.inkMuted),
+                        const SizedBox(height: 2),
+                        Text(
+                          def.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: PT.bodyFamily,
+                            color: P.inkMuted,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            height: 1.1,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
             ),
-            if (i == 4)
+            if (i == 0)
               Positioned(
-                top: -3,
-                right: 4,
+                top: -2,
+                right: active ? 12 : 2,
                 child: ValueListenableBuilder<int>(
                   valueListenable: pendingApprovals,
                   builder: (_, pending, __) => pending == 0
                       ? const SizedBox.shrink()
                       : Container(
                           constraints:
-                              const BoxConstraints(minWidth: 19, minHeight: 19),
+                              const BoxConstraints(minWidth: 18, minHeight: 18),
                           padding: const EdgeInsets.symmetric(horizontal: 5),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: P.accent,
+                            color: P.accentFill,
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text('$pending',
                               style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700)),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800)),
                         ),
                 ),
               ),
@@ -751,9 +846,10 @@ class _TabDef {
   const _TabDef(this.icon, this.activeIcon, this.label);
 }
 
-/// The More tab: hub for the full control plane ,
-/// tasks, profiles, models, memory, skills, plugins, MCP, configs,
-/// keys, logs, gateway, and app settings.
+/// The More hub: the full control plane, tasks, profiles, models,
+/// memory, skills, plugins, MCP, configs, keys, logs, gateway, and
+/// app settings. Reached from Today and Settings; the tab bar's
+/// destinations are the design's Today, Chats, Agents, Settings.
 class MoreTab extends StatelessWidget {
   final PantheonApi api;
   final ConnectionSettings settings;
@@ -775,7 +871,7 @@ class MoreTab extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('More')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(P.pagePadding, 8, P.pagePadding, 24),
         children: [
           const _HubSection('Control'),
           ValueListenableBuilder<int>(
@@ -1130,7 +1226,7 @@ class MoreTab extends StatelessWidget {
         borderRadius: BorderRadius.circular(P.r16),
         splashColor: P.accentSoft,
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(P.cardPadding),
           decoration: BoxDecoration(
             color: P.surface,
             borderRadius: BorderRadius.circular(P.r16),
@@ -1139,11 +1235,11 @@ class MoreTab extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: P.tileSize,
+                height: P.tileSize,
                 decoration: BoxDecoration(
                   color: P.accentSoft,
-                  borderRadius: BorderRadius.circular(P.r14),
+                  borderRadius: BorderRadius.circular(P.tileRadius),
                 ),
                 child: Icon(icon, color: P.accent, size: 22, weight: 1.6),
               ),
@@ -1180,7 +1276,7 @@ class _HubSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+      padding: const EdgeInsets.fromLTRB(0, 22, 0, 8),
       child: Text(text.toUpperCase(), style: PT.overline),
     );
   }

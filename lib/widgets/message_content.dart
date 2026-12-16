@@ -46,6 +46,12 @@ class MessageContent extends StatelessWidget {
   /// actions then queue/steer instead of starting a new turn.
   final bool isBusy;
 
+  /// Find-in-chat query to highlight in place (design 49: matches carry
+  /// a soft purple wash). Null or empty renders normally. While a
+  /// highlight is active the segment renders as highlighted plain text
+  /// so every match is visible; markdown returns when find closes.
+  final String? highlight;
+
   const MessageContent(
       {super.key,
       required this.text,
@@ -54,7 +60,8 @@ class MessageContent extends StatelessWidget {
       this.api,
       this.cards = false,
       this.runId,
-      this.isBusy = false});
+      this.isBusy = false,
+      this.highlight});
 
   static final _fence = RegExp(r'```(\w*)\s*\n([\s\S]*?)```');
 
@@ -145,6 +152,10 @@ class MessageContent extends StatelessWidget {
   /// There is no edit affordance: the backend exposes no message-edit
   /// endpoint, so a copy card is the honest maximum.
   Widget _textSegment(String segment) {
+    final q = highlight?.trim() ?? '';
+    if (q.isNotEmpty && segment.toLowerCase().contains(q.toLowerCase())) {
+      return _highlighted(segment, q);
+    }
     if (cards && segment.trim().length >= _writingCardMinChars) {
       return _WritingCard(
         source: segment,
@@ -153,6 +164,36 @@ class MessageContent extends StatelessWidget {
       );
     }
     return _selectable(segment);
+  }
+
+  /// [segment] with every case-insensitive [query] match washed in
+  /// accentSoft, design 49. Selectable, same type as the message.
+  Widget _highlighted(String segment, String query) {
+    final lower = segment.toLowerCase();
+    final needle = query.toLowerCase();
+    final spans = <TextSpan>[];
+    var pos = 0;
+    while (true) {
+      final at = lower.indexOf(needle, pos);
+      if (at < 0) break;
+      if (at > pos) spans.add(TextSpan(text: segment.substring(pos, at)));
+      spans.add(TextSpan(
+        text: segment.substring(at, at + needle.length),
+        style: TextStyle(
+          backgroundColor: P.accentSoft,
+          color: P.ink,
+          fontWeight: FontWeight.w700,
+        ),
+      ));
+      pos = at + needle.length;
+    }
+    if (pos < segment.length) {
+      spans.add(TextSpan(text: segment.substring(pos)));
+    }
+    return SelectableText.rich(
+      TextSpan(style: textStyle, children: spans),
+      contextMenuBuilder: _menuBuilder,
+    );
   }
 
   Widget _selectable(String segment) {

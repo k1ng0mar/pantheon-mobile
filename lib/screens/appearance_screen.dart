@@ -21,6 +21,19 @@ import 'app_lock_screen.dart';
 /// `MaterialApp.themeMode` + the brightness-aware `P` palette, text size a
 /// root `MediaQuery.textScaler`, density `visualDensity`, and the rest are
 /// read at build time by the widgets they affect).
+
+Widget _label(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(text,
+          style:
+              PT.rowTitle.copyWith(fontSize: 17, fontWeight: FontWeight.w700)),
+    );
+
+Widget _section(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(0, 30, 0, 12),
+      child: Text(text, style: PT.sectionTitle.copyWith(fontSize: 23)),
+    );
+
 class AppearanceScreen extends StatelessWidget {
   const AppearanceScreen({super.key});
 
@@ -28,41 +41,84 @@ class AppearanceScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final prefs = AppPreferences.instance;
     return Scaffold(
-      appBar: AppBar(title: const Text('Appearance')),
+      appBar: AppBar(
+        leading: IconButton(
+          icon: Icon(Icons.chevron_left_rounded,
+              size: 30, color: P.ink, weight: 1.6),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
         children: [
-          const Overline('Preview'),
-          const _AppearancePreview(),
-          const Overline('Theme'),
-          PCard(
-            child: ValueListenableBuilder<ThemeMode>(
-              valueListenable: prefs.themeMode,
-              builder: (_, mode, __) => SegmentedButton<ThemeMode>(
-                segments: const [
-                  ButtonSegment(
-                    value: ThemeMode.system,
-                    label: Text('System'),
-                    icon: Icon(Icons.settings_suggest_outlined, size: 18),
-                  ),
-                  ButtonSegment(
-                    value: ThemeMode.light,
-                    label: Text('Light'),
-                    icon: Icon(Icons.light_mode_outlined, size: 18),
-                  ),
-                  ButtonSegment(
-                    value: ThemeMode.dark,
-                    label: Text('Dark'),
-                    icon: Icon(Icons.dark_mode_outlined, size: 18),
-                  ),
-                ],
-                selected: {mode},
-                onSelectionChanged: (s) => prefs.setThemeMode(s.first),
-                showSelectedIcon: false,
-              ),
+          Text('Appearance', style: PT.sectionTitle.copyWith(fontSize: 24)),
+          const SizedBox(height: 2),
+          Text('Preview updates as you change it',
+              style: PT.small.copyWith(color: P.inkMuted)),
+          const SizedBox(height: 26),
+          _label('Theme'),
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: prefs.themeMode,
+            builder: (_, mode, __) => SegmentedPill<ThemeMode>(
+              options: const [
+                (ThemeMode.system, 'System'),
+                (ThemeMode.light, 'Light'),
+                (ThemeMode.dark, 'Dark'),
+              ],
+              value: mode,
+              onChanged: prefs.setThemeMode,
             ),
           ),
-          const Overline('Custom colors'),
+          const SizedBox(height: 20),
+          const _AppearancePreview(),
+          const SizedBox(height: 26),
+          _label('Text size'),
+          ValueListenableBuilder<double>(
+            valueListenable: prefs.textScale,
+            builder: (_, scale, __) => Row(
+              children: [
+                Text('A', style: PT.small.copyWith(color: P.inkMuted)),
+                Expanded(
+                  child: Slider(
+                    value: scale,
+                    min: 0.8,
+                    max: 1.4,
+                    divisions: 12,
+                    activeColor: P.accent,
+                    inactiveColor: P.tonal,
+                    label: '${(scale * 100).round()}%',
+                    onChanged: (v) =>
+                        prefs.setTextScale(double.parse(v.toStringAsFixed(2))),
+                  ),
+                ),
+                Text('A',
+                    style: PT.rowTitle
+                        .copyWith(fontSize: 20, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          _label('Text style'),
+          ValueListenableBuilder<String>(
+            valueListenable: prefs.bodyFont,
+            builder: (_, font, __) => SegmentedPill<String>(
+              options: const [
+                ('Satoshi', 'Satoshi'),
+                ('Inter', 'Inter'),
+                ('SpaceGrotesk', 'Grotesk'),
+                ('JetBrainsMono', 'Mono'),
+              ],
+              value: font,
+              onChanged: prefs.setBodyFont,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Purple stays purple in every theme. Dark lifts it '
+            'slightly so it keeps its contrast.',
+            style: PT.small.copyWith(color: P.inkMuted, height: 1.5),
+          ),
+          _section('Custom colors'),
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 8),
             child: Row(
@@ -111,54 +167,7 @@ class AppearanceScreen extends StatelessWidget {
           TonalButton(
               label: 'Reset custom colors',
               onTap: () => prefs.resetCustomColors()),
-          const Overline('Typography'),
-          PCard(
-            child: ValueListenableBuilder<String>(
-              valueListenable: prefs.bodyFont,
-              builder: (_, font, __) => SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'Satoshi', label: Text('Satoshi')),
-                  ButtonSegment(value: 'Inter', label: Text('Inter')),
-                  ButtonSegment(
-                      value: 'SpaceGrotesk', label: Text('Space Grotesk')),
-                  ButtonSegment(value: 'JetBrainsMono', label: Text('Mono')),
-                ],
-                selected: {font},
-                onSelectionChanged: (s) => prefs.setBodyFont(s.first),
-                showSelectedIcon: false,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          PCard(
-            child: ValueListenableBuilder<double>(
-              valueListenable: prefs.textScale,
-              builder: (_, scale, __) => Row(
-                children: [
-                  Text('A', style: PT.small),
-                  Expanded(
-                    child: Slider(
-                      value: scale,
-                      min: 0.8,
-                      max: 1.4,
-                      divisions: 12,
-                      label: '${(scale * 100).round()}%',
-                      onChanged: (v) => prefs
-                          .setTextScale(double.parse(v.toStringAsFixed(2))),
-                    ),
-                  ),
-                  Text('A', style: PT.rowTitle),
-                  const SizedBox(width: 4),
-                  SizedBox(
-                    width: 44,
-                    child: Text('${(scale * 100).round()}%',
-                        style: PT.monoSm, textAlign: TextAlign.right),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const Overline('Chat'),
+          _section('Chat'),
           PCard(
             child: ValueListenableBuilder<String>(
               valueListenable: prefs.bubbleStyle,
@@ -234,8 +243,10 @@ class AppearanceScreen extends StatelessWidget {
                   subtitle: 'Show a time under each message',
                   dotColor: P.info,
                   onTap: () => prefs.setShowTimestamps(!show),
-                  trailing:
-                      Switch(value: show, onChanged: prefs.setShowTimestamps),
+                  trailing: Switch(
+                      value: show,
+                      activeTrackColor: P.accent,
+                      onChanged: prefs.setShowTimestamps),
                 ),
               ],
             ),
@@ -267,8 +278,10 @@ class AppearanceScreen extends StatelessWidget {
                   subtitle: 'Day separator rows in chat',
                   dotColor: P.info,
                   onTap: () => prefs.setDateDividers(!dividers),
-                  trailing:
-                      Switch(value: dividers, onChanged: prefs.setDateDividers),
+                  trailing: Switch(
+                      value: dividers,
+                      activeTrackColor: P.accent,
+                      onChanged: prefs.setDateDividers),
                 ),
               ],
             ),
@@ -294,9 +307,9 @@ class AppearanceScreen extends StatelessWidget {
               ),
             ),
           ),
-          const Overline('Agent'),
+          _section('Agent'),
           const PCard(child: _AgentProfileRow()),
-          const Overline('Code blocks'),
+          _section('Code blocks'),
           PCard(
             child: ValueListenableBuilder<String>(
               valueListenable: prefs.codeTheme,
@@ -313,7 +326,7 @@ class AppearanceScreen extends StatelessWidget {
               ),
             ),
           ),
-          const Overline('Loading indicator'),
+          _section('Loading indicator'),
           PCard(
             child: ValueListenableBuilder<String>(
               valueListenable: prefs.loadingStyle,
@@ -338,7 +351,7 @@ class AppearanceScreen extends StatelessWidget {
               ),
             ),
           ),
-          const Overline('Density'),
+          _section('Density'),
           ValueListenableBuilder<bool>(
             valueListenable: prefs.compactDensity,
             builder: (_, compact, __) => RadioGroup<bool>(
@@ -364,7 +377,7 @@ class AppearanceScreen extends StatelessWidget {
               ),
             ),
           ),
-          const Overline('Motion & feedback'),
+          _section('Motion & feedback'),
           ValueListenableBuilder<bool>(
             valueListenable: prefs.reduceMotion,
             builder: (_, reduce, __) => PRowCard(
@@ -381,11 +394,11 @@ class AppearanceScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          const Overline('App icon'),
+          _section('App icon'),
           const _AppIconPicker(),
-          const Overline('App lock'),
+          _section('App lock'),
           const AppLockSettings(),
-          const Overline('Feedback'),
+          _section('Feedback'),
           ValueListenableBuilder<bool>(
             valueListenable: prefs.hapticsEnabled,
             builder: (_, haptics, __) => PRowCard(
@@ -613,16 +626,30 @@ class _AppearancePreview extends StatelessWidget {
           children: [
             Row(
               children: [
-                const AgentAvatar(size: 30),
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: P.accentDeep,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text('P',
+                      style: TextStyle(
+                        fontFamily: PT.displayFamily,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      )),
+                ),
+                const SizedBox(width: 10),
+                Text('Pantheon',
+                    style: PT.rowTitle
+                        .copyWith(fontSize: 17, fontWeight: FontWeight.w700)),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Pantheon', style: PT.rowTitle),
-                ),
-                Container(
-                  width: 9,
-                  height: 9,
-                  decoration:
-                      const BoxDecoration(shape: BoxShape.circle, color: P.ok),
+                  child:
+                      Text('Connected', style: PT.label.copyWith(color: P.ok)),
                 ),
               ],
             ),
@@ -637,17 +664,15 @@ class _AppearancePreview extends StatelessWidget {
                   gradient: P.gradient,
                   borderRadius: BorderRadius.circular(P.r18),
                 ),
-                child: Text('Summarise today',
+                child: Text('Run the gate check',
                     style: PT.body.copyWith(color: Colors.white, fontSize: 14)),
               ),
             ),
             const SizedBox(height: 10),
             Text(
-              'Three runs finished, one approval is waiting on you.',
+              'Done. Three fixes in tree, desktop compile still needs CI.',
               style: PT.body.copyWith(fontSize: 14),
             ),
-            const SizedBox(height: 14),
-            GradientButton(label: 'Ask Pantheon', onTap: () {}),
           ],
         ),
       ),

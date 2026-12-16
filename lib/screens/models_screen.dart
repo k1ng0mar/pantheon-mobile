@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
 import '../services/pantheon_api.dart';
@@ -41,10 +42,6 @@ class _ModelsScreenState extends State<ModelsScreen> {
   /// absent key means no cap is configured.
   int? _childBudgetDraft;
 
-  /// Fallback-chain draft (null = show server value). Save is enabled
-  /// only when the draft differs from config.
-  List<Map<String, dynamic>>? _fallbackDraft;
-  String? _approvalDraft;
   Future<({List<AuthPool> pools, String rotation})>? _authFuture;
   final _childBudgetCtrl = TextEditingController();
   final _childBudgetFocus = FocusNode();
@@ -97,8 +94,6 @@ class _ModelsScreenState extends State<ModelsScreen> {
       // The keys card may not build until scrolled to; ignore()
       // keeps a fast failure from going unhandled meanwhile.
       _authFuture = widget.api.authPools()..ignore();
-      _fallbackDraft = null;
-      _approvalDraft = null;
     });
   }
 
@@ -278,10 +273,8 @@ class _ModelsScreenState extends State<ModelsScreen> {
                     style: PT.meta.copyWith(color: P.inkFaint),
                   ),
                 ),
-                const Overline('Model fallbacks'),
-                _fallbacksCard(snap.data!),
-                const Overline('Approval mode'),
-                _approvalCard(snap.data!),
+                const Overline('Safety and order'),
+                _navCard(snap.data!),
                 const Overline('Provider keys'),
                 _keysCard(),
                 const Overline('Swarm'),
@@ -295,8 +288,6 @@ class _ModelsScreenState extends State<ModelsScreen> {
       ),
     );
   }
-
-  // ---------------------------------------------------------- fallbacks --
 
   List<Map<String, dynamic>> _serverFallbacks(ConfigDoc doc) {
     final m = doc.values['model'];
@@ -313,311 +304,82 @@ class _ModelsScreenState extends State<ModelsScreen> {
     ].where((f) => (f['provider'] as String).isNotEmpty).toList();
   }
 
-  bool _fallbacksDirty(ConfigDoc doc) {
-    final draft = _fallbackDraft;
-    if (draft == null) return false;
-    final server = _serverFallbacks(doc);
-    if (draft.length != server.length) return true;
-    for (var i = 0; i < draft.length; i++) {
-      if (draft[i]['provider'] != server[i]['provider'] ||
-          draft[i]['model'] != server[i]['model']) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /// Ordered fallback chain editor: reorder, remove, add from the
-  /// catalog picker, save via `PUT /api/config` (`model.fallbacks`).
-  /// Save stays off until something actually changed.
-  Widget _fallbacksCard(ConfigDoc doc) {
-    final list = _fallbackDraft ?? _serverFallbacks(doc);
-    final dirty = _fallbacksDirty(doc);
-    final busy = _busy.contains('model.fallbacks');
-    void mutate(void Function(List<Map<String, dynamic>>) fn) {
-      setState(() {
-        final draft = List<Map<String, dynamic>>.from(
-            (_fallbackDraft ?? _serverFallbacks(doc))
-                .map((e) => Map<String, dynamic>.from(e)));
-        fn(draft);
-        _fallbackDraft = draft;
-      });
-    }
-
-    return PCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'If the default model is down or rate limited, Pantheon '
-            'moves to the next one in this order and says so in chat.',
-            style: PT.meta.copyWith(color: P.inkFaint),
-          ),
-          const SizedBox(height: 12),
-          if (list.isEmpty) Text('No fallbacks configured.', style: PT.small),
-          for (var i = 0; i < list.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 26,
-                    height: 26,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                        color: P.accentSoft, shape: BoxShape.circle),
-                    child: Text('${i + 1}',
-                        style: PT.meta.copyWith(
-                            color: P.accent, fontWeight: FontWeight.w700)),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(list[i]['model']?.toString() ?? '',
-                            style: PT.rowTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis),
-                        Text(list[i]['provider']?.toString() ?? '',
-                            style: PT.monoSm),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.arrow_upward_rounded,
-                        size: 18, color: i == 0 ? P.inkFaint : P.inkSecondary),
-                    tooltip: 'Move up',
-                    onPressed: i == 0
-                        ? null
-                        : () => mutate((d) {
-                              final item = d.removeAt(i);
-                              d.insert(i - 1, item);
-                            }),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.arrow_downward_rounded,
-                        size: 18,
-                        color:
-                            i == list.length - 1 ? P.inkFaint : P.inkSecondary),
-                    tooltip: 'Move down',
-                    onPressed: i == list.length - 1
-                        ? null
-                        : () => mutate((d) {
-                              final item = d.removeAt(i);
-                              d.insert(i + 1, item);
-                            }),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.close_rounded, size: 18, color: P.err),
-                    tooltip: 'Remove',
-                    onPressed: () => mutate((d) => d.removeAt(i)),
-                  ),
-                ],
-              ),
-            ),
-          Row(
+  /// Fallbacks and approval mode are their own pages (designs 63
+  /// and 64), not cards embedded in this list. The rows carry the
+  /// current state so the list still reads at a glance.
+  Widget _navCard(ConfigDoc doc) {
+    final fallbacks = _serverFallbacks(doc);
+    final mode = doc.values['permission_mode']?.toString() ?? 'ask';
+    final modeLabel = switch (mode) {
+      'smart' => 'Smart',
+      'allow_all' => 'Full access',
+      _ => 'Ask first',
+    };
+    Widget row(String title, String subtitle, String value, Widget page) {
+      return InkWell(
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => page))
+            .then((_) {
+          if (mounted) _load();
+        }),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+          child: Row(
             children: [
               Expanded(
-                child: TonalButton(
-                  label: 'Add a fallback',
-                  onTap: busy
-                      ? null
-                      : () async {
-                          final picked = await showModelPickerSheet(
-                            context,
-                            widget.api,
-                            title: 'Add a fallback',
-                            markedPairs: {
-                              for (final f in list)
-                                '${f['provider']}/${f['model']}',
-                            },
-                          );
-                          if (picked == null || !mounted) return;
-                          mutate((d) => d.add({
-                                'provider': picked.provider,
-                                'model': picked.model,
-                              }));
-                        },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: PT.rowTitle.copyWith(
+                            fontSize: 17, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: PT.small.copyWith(color: P.inkMuted)),
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: GradientButton(
-                  label: busy ? 'Saving...' : 'Save fallbacks',
-                  onTap: (!dirty || busy)
-                      ? null
-                      : () async {
-                          setState(() => _busy.add('model.fallbacks'));
-                          try {
-                            await widget.api.putConfig({
-                              'model.fallbacks': [
-                                for (final f in list)
-                                  {
-                                    'provider': f['provider'],
-                                    'model': f['model'],
-                                    if (f['key_env'] != null)
-                                      'key_env': f['key_env'],
-                                  },
-                              ],
-                            });
-                            if (mounted) {
-                              toast(context, 'Fallbacks saved.');
-                              _load();
-                            }
-                          } catch (e) {
-                            if (mounted) toastError(context, e);
-                          } finally {
-                            if (mounted) {
-                              setState(() => _busy.remove('model.fallbacks'));
-                            }
-                          }
-                        },
-                ),
-              ),
+              Text(value,
+                  style: PT.label.copyWith(
+                      fontSize: 15,
+                      color: mode == 'allow_all' && title == 'Approval mode'
+                          ? P.err
+                          : P.accent)),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, size: 20, color: P.inkMuted),
             ],
           ),
-          if (!dirty) ...[
-            const SizedBox(height: 8),
-            Text('Save is off because nothing changed yet.',
-                style: PT.meta.copyWith(color: P.inkFaint)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // ------------------------------------------------------- approval mode --
-
-  /// `permission_mode` in config: ask (default) | smart | allow_all.
-  Widget _approvalCard(ConfigDoc doc) {
-    final server = doc.values['permission_mode']?.toString() ?? 'ask';
-    final current = _approvalDraft ?? server;
-    final busy = _busy.contains('permission_mode');
-    const modes = [
-      (
-        'ask',
-        'Ask first',
-        'Anything irreversible, costly, or outward facing waits for '
-            'your yes. Reading and drafting never nag.'
-      ),
-      (
-        'smart',
-        'Smart',
-        'Pantheon judges risk per action. Routine work flows, '
-            'dangerous work asks. The judgement can be wrong, and '
-            'every call is logged.'
-      ),
-      (
-        'allow_all',
-        'Full access',
-        'Agents act without asking, including shell, sends, and '
-            'spend. Fast, and one bad instruction can do real damage '
-            'before you see it. Never the default.'
-      ),
-    ];
-    return PCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('How much agents may do alone',
-              style: PT.meta.copyWith(color: P.inkFaint)),
-          const SizedBox(height: 12),
-          for (final (value, label, desc) in modes)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: InkWell(
-                onTap: (busy || value == current)
-                    ? null
-                    : () => _setApprovalMode(value, label),
-                borderRadius: BorderRadius.circular(P.r12),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: value == current ? P.accentSoft : P.tonal,
-                    borderRadius: BorderRadius.circular(P.r12),
-                    border: Border.all(
-                        color: value == current ? P.accent : P.border),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        value == current
-                            ? Icons.radio_button_checked_rounded
-                            : Icons.radio_button_unchecked_rounded,
-                        size: 20,
-                        color: value == current ? P.accent : P.inkFaint,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(label, style: PT.rowTitle),
-                                if (value == current) ...[
-                                  const SizedBox(width: 8),
-                                  Text('Current',
-                                      style: PT.meta.copyWith(color: P.accent)),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(desc, style: PT.small),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          Text('Basic operations never ask in any mode.',
-              style: PT.meta.copyWith(color: P.inkFaint)),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _setApprovalMode(String value, String label) async {
-    if (value == 'allow_all') {
-      final ok = await confirmAction(
-        context,
-        title: 'Full access?',
-        body: 'Agents will act without asking, including shell '
-            'commands, sends, and spend. A policy deny still holds, '
-            'but approval parks go away until you change this back.',
-        confirmLabel: 'Use full access',
-        destructive: true,
+        ),
       );
-      if (!ok || !mounted) return;
     }
-    setState(() {
-      _busy.add('permission_mode');
-      _approvalDraft = value;
-    });
-    try {
-      await widget.api.putConfig({'permission_mode': value});
-      if (mounted) {
-        toast(context, 'Approval mode: $label.');
-        _load();
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _approvalDraft = null);
-        toastError(context, e);
-      }
-    } finally {
-      if (mounted) setState(() => _busy.remove('permission_mode'));
-    }
+
+    return PCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          row(
+            'Model fallbacks',
+            fallbacks.isEmpty
+                ? 'No fallback order set'
+                : 'Tried in order when a model is down',
+            fallbacks.isEmpty ? 'None' : '${fallbacks.length} set',
+            _FallbacksScreen(api: widget.api),
+          ),
+          const Divider(height: 1, indent: 18, endIndent: 18),
+          row(
+            'Approval mode',
+            'How much agents may do alone',
+            modeLabel,
+            _ApprovalModeScreen(api: widget.api),
+          ),
+        ],
+      ),
+    );
   }
 
   // -------------------------------------------------------- provider keys --
 
   /// Key pools from `GET /api/auth`: masked previews, add/remove keys,
-  /// rotation policy. Keys are saved on the server, never shown back.
+  /// rotation. Keys are saved on the server, never shown back.
   Widget _keysCard() {
     return FutureBuilder<({List<AuthPool> pools, String rotation})>(
       future: _authFuture,
@@ -1122,6 +884,456 @@ class _ModelsScreenState extends State<ModelsScreen> {
   }
 }
 
+/// Model fallbacks (design 63): its own page, ordered list with
+/// Move up / Move down / Remove as text actions, Add a fallback,
+/// and Save pinned at the bottom, off until something changed.
+class _FallbacksScreen extends StatefulWidget {
+  final PantheonApi api;
+  const _FallbacksScreen({required this.api});
+
+  @override
+  State<_FallbacksScreen> createState() => _FallbacksScreenState();
+}
+
+class _FallbacksScreenState extends State<_FallbacksScreen> {
+  Future<ConfigDoc>? _future;
+  List<Map<String, dynamic>>? _draft;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.api.getConfig();
+  }
+
+  List<Map<String, dynamic>> _server(ConfigDoc doc) {
+    final m = doc.values['model'];
+    final fb = m is Map ? m['fallbacks'] : null;
+    return [
+      if (fb is List)
+        for (final f in fb)
+          if (f is Map)
+            {
+              'provider': f['provider']?.toString() ?? '',
+              'model': f['model']?.toString() ?? '',
+              if (f['key_env'] != null) 'key_env': f['key_env'].toString(),
+            },
+    ].where((f) => (f['provider'] as String).isNotEmpty).toList();
+  }
+
+  bool _dirty(ConfigDoc doc) {
+    final draft = _draft;
+    if (draft == null) return false;
+    final server = _server(doc);
+    if (draft.length != server.length) return true;
+    for (var i = 0; i < draft.length; i++) {
+      if (draft[i]['provider'] != server[i]['provider'] ||
+          draft[i]['model'] != server[i]['model']) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _save(List<Map<String, dynamic>> list) async {
+    setState(() => _saving = true);
+    try {
+      await widget.api.putConfig({
+        'model.fallbacks': [
+          for (final f in list)
+            {
+              'provider': f['provider'],
+              'model': f['model'],
+              if (f['key_env'] != null) 'key_env': f['key_env'],
+            },
+        ],
+      });
+      if (!mounted) return;
+      toast(context, 'Fallbacks saved.');
+      setState(() {
+        _draft = null;
+        _future = widget.api.getConfig();
+      });
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: Icon(Icons.chevron_left_rounded,
+              size: 30, color: P.ink, weight: 1.6),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ),
+      body: FutureBuilder<ConfigDoc>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return Center(child: CircularProgressIndicator(color: P.accent));
+          }
+          if (snap.hasError) {
+            return EmptyState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Couldn\'t load config',
+              body: snap.error.toString(),
+              ctaLabel: 'Retry',
+              onCta: () => setState(() => _future = widget.api.getConfig()),
+            );
+          }
+          final doc = snap.data!;
+          final list = _draft ?? _server(doc);
+          final dirty = _dirty(doc);
+          final agent = doc.activeAgent;
+          void mutate(void Function(List<Map<String, dynamic>>) fn) {
+            setState(() {
+              final draft = List<Map<String, dynamic>>.from(
+                  (_draft ?? _server(doc))
+                      .map((e) => Map<String, dynamic>.from(e)));
+              fn(draft);
+              _draft = draft;
+            });
+          }
+
+          Widget action(String label, Color color, VoidCallback? onTap) {
+            return InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                child: Text(label,
+                    style: PT.label.copyWith(fontSize: 15, color: color)),
+              ),
+            );
+          }
+
+          return Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  children: [
+                    Text('Model fallbacks',
+                        style: PT.sectionTitle.copyWith(fontSize: 24)),
+                    const SizedBox(height: 2),
+                    Text(
+                      agent == null
+                          ? 'In order tried'
+                          : '$agent, in order tried',
+                      style: PT.small.copyWith(color: P.inkMuted),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'If a model is down or rate limited, '
+                      '${agent ?? 'Pantheon'} moves to the next one '
+                      'and says so in the chat.',
+                      style: PT.body.copyWith(color: P.inkMuted),
+                    ),
+                    const SizedBox(height: 20),
+                    if (list.isEmpty)
+                      PCard(
+                        padding: const EdgeInsets.all(18),
+                        child: Text('No fallbacks configured yet.',
+                            style: PT.small),
+                      )
+                    else
+                      PCard(
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < list.length; i++) ...[
+                              if (i > 0)
+                                const Divider(
+                                    height: 1, indent: 18, endIndent: 18),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 18, vertical: 15),
+                                child: Row(
+                                  children: [
+                                    Text('${i + 1}',
+                                        style: PT.sectionTitle.copyWith(
+                                            fontSize: 20, color: P.accent)),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                              list[i]['model']?.toString() ??
+                                                  '',
+                                              style: PT.rowTitle.copyWith(
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w700),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                              list[i]['provider']?.toString() ??
+                                                  '',
+                                              style: PT.small
+                                                  .copyWith(color: P.inkMuted)),
+                                        ],
+                                      ),
+                                    ),
+                                    if (i > 0)
+                                      action('Move up', P.inkSecondary, () {
+                                        mutate((d) {
+                                          final item = d.removeAt(i);
+                                          d.insert(i - 1, item);
+                                        });
+                                      }),
+                                    if (i == 0 && list.length > 1)
+                                      action('Move down', P.inkSecondary, () {
+                                        mutate((d) {
+                                          final item = d.removeAt(i);
+                                          d.insert(i + 1, item);
+                                        });
+                                      }),
+                                    if (i > 0)
+                                      action('Remove', P.err,
+                                          () => mutate((d) => d.removeAt(i))),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    TonalButton(
+                      label: 'Add a fallback',
+                      onTap: _saving
+                          ? null
+                          : () async {
+                              final picked = await showModelPickerSheet(
+                                context,
+                                widget.api,
+                                title: 'Add a fallback',
+                                markedPairs: {
+                                  for (final f in list)
+                                    '${f['provider']}/${f['model']}',
+                                },
+                              );
+                              if (picked == null || !mounted) return;
+                              mutate((d) => d.add({
+                                    'provider': picked.provider,
+                                    'model': picked.model,
+                                  }));
+                            },
+                    ),
+                    if (!dirty) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        'Save is off because nothing changed yet. '
+                        'Reorder or add a model and it turns on.',
+                        style: PT.small.copyWith(color: P.inkMuted),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                child: GradientButton(
+                  label: _saving ? 'Saving...' : 'Save fallbacks',
+                  onTap: (!dirty || _saving) ? null : () => _save(list),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Approval mode (design 64): its own page. Ask first is the
+/// default, Full access is the pink card and never the default.
+class _ApprovalModeScreen extends StatefulWidget {
+  final PantheonApi api;
+  const _ApprovalModeScreen({required this.api});
+
+  @override
+  State<_ApprovalModeScreen> createState() => _ApprovalModeScreenState();
+}
+
+class _ApprovalModeScreenState extends State<_ApprovalModeScreen> {
+  Future<ConfigDoc>? _future;
+  String? _draft;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.api.getConfig();
+  }
+
+  Future<void> _set(String value, String label) async {
+    if (value == 'allow_all') {
+      final ok = await confirmAction(
+        context,
+        title: 'Full access?',
+        body: 'Agents will act without asking, including shell '
+            'commands, sends, and spend. Approval parks go away until '
+            'you change this back.',
+        confirmLabel: 'Use full access',
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() {
+      _busy = true;
+      _draft = value;
+    });
+    try {
+      await widget.api.putConfig({'permission_mode': value});
+      if (mounted) {
+        toast(context, 'Approval mode: $label.');
+        setState(() => _future = widget.api.getConfig());
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _draft = null);
+        toastError(context, e);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const modes = [
+      (
+        'ask',
+        'Ask first',
+        'Anything irreversible, costly, or outward facing waits for '
+            'your yes. Reading and drafting never nag.'
+      ),
+      (
+        'smart',
+        'Smart',
+        'Pantheon judges risk per action. Routine work flows, '
+            'dangerous work asks. The judgement can be wrong, and '
+            'every call is logged.'
+      ),
+      (
+        'allow_all',
+        'Full access',
+        'Agents act without asking, including shell, sends, and '
+            'spend. Fast, and one bad instruction can do real damage '
+            'before you see it. Never the default.'
+      ),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: Icon(Icons.chevron_left_rounded,
+              size: 30, color: P.ink, weight: 1.6),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ),
+      body: FutureBuilder<ConfigDoc>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return Center(child: CircularProgressIndicator(color: P.accent));
+          }
+          if (snap.hasError) {
+            return EmptyState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Couldn\'t load config',
+              body: snap.error.toString(),
+              ctaLabel: 'Retry',
+              onCta: () => setState(() => _future = widget.api.getConfig()),
+            );
+          }
+          final current = _draft ??
+              snap.data!.values['permission_mode']?.toString() ??
+              'ask';
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+            children: [
+              Text('Approval mode',
+                  style: PT.sectionTitle.copyWith(fontSize: 24)),
+              const SizedBox(height: 2),
+              Text('How much agents may do alone',
+                  style: PT.small.copyWith(color: P.inkMuted)),
+              const SizedBox(height: 24),
+              for (final (value, label, desc) in modes) ...[
+                InkWell(
+                  onTap: (_busy || value == current)
+                      ? null
+                      : () => _set(value, label),
+                  borderRadius: BorderRadius.circular(P.r16),
+                  child: Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: value == 'allow_all'
+                          ? P.err.withValues(alpha: 0.06)
+                          : P.surface,
+                      borderRadius: BorderRadius.circular(P.r16),
+                      border: Border.all(
+                        color: value == current
+                            ? P.accent
+                            : value == 'allow_all'
+                                ? P.err.withValues(alpha: 0.25)
+                                : P.border,
+                        width: value == current ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(label,
+                                  style: PT.rowTitle.copyWith(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                      color: value == 'allow_all'
+                                          ? P.err
+                                          : P.ink)),
+                            ),
+                            if (value == current)
+                              Text('Current',
+                                  style: PT.label
+                                      .copyWith(fontSize: 15, color: P.accent)),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(desc,
+                            style: PT.body.copyWith(
+                                color: value == 'allow_all'
+                                    ? P.err.withValues(alpha: 0.85)
+                                    : P.inkMuted,
+                                height: 1.5)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              const SizedBox(height: 6),
+              Text(
+                'Per agent overrides live on each agent page. Basic '
+                'operations never ask in any mode.',
+                style: PT.small.copyWith(color: P.inkMuted, height: 1.5),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 extension on String {
   String ifEmpty(String fallback) => isEmpty ? fallback : this;
 }
@@ -1197,9 +1409,11 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   final _search = TextEditingController();
   final _manualProvider = TextEditingController();
   final _manualModel = TextEditingController();
-  final Set<String> _expanded = {};
   bool _manual = false;
   String _query = '';
+  String _filter = 'all'; // all | favourites | provider id
+  int _limit = 50;
+  Set<String> _favourites = {};
 
   @override
   void initState() {
@@ -1207,6 +1421,21 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
     _manualProvider.text = widget.currentProvider;
     _manualModel.text = widget.currentModel;
     _load();
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) {
+        setState(() => _favourites =
+            (prefs.getStringList('models.favourites') ?? []).toSet());
+      }
+    });
+  }
+
+  Future<void> _toggleFavourite(String pair) async {
+    setState(() {
+      if (!_favourites.remove(pair)) _favourites.add(pair);
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+        'models.favourites', _favourites.toList()..sort());
   }
 
   @override
@@ -1249,24 +1478,27 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                     tooltip: 'Reload providers',
                     onPressed: _load,
                   ),
+                  IconButton(
+                    icon: Icon(Icons.close_rounded,
+                        color: P.inkSecondary, size: 22),
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.pop(context),
+                  ),
                 ],
               ),
-              if (widget.currentModel.isNotEmpty)
-                Text(
-                    'Current: ${widget.currentProvider} · ${widget.currentModel}',
-                    style: PT.monoSm),
               const SizedBox(height: 12),
               TextField(
                 controller: _search,
                 style: PT.body.copyWith(fontSize: 14),
                 decoration: const InputDecoration(
                   hintText: 'Search models',
-                  prefixIcon: Icon(Icons.search_rounded, size: 19),
                   contentPadding:
-                      EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      EdgeInsets.symmetric(horizontal: 18, vertical: 16),
                 ),
-                onChanged: (v) =>
-                    setState(() => _query = v.trim().toLowerCase()),
+                onChanged: (v) => setState(() {
+                  _query = v.trim().toLowerCase();
+                  _limit = 50;
+                }),
               ),
               const SizedBox(height: 12),
               Flexible(child: _body()),
@@ -1329,6 +1561,10 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
     );
   }
 
+  /// Flat model list (design 47): provider filter tabs, favourites
+  /// starred and pinned first, Current in purple on the running
+  /// model. Only providers with a saved key expose models, plus the
+  /// current selection (see [pickerModelsFor]).
   Widget _body() {
     return FutureBuilder<List<CatalogProvider>>(
       future: _future,
@@ -1352,148 +1588,131 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
           );
         }
         final providers = snap.data!;
-        final rows = <Widget>[];
-        for (final provider in providers) {
-          final models = _visibleModels(provider);
-          if (models.isEmpty) continue;
-          rows.add(_providerHeader(provider));
-          for (final model in models) {
-            rows.add(_modelRow(provider, model));
-          }
-          final hidden = _hiddenCount(provider, models.length);
-          if (hidden > 0) {
-            rows.add(Padding(
-              padding: const EdgeInsets.only(left: 12, bottom: 10),
-              child: GestureDetector(
-                onTap: () => setState(() => _expanded.add(provider.id)),
-                child: Text('Show $hidden more models',
-                    style: PT.meta.copyWith(color: P.accent)),
-              ),
-            ));
-          }
+        final withModels = [
+          for (final provider in providers)
+            if (pickerModelsFor(provider,
+                    currentProvider: widget.currentProvider,
+                    currentModel: widget.currentModel)
+                .isNotEmpty)
+              provider,
+        ];
+        var rows = <(CatalogProvider, CatalogModel)>[
+          for (final provider in withModels)
+            for (final model in pickerModelsFor(provider,
+                currentProvider: widget.currentProvider,
+                currentModel: widget.currentModel))
+              (provider, model),
+        ];
+        if (_filter == 'favourites') {
+          rows = rows
+              .where((r) => _favourites.contains('${r.$1.id}/${r.$2.id}'))
+              .toList();
+        } else if (_filter != 'all') {
+          rows = rows.where((r) => r.$1.id == _filter).toList();
         }
-        if (rows.isEmpty) {
-          return SizedBox(
-            height: 120,
-            child: Center(
-              child: Text(
-                _query.isEmpty
-                    ? 'No provider is set up yet. Add one below, then '
-                        'pick a model here.'
-                    : 'Nothing matches "$_query".',
-                style: PT.small,
-              ),
+        if (_query.isNotEmpty) {
+          rows = rows
+              .where((r) =>
+                  r.$2.id.toLowerCase().contains(_query) ||
+                  r.$1.label.toLowerCase().contains(_query) ||
+                  r.$1.id.toLowerCase().contains(_query))
+              .toList();
+        }
+        // Favourites first, then the current model, catalog order
+        // otherwise (stable sort via index).
+        final indexed = rows.indexed.toList()
+          ..sort((a, b) {
+            int rank((CatalogProvider, CatalogModel) r) {
+              if (_favourites.contains('${r.$1.id}/${r.$2.id}')) return 0;
+              if (r.$1.id == widget.currentProvider &&
+                  r.$2.id == widget.currentModel) {
+                return 1;
+              }
+              return 2;
+            }
+
+            final byRank = rank(a.$2).compareTo(rank(b.$2));
+            return byRank != 0 ? byRank : a.$1.compareTo(b.$1);
+          });
+        rows = [for (final e in indexed) e.$2];
+        final shown = rows.take(_limit).toList();
+
+        Widget tab(String id, String label) {
+          final selected = _filter == id;
+          return InkWell(
+            onTap: () => setState(() {
+              _filter = id;
+              _limit = 50;
+            }),
+            child: Padding(
+              padding: const EdgeInsets.only(right: 22, top: 4, bottom: 4),
+              child: Text(label,
+                  style: PT.label.copyWith(
+                      fontSize: 15, color: selected ? P.accent : P.inkMuted)),
             ),
           );
         }
-        return ListView(
-          shrinkWrap: true,
-          children: rows,
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  tab('all', 'All'),
+                  if (_favourites.isNotEmpty) tab('favourites', 'Favourites'),
+                  for (final provider in withModels)
+                    tab(provider.id, provider.label),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: rows.isEmpty
+                  ? Center(
+                      child: Text(
+                        _filter == 'favourites'
+                            ? 'No favourites yet. Star a model to pin it here.'
+                            : _query.isEmpty
+                                ? 'No provider is set up yet. Add one '
+                                    'below, then pick a model here.'
+                                : 'Nothing matches "$_query".',
+                        style: PT.small,
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  : ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (var i = 0; i < shown.length; i++) ...[
+                          if (i > 0) const Divider(height: 1),
+                          _modelRow(shown[i].$1, shown[i].$2),
+                        ],
+                        if (rows.length > shown.length)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            child: InkWell(
+                              onTap: () => setState(() => _limit += 50),
+                              child: Text(
+                                'Show ${rows.length - shown.length} more models',
+                                style: PT.label.copyWith(color: P.accent),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Switching applies from the next message. '
+                          'The conversation and its context carry over.',
+                          style: PT.small.copyWith(color: P.inkMuted),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
         );
       },
-    );
-  }
-
-  List<CatalogModel> _visibleModels(CatalogProvider provider) {
-    final q = _query;
-    var models = pickerModelsFor(provider,
-        currentProvider: widget.currentProvider,
-        currentModel: widget.currentModel);
-    if (q.isNotEmpty) {
-      final providerHit = provider.label.toLowerCase().contains(q) ||
-          provider.id.toLowerCase().contains(q);
-      models = providerHit
-          ? models
-          : models.where((m) => m.id.toLowerCase().contains(q)).toList();
-    }
-    if (!_expanded.contains(provider.id) && models.length > 8) {
-      return models.take(8).toList();
-    }
-    return models;
-  }
-
-  int _hiddenCount(CatalogProvider provider, int shown) {
-    if (!provider.hasKey || _expanded.contains(provider.id)) return 0;
-    final q = _query;
-    var total = provider.models.length;
-    if (q.isNotEmpty &&
-        !provider.label.toLowerCase().contains(q) &&
-        !provider.id.toLowerCase().contains(q)) {
-      total =
-          provider.models.where((m) => m.id.toLowerCase().contains(q)).length;
-    }
-    return total > shown ? total - shown : 0;
-  }
-
-  Widget _providerHeader(CatalogProvider provider) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 6),
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-                color: P.accentSoft, borderRadius: BorderRadius.circular(9)),
-            child: Text(
-              provider.label.isEmpty
-                  ? '?'
-                  : provider.label.substring(0, 1).toUpperCase(),
-              style: PT.label.copyWith(color: P.accent),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(provider.label,
-                          style: PT.rowTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis),
-                    ),
-                    if (provider.recommended) ...[
-                      const SizedBox(width: 8),
-                      _tag('Recommended', P.ok),
-                    ],
-                  ],
-                ),
-                Text(
-                  provider.hasKey
-                      ? '${provider.keyCount} key${provider.keyCount == 1 ? '' : 's'} saved'
-                      : 'Current selection',
-                  style: PT.meta.copyWith(color: P.inkFaint),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: Icon(Icons.key_outlined, size: 18, color: P.accent),
-            tooltip: 'Add a key for ${provider.label}',
-            onPressed: () async {
-              final key = await promptText(context,
-                  title: 'API key for ${provider.label}',
-                  hint: 'Saved on your server, not on this phone',
-                  obscure: true,
-                  confirmLabel: 'Save key');
-              if (key == null || key.isEmpty || !mounted) return;
-              try {
-                await widget.api.authAddKey(provider.id, key.trim());
-                if (mounted) {
-                  toast(context, 'Key saved for ${provider.label}.');
-                  _load();
-                }
-              } catch (e) {
-                if (mounted) toastError(context, e);
-              }
-            },
-          ),
-        ],
-      ),
     );
   }
 
@@ -1510,21 +1729,24 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   }
 
   Widget _modelRow(CatalogProvider provider, CatalogModel model) {
+    final pair = '${provider.id}/${model.id}';
     final selected = provider.id == widget.currentProvider &&
         model.id == widget.currentModel;
-    final marked = widget.markedPairs.contains('${provider.id}/${model.id}');
-    final tags = [
+    final marked = widget.markedPairs.contains(pair);
+    final favourite = _favourites.contains(pair);
+    final subtitle = [
+      provider.label,
       if (model.contextLimit != null)
         '${fmtTokens(model.contextLimit!)} context',
       if (model.reasoning) 'reasoning',
       if (model.vision) 'vision',
       if (model.video) 'video',
-    ];
+      if (provider.recommended) 'recommended',
+    ].join(', ');
     return InkWell(
       onTap: marked ? null : () => _pick(provider.id, model.id),
-      borderRadius: BorderRadius.circular(P.r8),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        padding: const EdgeInsets.symmetric(vertical: 13),
         child: Row(
           children: [
             Expanded(
@@ -1532,21 +1754,36 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(model.id,
-                      style: PT.body.copyWith(fontSize: 14),
+                      style: PT.rowTitle
+                          .copyWith(fontSize: 17, fontWeight: FontWeight.w700),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis),
-                  if (tags.isNotEmpty)
-                    Text(tags.join(' · '),
-                        style: PT.meta.copyWith(color: P.inkFaint)),
+                  const SizedBox(height: 2),
+                  Text(subtitle,
+                      style: PT.small.copyWith(color: P.inkMuted),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
                 ],
               ),
             ),
             if (marked) ...[
               _tag('Added', P.accent),
-              const SizedBox(width: 6),
-              Icon(Icons.check_rounded, size: 19, color: P.accent),
-            ] else if (selected)
-              Icon(Icons.check_rounded, size: 19, color: P.accent),
+              const SizedBox(width: 8),
+            ] else if (selected) ...[
+              Text('Current',
+                  style: PT.label.copyWith(fontSize: 15, color: P.accent)),
+              const SizedBox(width: 8),
+            ],
+            IconButton(
+              icon: Icon(
+                favourite ? Icons.star_rounded : Icons.star_border_rounded,
+                size: 22,
+                color: favourite ? P.accent : P.inkFaint,
+              ),
+              tooltip: favourite ? 'Remove favourite' : 'Favourite',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _toggleFavourite(pair),
+            ),
           ],
         ),
       ),
@@ -1689,11 +1926,11 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
                     labelText: 'Base URL', hintText: 'https://example.com/v1'),
               ),
               const SizedBox(height: 16),
-              Text('Link type', style: PT.label),
+              Text('Protocol / link type', style: PT.label),
               const SizedBox(height: 10),
               SegmentedPill<String>(
                 options: const [
-                  ('openai', 'OpenAI'),
+                  ('openai', 'OpenAI-compat'),
                   ('anthropic', 'Anthropic'),
                   ('gemini', 'Gemini'),
                   ('custom', 'Custom path'),
@@ -1979,10 +2216,17 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
           for (var i = 0; i < list.length; i++) ...[
             if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
             InkWell(
-              onTap: () => setState(() {
-                _picked = list[i];
-                _step = 2;
-              }),
+              onTap: () async {
+                final provider = list[i];
+                if (provider.id == 'openai' || provider.id == 'nous') {
+                  final method = await _methodSheet(provider);
+                  if (method != 'api_key' || !mounted) return;
+                }
+                setState(() {
+                  _picked = provider;
+                  _step = 2;
+                });
+              },
               borderRadius: BorderRadius.circular(20),
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -2029,6 +2273,133 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
     );
   }
 
+  /// Provider method sheet (design 52): choose how to connect
+  /// before the endpoint step. Sign-in runs on the server host
+  /// (`pantheon oauth login`), the phone never attempts the dance;
+  /// API key continues to the endpoint step here. The legacy Codex
+  /// device code stays listed, greyed, for older setups.
+  Future<String?> _methodSheet(CatalogProvider provider) {
+    var showSignInNote = false;
+    final signInLabel = provider.id == 'openai'
+        ? 'Sign in with ChatGPT'
+        : 'Sign in with ${provider.label}';
+    final signInSub = provider.id == 'openai'
+        ? 'Uses your existing plan, browser sign-in'
+        : 'Uses your existing account, browser sign-in';
+    return showPSheet<String>(
+      context,
+      StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetHandle(),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Choose how to connect ${provider.label}',
+                        style: PT.sectionTitle.copyWith(fontSize: 21),
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.close_rounded,
+                          size: 22, color: P.inkSecondary),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _methodRow(
+                  signInLabel,
+                  signInSub,
+                  trailing: Icon(Icons.chevron_right_rounded,
+                      size: 20, color: P.inkMuted),
+                  onTap: () => setSheet(() => showSignInNote = true),
+                ),
+                if (showSignInNote) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Sign-in runs on your server host with '
+                    '`pantheon oauth login`. This phone never sees '
+                    'the credential. Once it is connected there, '
+                    'the provider shows up here. Or use an API key '
+                    'below.',
+                    style: PT.small.copyWith(color: P.inkMuted, height: 1.5),
+                  ),
+                ],
+                const Divider(height: 25),
+                _methodRow(
+                  'API key',
+                  'Pay per token, key stored on your server',
+                  trailing: Icon(Icons.chevron_right_rounded,
+                      size: 20, color: P.inkMuted),
+                  onTap: () => Navigator.pop(ctx, 'api_key'),
+                ),
+                if (provider.id == 'openai') ...[
+                  const Divider(height: 25),
+                  _methodRow(
+                    'Codex device code',
+                    'Legacy, kept for older setups',
+                    muted: true,
+                    trailing: Text('Legacy',
+                        style: PT.label.copyWith(color: P.inkMuted)),
+                    onTap: null,
+                  ),
+                ],
+                const SizedBox(height: 20),
+                Text(
+                  'Whichever you pick, the credential is sent to your '
+                  'Pantheon server and saved there, not on this phone.',
+                  style: PT.small.copyWith(color: P.inkMuted, height: 1.5),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _methodRow(
+    String title,
+    String subtitle, {
+    required Widget trailing,
+    required VoidCallback? onTap,
+    bool muted = false,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: PT.rowTitle.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: muted ? P.inkMuted : P.ink)),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: PT.small.copyWith(color: P.inkMuted)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _endpointStep() {
     final p = _picked!;
     final needsKey = p.id != 'local' && p.id != 'lmstudio';
@@ -2054,11 +2425,11 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
             style: PT.meta.copyWith(color: P.ok),
           ),
           const SizedBox(height: 20),
-          Text('Link type', style: PT.label),
+          Text('Protocol / link type', style: PT.label),
           const SizedBox(height: 10),
           SegmentedPill<String>(
             options: const [
-              ('openai', 'OpenAI'),
+              ('openai', 'OpenAI-compat'),
               ('anthropic', 'Anthropic'),
               ('gemini', 'Gemini'),
               ('custom', 'Custom path'),

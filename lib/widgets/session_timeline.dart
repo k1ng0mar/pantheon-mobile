@@ -42,7 +42,7 @@ class _SessionTimelineState extends State<SessionTimeline> {
     return Container(
       decoration: BoxDecoration(
         color: P.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(color: P.border),
       ),
       child: Column(
@@ -83,10 +83,8 @@ class _SessionTimelineState extends State<SessionTimeline> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: badge.color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(8),
-                  border:
-                      Border.all(color: badge.color.withValues(alpha: 0.45)),
+                  color: badge.color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(badge.label,
                     style: PT.label.copyWith(fontSize: 12, color: badge.color)),
@@ -241,18 +239,31 @@ class _SessionTimelineState extends State<SessionTimeline> {
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis),
                     ),
-                  if (expanded) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: SelectableText(detail,
-                          style: PT.body
-                              .copyWith(fontSize: 13.5, color: P.inkSecondary)),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(timeAgo(item.tsMs), style: PT.faint),
-                    ),
-                  ],
+                  AnimatedSize(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topLeft,
+                    child: !expanded
+                        ? const SizedBox.shrink()
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: SelectableText(detail,
+                                    style: PT.body.copyWith(
+                                        fontSize: 13.5, color: P.inkSecondary)),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child:
+                                    Text(timeAgo(item.tsMs), style: PT.faint),
+                              ),
+                            ],
+                          ),
+                  ),
                 ],
               ),
             ),

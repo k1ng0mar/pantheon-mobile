@@ -37,9 +37,10 @@ class LoadOlderPill extends StatelessWidget {
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 44),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   decoration: BoxDecoration(
                     color: P.tonal,
+                    border: Border.all(color: P.border),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(

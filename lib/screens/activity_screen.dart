@@ -15,8 +15,9 @@ import 'nightly_screen.dart';
 import 'session_detail_screen.dart';
 
 Color runStatusColor(String s) => switch (s) {
-      'running' => P.accent,
-      'awaiting_approval' || 'awaiting_input' => P.warn,
+      // Design 13: everything live or waiting on you is the purple
+      // dot; green is done, red is failed.
+      'running' || 'awaiting_approval' || 'awaiting_input' => P.accent,
       'completed' => P.ok,
       'failed' => P.err,
       _ => P.inkFaint,
@@ -112,6 +113,15 @@ class _ActivityScreenState extends State<ActivityScreen> {
     });
   }
 
+  bool _isToday(int ms) {
+    if (ms <= 0) return false;
+    final then = DateTime.fromMillisecondsSinceEpoch(ms);
+    final now = DateTime.now();
+    return then.year == now.year &&
+        then.month == now.month &&
+        then.day == now.day;
+  }
+
   void _openRun(String id) {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => SessionDetailScreen(
@@ -124,16 +134,86 @@ class _ActivityScreenState extends State<ActivityScreen> {
   PRow _failedRow(ActivityRun r) {
     return PRow(
       title: r.displayTitle,
-      subtitle: 'failed · open it for what went wrong',
-      supporting: timeAgo(r.createdMs),
+      subtitle: 'Failed. Open it for what went wrong.',
       dotColor: P.err,
-      trailing: PillButton(
-        label: _busy.contains(r.id) ? 'Rerunning...' : 'Fix',
-        filled: false,
-        color: P.err,
-        onTap: _busy.contains(r.id) ? null : () => _rerun(r),
+      trailing: _textAction(
+        _busy.contains(r.id) ? 'Rerunning...' : 'Fix',
+        _busy.contains(r.id) ? null : () => _rerun(r),
       ),
       onTap: () => _openRun(r.id),
+    );
+  }
+
+  /// Review / Fix in design 13 are purple words, not pills.
+  Widget _textAction(String label, VoidCallback? onTap) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
+        child: Text(
+          label,
+          style: PT.label.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: onTap == null ? P.inkFaint : P.accent,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionHeading(String label) => Padding(
+        padding: const EdgeInsets.only(top: 24, bottom: 10),
+        child: Text(label, style: PT.sectionTitle.copyWith(fontSize: 24)),
+      );
+
+  /// Segmented filter, design 13: grey track, white selected segment.
+  Widget _segmented() {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: P.tonal,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          for (final f in const ['All', 'Running', 'Needs you', 'Failed'])
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _filter = f),
+                child: Container(
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: _filter == f ? P.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: _filter == f
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 6,
+                              offset: const Offset(0, 1),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Text(
+                    f,
+                    maxLines: 1,
+                    style: PT.label.copyWith(
+                      fontSize: 14,
+                      fontWeight:
+                          _filter == f ? FontWeight.w600 : FontWeight.w500,
+                      color: _filter == f ? P.ink : P.inkMuted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -141,7 +221,6 @@ class _ActivityScreenState extends State<ActivityScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Activity'),
         actions: [
           IconButton(
             icon: Icon(Icons.refresh_rounded, color: P.inkSecondary),
@@ -171,7 +250,6 @@ class _ActivityScreenState extends State<ActivityScreen> {
               feed.finished.where((r) => r.status == 'failed').toList();
           final unread =
               feed.finished.where((r) => !_readIds.contains(r.id)).length;
-          bool show(String section) => _filter == 'All' || _filter == section;
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
@@ -179,22 +257,14 @@ class _ActivityScreenState extends State<ActivityScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final f in const [
-                      'All',
-                      'Running',
-                      'Needs you',
-                      'Failed'
-                    ])
-                      PillChip(
-                        label: f,
-                        selected: _filter == f,
-                        onTap: () => setState(() => _filter = f),
-                      ),
-                  ],
+                Text('Activity', style: PT.screenTitle.copyWith(fontSize: 34)),
+                const SizedBox(height: 6),
+                Text(
+                  'Runs, jobs, gateways and errors, one feed.',
+                  style: PT.body.copyWith(fontSize: 16, color: P.inkSecondary),
                 ),
+                const SizedBox(height: 20),
+                _segmented(),
                 if (unread > 0) ...[
                   const SizedBox(height: 12),
                   Row(
@@ -213,47 +283,46 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   ),
                 ],
                 if (NightShiftCard.show(nightly) && _filter == 'All') ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
                   NightShiftCard(
                     status: nightly!,
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => NightlyScreen(api: widget.api))),
                   ),
-                  const SizedBox(height: 8),
                 ],
-                if (show('Needs you') && feed.needsYou.isNotEmpty) ...[
-                  Overline('Needs you, ${feed.needsYou.length}'),
+                // Design 13 groups needs-you and running under one
+                // "Now" card; the filters narrow it, they do not
+                // rename the world.
+                if ((_filter == 'All' ||
+                        _filter == 'Running' ||
+                        _filter == 'Needs you') &&
+                    (feed.needsYou.isNotEmpty || feed.running.isNotEmpty) &&
+                    !(_filter == 'Running' && feed.running.isEmpty) &&
+                    !(_filter == 'Needs you' && feed.needsYou.isEmpty)) ...[
+                  _sectionHeading('Now'),
                   PRowCard(rows: [
-                    for (final r in feed.needsYou)
-                      PRow(
-                        title: r.displayTitle,
-                        subtitle: runStatusLabel(r.status),
-                        supporting: timeAgo(r.createdMs),
-                        dotColor: runStatusColor(r.status),
-                        trailing: PillButton(
-                          label: 'Review',
-                          filled: false,
+                    if (_filter != 'Running')
+                      for (final r in feed.needsYou)
+                        PRow(
+                          title: r.displayTitle,
+                          subtitle: runStatusLabel(r.status),
+                          dotColor: runStatusColor(r.status),
+                          trailing: _textAction('Review', () => _openRun(r.id)),
                           onTap: () => _openRun(r.id),
                         ),
-                        onTap: () => _openRun(r.id),
-                      ),
-                  ]),
-                ],
-                if (show('Running') && feed.running.isNotEmpty) ...[
-                  const Overline('Now'),
-                  PRowCard(rows: [
-                    for (final r in feed.running)
-                      PRow(
-                        title: r.displayTitle,
-                        subtitle: runStatusLabel(r.status),
-                        supporting: timeAgo(r.createdMs),
-                        dotColor: runStatusColor(r.status),
-                        onTap: () => _openRun(r.id),
-                      ),
+                    if (_filter != 'Needs you')
+                      for (final r in feed.running)
+                        PRow(
+                          title: r.displayTitle,
+                          subtitle: runStatusLabel(r.status),
+                          supporting: clockTime(r.createdMs),
+                          dotColor: runStatusColor(r.status),
+                          onTap: () => _openRun(r.id),
+                        ),
                   ]),
                 ],
                 if (_filter == 'Failed') ...[
-                  Overline('Failed, ${failed.length}'),
+                  _sectionHeading('Failed'),
                   if (failed.isEmpty)
                     PCard(
                         child:
@@ -262,8 +331,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
                     PRowCard(rows: [
                       for (final r in failed) _failedRow(r),
                     ]),
-                ] else if (show('All') && feed.finished.isNotEmpty) ...[
-                  const Overline('Earlier'),
+                ] else if (_filter == 'All' && feed.finished.isNotEmpty) ...[
+                  _sectionHeading(
+                      feed.finished.every((r) => _isToday(r.createdMs))
+                          ? 'Earlier today'
+                          : 'Earlier'),
                   PRowCard(rows: [
                     for (final r in feed.finished)
                       if (r.status == 'failed')
@@ -274,7 +346,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                           subtitle: _readIds.contains(r.id)
                               ? '${runStatusLabel(r.status)} · read'
                               : runStatusLabel(r.status),
-                          supporting: timeAgo(r.createdMs),
+                          supporting: clockTime(r.createdMs),
                           dotColor: runStatusColor(r.status),
                           dotHollow: _readIds.contains(r.id),
                           onTap: () => _openRun(r.id),
@@ -282,7 +354,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   ]),
                 ],
                 if (_filter == 'All' && feed.upcoming.isNotEmpty) ...[
-                  const Overline('Coming up'),
+                  _sectionHeading('Coming up'),
                   PRowCard(rows: [
                     for (final j in feed.upcoming)
                       PRow(

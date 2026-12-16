@@ -67,7 +67,13 @@ class InAppBanner {
       onDeny: onDeny,
       onOpen: onOpen,
     );
-    _timer = Timer(duration, () => current.value = null);
+    // An actionable banner needs time to read and decide: never let
+    // it vanish in the plain-notice window.
+    final effective = (onApprove != null || onDeny != null) &&
+            duration < const Duration(seconds: 12)
+        ? const Duration(seconds: 12)
+        : duration;
+    _timer = Timer(effective, () => current.value = null);
   }
 
   static void dismiss() {
@@ -99,7 +105,10 @@ class InAppBannerHost extends StatelessWidget {
     );
   }
 
-  Widget _action(String label, VoidCallback onTap, {bool filled = false}) {
+  /// One banner action, design 22: Approve is the purple fill,
+  /// Open chat and Deny sit on the tonal fill, Deny in red text.
+  Widget _action(String label, VoidCallback onTap,
+      {bool filled = false, bool destructive = false}) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
@@ -107,97 +116,125 @@ class InAppBannerHost extends StatelessWidget {
         onTap();
       },
       child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        height: 52,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: filled ? P.accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: filled ? P.accent : P.borderStrong),
+          color: filled ? P.accent : P.tonal,
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: Text(label,
-            style: PT.label
-                .copyWith(fontSize: 13, color: filled ? Colors.white : P.ink)),
+        child: Text(
+          label,
+          style: PT.label.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: filled
+                ? Colors.white
+                : destructive
+                    ? P.err
+                    : P.ink,
+          ),
+        ),
       ),
     );
   }
 
   Widget _banner(BuildContext context, InAppNotice notice) {
+    // Design 22: a plain white notification card, PANTHEON eyebrow
+    // with the time, bold title, body, then Approve / Open chat /
+    // Deny in one row. Swipe up dismisses; there is no close icon.
     return SafeArea(
       bottom: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-        child: Material(
-          key: const ValueKey('banner'),
-          color: P.surface,
-          elevation: 8,
-          borderRadius: BorderRadius.circular(P.r16),
-          child: InkWell(
-            onTap: notice.onTap,
-            borderRadius: BorderRadius.circular(P.r16),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(P.r16),
-                border: Border.all(color: P.warn.withValues(alpha: 0.55)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: P.warn.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(P.r12),
-                        ),
-                        child: const Icon(Icons.rule_rounded,
-                            color: P.warn, size: 20),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(notice.title,
-                                style: PT.rowTitle.copyWith(fontSize: 14)),
-                            const SizedBox(height: 2),
-                            Text(notice.body,
-                                style: PT.meta,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(Icons.close_rounded,
-                            size: 16, color: P.inkSecondary),
-                        onPressed: InAppBanner.dismiss,
-                      ),
-                    ],
-                  ),
-                  if (notice.hasActions) ...[
-                    const SizedBox(height: 10),
+        child: Dismissible(
+          key: const ValueKey('banner-dismiss'),
+          direction: DismissDirection.up,
+          onDismissed: (_) => InAppBanner.dismiss(),
+          child: Material(
+            key: const ValueKey('banner'),
+            color: P.surface,
+            elevation: 8,
+            shadowColor: Colors.black.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(28),
+            child: InkWell(
+              onTap: notice.onTap == null
+                  ? null
+                  : () {
+                      InAppBanner.dismiss();
+                      notice.onTap!();
+                    },
+              borderRadius: BorderRadius.circular(28),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: P.border),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Row(
                       children: [
-                        if (notice.onApprove != null)
-                          _action('Approve', notice.onApprove!, filled: true),
-                        if (notice.onDeny != null) ...[
-                          const SizedBox(width: 8),
-                          _action('Deny', notice.onDeny!),
-                        ],
+                        Text(
+                          'PANTHEON',
+                          style: PT.label.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                            color: P.inkMuted,
+                          ),
+                        ),
                         const Spacer(),
-                        if (notice.onOpen != null)
-                          _action('Open', notice.onOpen!),
+                        Text('now', style: PT.meta.copyWith(color: P.inkMuted)),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    Text(
+                      notice.title,
+                      style: PT.cardTitle.copyWith(fontSize: 19, height: 1.25),
+                    ),
+                    if (notice.body.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        notice.body,
+                        style: PT.body
+                            .copyWith(fontSize: 15, color: P.inkSecondary),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                    if (notice.hasActions) ...[
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          if (notice.onApprove != null)
+                            Expanded(
+                              flex: 3,
+                              child: _action('Approve', notice.onApprove!,
+                                  filled: true),
+                            ),
+                          if (notice.onOpen != null) ...[
+                            if (notice.onApprove != null)
+                              const SizedBox(width: 10),
+                            Expanded(
+                              flex: 3,
+                              child: _action('Open chat', notice.onOpen!),
+                            ),
+                          ],
+                          if (notice.onDeny != null) ...[
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 2,
+                              child: _action('Deny', notice.onDeny!,
+                                  destructive: true),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

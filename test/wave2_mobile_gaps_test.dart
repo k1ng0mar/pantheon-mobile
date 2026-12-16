@@ -179,8 +179,14 @@ void main() {
           return UiSubmitResult.executed(null);
         },
       )));
-      expect(find.text('EVIDENCE'), findsOneWidget);
+      // Design 76: no kind eyebrow; the title is the card and rows
+      // lead with the purple source label, status at the right.
+      expect(find.text('EVIDENCE'), findsNothing);
+      expect(find.text('Sources checked'), findsOneWidget);
       expect(find.text('Release notes'), findsOneWidget);
+      expect(find.text('ok'), findsOneWidget);
+      expect(find.text('Blog post'), findsOneWidget);
+      expect(find.text('warn'), findsOneWidget);
       await tester.tap(find.text('Accept'));
       await tester.pump();
       expect(submitted?.actionId, 'accept-1');
@@ -269,7 +275,7 @@ void main() {
     expect(trusted.flaggedOutput, isFalse);
   });
 
-  testWidgets('approval banner carries Approve Deny Open', (tester) async {
+  testWidgets('approval banner carries Approve Deny Open chat', (tester) async {
     var approved = 0;
     var denied = 0;
     var opened = 0;
@@ -285,7 +291,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Deny'), findsOneWidget);
-    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Open chat'), findsOneWidget);
+    expect(find.text('Open'), findsNothing);
     await tester.tap(find.text('Approve'));
     expect(approved, 1);
     expect(denied, 0);

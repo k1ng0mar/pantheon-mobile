@@ -221,8 +221,17 @@ void main() {
           ActivityScreen(api: _FakeApi(), pendingApprovals: ValueNotifier(1)));
       expect(find.text('The night shift, handled.'), findsOneWidget);
       expect(find.text('Fixed two failing tests.'), findsOneWidget);
-      expect(find.textContaining('NEEDS YOU'), findsOneWidget);
+      // Design 13: needs-you and running share the "Now" card; the
+      // segmented filter is where "Needs you" is named.
+      expect(find.text('Needs you'), findsOneWidget);
+      expect(find.text('Now'), findsOneWidget);
       expect(find.text('Push the fixes'), findsOneWidget);
+      expect(find.text('waiting for approval'), findsOneWidget);
+      expect(find.text('Review'), findsOneWidget);
+      // Coming up sits below the fold in the taller design.
+      await tester.scrollUntilVisible(find.text('Morning brief'), 200);
+      await tester.pump();
+      expect(find.text('Coming up'), findsOneWidget);
       expect(find.text('Morning brief'), findsOneWidget);
     });
 
@@ -259,8 +268,11 @@ void main() {
       expect(P.accent, const Color(0xFF7223FF));
       expect(P.handled, const Color(0xFF111111));
       P.apply(Brightness.dark);
-      expect(P.accent, const Color(0xFF8B5CFF));
-      expect(P.handled, P.accent);
+      // Dark lifts accent text to #9A6BFF for contrast; filled
+      // surfaces (and the handled card) stay flat brand purple.
+      expect(P.accent, const Color(0xFF9A6BFF));
+      expect(P.accentFill, const Color(0xFF7223FF));
+      expect(P.handled, P.accentFill);
       P.apply(Brightness.light);
     });
   });

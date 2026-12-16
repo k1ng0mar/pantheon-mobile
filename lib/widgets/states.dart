@@ -7,13 +7,20 @@ import '../services/app_preferences.dart';
 import '../services/error_messages.dart';
 import '../theme.dart';
 
-/// Empty state: centered thin icon, title, body, CTA.
+/// Empty state, from the design's empty screen: a 64dp purple-wash
+/// tile, a Clash title, one plain sentence, and one action. A
+/// secondary action sits beside it as a tonal button (offline:
+/// Retry connection, Server settings). [isError] tints the tile red
+/// for unreachable and failed states.
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String body;
   final String? ctaLabel;
   final VoidCallback? onCta;
+  final String? secondaryCtaLabel;
+  final VoidCallback? onSecondaryCta;
+  final bool isError;
 
   const EmptyState({
     super.key,
@@ -22,41 +29,75 @@ class EmptyState extends StatelessWidget {
     required this.body,
     this.ctaLabel,
     this.onCta,
+    this.secondaryCtaLabel,
+    this.onSecondaryCta,
+    this.isError = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+      child: SingleChildScrollView(
+        padding:
+            const EdgeInsets.fromLTRB(P.pagePadding, 32, P.pagePadding, 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 40, color: P.inkFaint, weight: 1.2),
-            const SizedBox(height: 16),
-            Text(title, style: PT.sectionTitle.copyWith(fontSize: 20)),
-            const SizedBox(height: 8),
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: isError ? P.err.withValues(alpha: 0.1) : P.accentSoft,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Icon(icon,
+                  size: 30, color: isError ? P.err : P.accent, weight: 1.6),
+            ),
+            const SizedBox(height: 22),
+            Text(title,
+                style: PT.screenTitle.copyWith(fontSize: 22),
+                textAlign: TextAlign.center),
+            const SizedBox(height: 10),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 260),
-              child: Text(body, style: PT.small, textAlign: TextAlign.center),
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: Text(body,
+                  style: PT.sub.copyWith(height: 1.55),
+                  textAlign: TextAlign.center),
             ),
             if (ctaLabel != null) ...[
-              const SizedBox(height: 20),
-              GestureDetector(
-                onTap: onCta,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  decoration: BoxDecoration(
-                    gradient: P.gradient,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(ctaLabel!,
-                      style: PT.label.copyWith(color: Colors.white)),
-                ),
+              const SizedBox(height: 24),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _button(ctaLabel!, onCta, primary: true),
+                  if (secondaryCtaLabel != null) ...[
+                    const SizedBox(width: 10),
+                    _button(secondaryCtaLabel!, onSecondaryCta, primary: false),
+                  ],
+                ],
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _button(String label, VoidCallback? onTap, {required bool primary}) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(P.buttonRadius),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+          decoration: BoxDecoration(
+            color: primary ? P.accentFill : P.tonal,
+            borderRadius: BorderRadius.circular(P.buttonRadius),
+          ),
+          child: Text(label,
+              style: PT.label.copyWith(
+                  color: primary ? Colors.white : P.ink, fontSize: 15)),
         ),
       ),
     );
@@ -86,32 +127,41 @@ class LoadingState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Named loading card, no bare spinner: what is opening, and a
+    // 5dp progress track under it.
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_hasProgress)
-              SizedBox(
-                width: 220,
+        padding: const EdgeInsets.all(P.pagePadding),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 360),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 26),
+          decoration: BoxDecoration(
+            color: P.surface,
+            borderRadius: BorderRadius.circular(P.cardRadius),
+            border: Border.all(color: P.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(stage ?? label,
+                  style: PT.rowTitle, textAlign: TextAlign.center),
+              if (_hasProgress) ...[
+                const SizedBox(height: 6),
+                Text('$done of $total',
+                    style: PT.small.copyWith(color: P.inkMuted)),
+              ],
+              const SizedBox(height: 18),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
                 child: LinearProgressIndicator(
-                  value: (done! / total!).clamp(0.0, 1.0),
-                  minHeight: 4,
-                  color: P.accent,
+                  value: _hasProgress ? (done! / total!).clamp(0.0, 1.0) : null,
+                  minHeight: 5,
+                  color: P.accentFill,
                   backgroundColor: P.tonal,
                 ),
-              )
-            else
-              const CircularProgressIndicator(strokeWidth: 2.5),
-            const SizedBox(height: 12),
-            Text(stage ?? label, style: PT.small),
-            if (_hasProgress) ...[
-              const SizedBox(height: 4),
-              Text('$done of $total',
-                  style: PT.monoSm.copyWith(color: P.inkFaint)),
+              ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -192,16 +242,21 @@ class TurnErrorCard extends StatelessWidget {
             child: Text(label,
                 style: PT.label.copyWith(
                     color: onTap == null ? P.inkFaint : P.accent,
-                    fontSize: 13)),
+                    fontSize: 14)),
           ),
         );
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.all(P.cardPadding),
       decoration: BoxDecoration(
-        color: P.err.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(P.r16),
-        border: Border.all(color: P.err.withValues(alpha: 0.45)),
+        // The design's error card: pale red ground, hairline red edge.
+        color:
+            P.isDark ? P.err.withValues(alpha: 0.12) : const Color(0xFFFDF3F2),
+        borderRadius: BorderRadius.circular(P.cardRadius),
+        border: Border.all(
+            color: P.isDark
+                ? P.err.withValues(alpha: 0.45)
+                : const Color(0xFFF0D5D3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,8 +270,14 @@ class TurnErrorCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: PT.label.copyWith(color: P.err)),
-                    Text(hint, style: PT.small),
+                    Text(title, style: PT.rowTitle.copyWith(color: P.err)),
+                    const SizedBox(height: 6),
+                    Text(hint,
+                        style: PT.small.copyWith(
+                            height: 1.6,
+                            color: P.isDark
+                                ? P.inkSecondary
+                                : const Color(0xFF5C3A38))),
                     if (message.trim().isNotEmpty) ...[
                       const SizedBox(height: 4),
                       _ErrorDetails(raw: message.trim()),
@@ -256,6 +317,7 @@ class ErrorState extends StatelessWidget {
   Widget build(BuildContext context) {
     return EmptyState(
       icon: Icons.cloud_off_outlined,
+      isError: true,
       title: 'Something went wrong',
       body: message,
       ctaLabel: onRetry != null ? 'Retry' : null,
@@ -471,12 +533,12 @@ class SheetHandle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Container(
-        width: 32,
-        height: 4,
-        margin: const EdgeInsets.only(top: 12, bottom: 4),
+        width: 40,
+        height: 5,
+        margin: const EdgeInsets.only(top: 12, bottom: 8),
         decoration: BoxDecoration(
           color: P.borderStrong,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(3),
         ),
       ),
     );

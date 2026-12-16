@@ -316,26 +316,44 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Default'), findsWidgets);
-    await tester.scrollUntilVisible(find.text('MODEL FALLBACKS'), 300,
-        scrollable: find
-            .descendant(
-                of: find.byType(ListView), matching: find.byType(Scrollable))
-            .first);
+    // Fallbacks and approval mode are their own pages now (designs
+    // 63/64); the models list carries nav rows with current state.
+    final listScrollable = find
+        .descendant(
+            of: find.byType(ListView), matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(find.text('Model fallbacks'), 300,
+        scrollable: listScrollable);
     await tester.pump();
-    expect(find.text('gpt-4o-mini'), findsOneWidget);
-    expect(
-        find.text('Save is off because nothing changed yet.'), findsOneWidget);
-    // Reorder: move the first fallback down, save opens.
-    await tester.tap(find.byTooltip('Move down').first);
-    await tester.pump();
-    expect(find.text('Save is off because nothing changed yet.'), findsNothing);
-    await tester.scrollUntilVisible(find.text('APPROVAL MODE'), 300,
-        scrollable: find
-            .descendant(
-                of: find.byType(ListView), matching: find.byType(Scrollable))
-            .first);
-    await tester.pump();
+    expect(find.text('2 set'), findsOneWidget);
+    expect(find.text('Approval mode'), findsOneWidget);
     expect(find.text('Ask first'), findsOneWidget);
+    // Into the fallbacks page.
+    await tester.tap(find.text('Model fallbacks'));
+    await tester.pumpAndSettle();
+    expect(find.text('Model fallbacks'), findsOneWidget);
+    expect(find.text('gpt-4o-mini'), findsOneWidget);
+    expect(find.text('llama-3.3'), findsOneWidget);
+    expect(find.textContaining('Save is off because nothing changed yet.'),
+        findsOneWidget);
+    // Reorder: move the first fallback down, save opens.
+    await tester.tap(find.text('Move down'));
+    await tester.pump();
+    expect(find.textContaining('Save is off because nothing changed yet.'),
+        findsNothing);
+    expect(tester.getTopLeft(find.text('llama-3.3')).dy,
+        lessThan(tester.getTopLeft(find.text('gpt-4o-mini')).dy));
+    // Back to models, then into the approval mode page.
+    await tester.tap(find.byIcon(Icons.chevron_left_rounded).first);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Approval mode'), 300,
+        scrollable: listScrollable);
+    await tester.pump();
+    await tester.tap(find.text('Approval mode'));
+    await tester.pumpAndSettle();
+    expect(find.text('Approval mode'), findsOneWidget);
+    expect(find.text('Ask first'), findsOneWidget);
+    expect(find.text('Current'), findsOneWidget);
     expect(find.text('Smart'), findsOneWidget);
     expect(find.text('Full access'), findsOneWidget);
   });

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
@@ -53,6 +52,8 @@ import 'models_screen.dart';
 import 'voice_screen.dart';
 import 'voice_settings_screen.dart';
 import 'agent_activity_screen.dart';
+import 'browser_screen.dart';
+import 'mcp_screen.dart';
 import 'approvals_screen.dart';
 import 'experts_screen.dart';
 import 'session_overview_screen.dart';
@@ -174,6 +175,14 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// Inline approvals whose full detail has been opened; grant stays
   /// inert for a truncatable detail until then.
   final Set<String> _expandedApprovals = {};
+
+  /// Approvals with a decision in flight; their buttons read
+  /// Approving.../Denying... and stay inert (storyboard frame 87).
+  final Set<String> _decidingApprovals = {};
+
+  /// Lines in the composer draft when it reads as pasted text
+  /// (design 68 chip above the composer); 0 = no chip.
+  int _composerPastedLines = 0;
 
   /// Transcript window: only the newest items render (see
   /// transcript_window.dart); the Load-older pill widens it.
@@ -354,8 +363,13 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   void _onComposerChanged() {
     final empty = _composer.text.trim().isEmpty &&
         !_attachments.any((a) => a.record != null);
-    if (empty != _composerEmpty) {
-      setState(() => _composerEmpty = empty);
+    final lines = _composer.text.trim().split('\n').length;
+    final pasted = lines > 12 ? lines : 0;
+    if (empty != _composerEmpty || pasted != _composerPastedLines) {
+      setState(() {
+        _composerEmpty = empty;
+        _composerPastedLines = pasted;
+      });
     }
   }
 
@@ -1121,6 +1135,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   }
 
   Future<void> _decideApproval(Approval a, bool grant, {String? mode}) async {
+    if (_decidingApprovals.contains(a.id)) return;
+    setState(() => _decidingApprovals.add(a.id));
     try {
       await widget.api.decideApproval(a.id, grant, mode: mode);
       if (!mounted) return;
@@ -1129,6 +1145,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       await _load();
     } catch (e) {
       if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _decidingApprovals.remove(a.id));
     }
   }
 
@@ -1330,31 +1348,26 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
 
   /// Delete one queued message after a confirm. The run is reloaded
   /// from the server afterwards so index shifts stay correct.
+  /// Delete a queued message with a 6s undo receipt (design 79):
+  /// Undo re-queues the same text behind the running turn.
   Future<void> _deleteQueueItem(int index) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: P.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Delete queued message?', style: PT.cardTitle),
-        content: Text('This can\'t be undone.', style: PT.body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Cancel', style: PT.label.copyWith(color: P.inkMuted)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Delete', style: PT.label.copyWith(color: P.err)),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
+    final queue = _run?.queuedMessages ?? const <String>[];
+    final text = index < queue.length ? queue[index] : null;
     try {
       await widget.api.deleteQueueItem(widget.runId, index);
       if (!mounted) return;
-      toast(context, 'Queued message deleted.');
+      if (text != null && text.isNotEmpty) {
+        toastUndo(context, 'Queued message deleted.', onUndo: () async {
+          try {
+            await widget.api.sendRunMessage(widget.runId, text, queue: true);
+            if (mounted) await _load();
+          } catch (e) {
+            if (mounted) toastError(context, e);
+          }
+        });
+      } else {
+        toast(context, 'Queued message deleted.');
+      }
       await _load();
     } catch (e) {
       if (mounted) toastError(context, e);
@@ -1635,13 +1648,68 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   Future<void> showCheckpointsSheet(List<Checkpoint> checkpoints) async {
     if (!mounted) return;
     await showPSheet<void>(
-        context, _SlashCheckpointsSheet(checkpoints: checkpoints));
+      context,
+      _SlashCheckpointsSheet(
+        checkpoints: checkpoints,
+        sessionTitle: _run?.displayTitle ?? 'Session',
+        onRestore: (c) async {
+          final ok = await confirmAction(
+            context,
+            title: 'Restore "${c.name}"?',
+            body: 'The conversation rewinds to turn ${c.turnNo}. '
+                'Turns after it are hidden from this chat. '
+                'This asks first and says exactly what it overwrites.',
+            confirmLabel: 'Restore',
+            destructive: true,
+          );
+          if (!ok || !mounted) return false;
+          try {
+            final res =
+                await widget.api.restoreCheckpoint(widget.runId, c.name);
+            if (!mounted) return false;
+            hideTurnsAfter(res.rewoundToTurn);
+            toast(context, 'Restored "${res.name}".');
+            await _load();
+            return true;
+          } catch (e) {
+            if (mounted) toastError(context, e);
+            return false;
+          }
+        },
+        onUndoLastTurn: () async {
+          final ok = await confirmAction(
+            context,
+            title: 'Undo last turn?',
+            body: 'The last turn is dropped and your message is '
+                'restored as a draft. The reply stays readable in '
+                'history.',
+            confirmLabel: 'Undo last turn',
+            destructive: true,
+          );
+          if (!ok || !mounted) return false;
+          try {
+            final res = await widget.api.rewindRun(widget.runId);
+            if (!mounted) return false;
+            if (res.draft.isNotEmpty) {
+              setState(() => _composer.text = res.draft);
+            }
+            toast(context, 'Last turn undone.');
+            await _load();
+            return true;
+          } catch (e) {
+            if (mounted) toastError(context, e);
+            return false;
+          }
+        },
+      ),
+    );
   }
 
   @override
   Future<void> showBackgroundTasksSheet(List<BackgroundTask> tasks) async {
     if (!mounted) return;
-    await showPSheet<void>(context, _SlashBackgroundTasksSheet(tasks: tasks));
+    await showPSheet<void>(
+        context, _SlashBackgroundTasksSheet(tasks: tasks, api: widget.api));
   }
 
   @override
@@ -2124,19 +2192,69 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           if (run != null && run.pendingInput.isNotEmpty)
             _clarifyCard(run.pendingInput.first,
                 total: run.pendingInput.length),
-          if (run != null && run.status == 'awaiting_approval')
-            _approvalBanner(),
           if (run != null && run.status == 'paused') _pausedBanner(),
+          if (run != null && run.status == 'running' && _liveSinceMs != null)
+            _liveBar(),
           if (run != null && run.queuedMessages.isNotEmpty)
             _queueSection(run.queuedMessages),
           if (run != null && run.status == 'failed') _failedTurnBanner(),
           if (_answered.isNotEmpty) _answeredCard(),
-          if (_todos.isNotEmpty) _planCard(),
           if (_findOpen) _findBar(),
           if (run != null && !_isLive(run.status)) _suggestedReplies(),
           _SlashSuggestions(
               controller: _composer, onPick: _pickSlash, commands: _slashList),
           _composerBar(),
+        ],
+      ),
+    );
+  }
+
+  /// Design 26 live bar: black pill over the composer naming the
+  /// current step, elapsed and tokens, Stop on the right. All values
+  /// are the run's own; the poll rebuild keeps elapsed honest.
+  Widget _liveBar() {
+    final run = _run!;
+    final done = _todos.where((t) => t.done).length;
+    final current = _todos.where((t) => t.status == 'in_progress').firstOrNull;
+    final elapsed =
+        _fmtTurnElapsed(DateTime.now().millisecondsSinceEpoch - _liveSinceMs!);
+    final tokens = run.contextTokens.total;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: P.handled,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              [
+                current?.activeForm ?? current?.content ?? 'Working',
+                if (_todos.isNotEmpty)
+                  'step ${done + 1 > _todos.length ? _todos.length : done + 1} of ${_todos.length}',
+                elapsed,
+                if (tokens > 0) '${fmtTokens(tokens)} tokens',
+              ].join(', '),
+              style: PT.label.copyWith(
+                  color: P.onHandled,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700),
+              maxLines: 2,
+            ),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _stopTurn,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              child: Text('Stop',
+                  style: PT.label.copyWith(
+                      color: const Color(0xFFFF8A80),
+                      fontWeight: FontWeight.w700)),
+            ),
+          ),
         ],
       ),
     );
@@ -2332,6 +2450,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         _todos.where((t) => t.status == 'in_progress').firstOrNull ??
             _todos.where((t) => !t.done).firstOrNull;
     final live = _isLive(_run?.status ?? '');
+    final cost = _run?.costUsd ?? 0;
     String? eta;
     if (live && done > 0 && done < total && _liveSinceMs != null) {
       final elapsedMs = DateTime.now().millisecondsSinceEpoch - _liveSinceMs!;
@@ -2343,8 +2462,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       }
     }
     if (_run?.mode == 'plan') {
+      // Design 32: purple-outline plan card, numbered steps,
+      // Implement wide beside Read full plan.
       return Container(
-        margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: P.surface,
@@ -2365,17 +2486,26 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                     style: TextStyle(color: P.inkSecondary)),
               ]),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
+            Text(
+              current?.content ?? '$total steps',
+              style: PT.cardTitle.copyWith(fontSize: 20, height: 1.3),
+            ),
+            const SizedBox(height: 12),
             for (var i = 0; i < _todos.length && i < 5; i++)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text('${i + 1}. ${_todos[i].content}',
                     style: PT.body.copyWith(color: P.inkSecondary)),
               ),
+            if (total > 5)
+              Text('and ${total - 5} more steps',
+                  style: PT.small.copyWith(color: P.inkMuted)),
             const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
+                  flex: 2,
                   child: GradientButton(
                     label: 'Implement',
                     onTap: () async {
@@ -2395,63 +2525,162 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         ),
       );
     }
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: P.surface,
-        borderRadius: BorderRadius.circular(P.r16),
-        border: Border.all(color: P.border),
-      ),
+    // Designs 46/77: steps-done header, budget-style progress bar,
+    // stage checklist with real spend so far (no invented budget),
+    // Steer wide beside Stop plan while live.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(Icons.checklist_rounded, size: 18, color: P.accent),
-              const SizedBox(width: 8),
               Expanded(
-                child: Text('Plan · $done of $total done', style: PT.label),
+                child: Text('$done of $total steps done',
+                    style: PT.label
+                        .copyWith(fontSize: 15, fontWeight: FontWeight.w800)),
               ),
-              if (eta != null) Text(eta, style: PT.meta),
+              if (eta != null)
+                Text(eta, style: PT.small.copyWith(color: P.inkMuted)),
             ],
           ),
-          const SizedBox(height: 8),
-          LinearProgressIndicator(
-            value: total == 0 ? 0 : done / total,
-            minHeight: 4,
-            color: P.accent,
-            backgroundColor: P.tonal,
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: total == 0 ? 0 : done / total,
+              minHeight: 6,
+              color: P.accent,
+              backgroundColor: P.tonal,
+            ),
           ),
-          if (current != null && done < total) ...[
-            const SizedBox(height: 8),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+            decoration: BoxDecoration(
+              color: P.surface,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: P.border),
+            ),
+            child: Column(
+              children: [
+                for (var i = 0; i < _todos.length && i < 7; i++) ...[
+                  if (i > 0) Divider(height: 1, color: P.divider),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 26,
+                          child: Text(
+                            _todos[i].done
+                                ? '✓'
+                                : _todos[i].status == 'in_progress'
+                                    ? '●'
+                                    : '○',
+                            style: TextStyle(
+                              color: _todos[i].done
+                                  ? P.ok
+                                  : _todos[i].status == 'in_progress'
+                                      ? P.accent
+                                      : P.inkFaint,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_todos[i].content,
+                                  style: PT.label.copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: _todos[i].done ||
+                                              _todos[i].status == 'in_progress'
+                                          ? P.ink
+                                          : P.inkMuted)),
+                              if (_todos[i].status == 'in_progress' &&
+                                  _todos[i].activeForm != null)
+                                Text(_todos[i].activeForm!,
+                                    style: PT.small.copyWith(color: P.accent)),
+                            ],
+                          ),
+                        ),
+                        if (_todos[i].status == 'in_progress')
+                          Text('Current',
+                              style: PT.small.copyWith(
+                                  color: P.accent,
+                                  fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                ],
+                if (total > 7) ...[
+                  Divider(height: 1, color: P.divider),
+                  InkWell(
+                    onTap: _openTodosSheet,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text('${total - 7} more steps',
+                                style: PT.label.copyWith(
+                                    fontSize: 15, fontWeight: FontWeight.w700)),
+                          ),
+                          Icon(Icons.chevron_right_rounded, color: P.inkFaint),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (cost > 0) ...[
+            const SizedBox(height: 10),
             Text(
-              current.activeForm ?? current.content,
-              style: PT.small,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+              '\$${cost.toStringAsFixed(2)} so far this session',
+              style: PT.small.copyWith(color: P.inkMuted),
             ),
           ],
+          const SizedBox(height: 12),
           if (_run?.status == 'paused')
-            Wrap(
-              spacing: 16,
+            Row(
               children: [
-                _failedAction('Resume', _resumeRun),
-                _failedAction('All steps', _openTodosSheet),
+                Expanded(
+                  flex: 2,
+                  child: GradientButton(label: 'Resume', onTap: _resumeRun),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child:
+                      TonalButton(label: 'All steps', onTap: _openTodosSheet),
+                ),
               ],
             )
           else if (live)
-            Wrap(
-              spacing: 16,
+            Row(
               children: [
-                _failedAction('Steer', _steerPlan),
-                _failedAction('Pause', _pauseRun),
-                _failedAction('Stop plan', _stopTurn),
-                _failedAction('All steps', _openTodosSheet),
+                Expanded(
+                  flex: 2,
+                  child: GradientButton(
+                      label: 'Steer $_agentName', onTap: _steerPlan),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TonalButton(label: 'Stop plan', onTap: _stopTurn),
+                ),
               ],
             )
           else
-            _failedAction('All steps', _openTodosSheet),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _failedAction('All steps', _openTodosSheet),
+            ),
         ],
       ),
     );
@@ -2480,11 +2709,12 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       return const SizedBox.shrink();
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('SUGGESTED', style: PT.overline.copyWith(color: P.inkMuted)),
+          Text('Suggested replies',
+              style: PT.label.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,
@@ -2496,9 +2726,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
-                    color: P.accentSoft,
+                    color: P.tonal,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: P.accent.withValues(alpha: 0.4)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -2624,29 +2853,22 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// the backend marks one, never pre-selected), free-text answer.
   Widget _clarifyCard(PendingInput pi, {int total = 1}) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: P.surface,
-        borderRadius: BorderRadius.circular(P.r16),
-        border: Border.all(color: P.warn.withValues(alpha: 0.45)),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: P.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.help_outline_rounded, size: 18, color: P.warn),
-              const SizedBox(width: 8),
-              Text(
-                  total > 1
-                      ? 'NEEDS YOUR INPUT · 1 OF $total'
-                      : 'NEEDS YOUR INPUT',
-                  style: PT.overline.copyWith(color: P.warn)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(pi.question, style: PT.body.copyWith(fontSize: 14)),
+          if (total > 1)
+            Text('NEEDS YOUR INPUT · 1 OF $total',
+                style: PT.overline.copyWith(color: P.accent)),
+          if (total > 1) const SizedBox(height: 8),
+          Text(pi.question,
+              style: PT.cardTitle.copyWith(fontSize: 17, height: 1.35)),
           if (pi.options.isNotEmpty) ...[
             const SizedBox(height: 10),
             // Nothing is pre-checked: a row only reads selected once
@@ -2710,44 +2932,56 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         onTap: () => setState(() => _answerCtrl.text = o.label),
         child: Container(
           width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: selected ? P.accentSoft : P.tonal,
-            borderRadius: BorderRadius.circular(P.r14),
-            border: Border.all(
-                color: selected ? P.accent : P.border,
-                width: selected ? 1.5 : 1),
-          ),
-          child: Column(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(child: Text(o.label, style: PT.rowTitle)),
-                  if (o.recommended)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: P.ok.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: P.ok.withValues(alpha: 0.5)),
-                      ),
-                      child: Text('Recommended',
-                          style: PT.meta.copyWith(
-                              color: P.ok, fontWeight: FontWeight.w600)),
-                    ),
-                  if (selected) ...[
-                    const SizedBox(width: 8),
-                    Icon(Icons.check_rounded, size: 18, color: P.accent),
-                  ],
-                ],
+              Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? P.accent : Colors.transparent,
+                  border: Border.all(
+                      color: selected ? P.accent : P.inkFaint, width: 1.5),
+                ),
+                child: selected
+                    ? const Icon(Icons.check_rounded,
+                        size: 15, color: Colors.white)
+                    : null,
               ),
-              if (o.description != null) ...[
-                const SizedBox(height: 2),
-                Text(o.description!, style: PT.small),
-              ],
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(o.label,
+                              style: PT.label.copyWith(
+                                  fontSize: 15,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500)),
+                        ),
+                        if (o.recommended) ...[
+                          const SizedBox(width: 8),
+                          Text('Recommended',
+                              style: PT.small.copyWith(
+                                  color: P.accent,
+                                  fontWeight: FontWeight.w700)),
+                        ],
+                      ],
+                    ),
+                    if (o.description != null)
+                      Text(o.description!,
+                          style: PT.small.copyWith(color: P.inkMuted)),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -2781,47 +3015,98 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   }
 
   Widget _approvalBanner() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: P.surface,
-        borderRadius: BorderRadius.circular(P.r16),
-        border: Border.all(color: P.warn.withValues(alpha: 0.45)),
-      ),
+    final done = _todos.where((t) => t.done).length;
+    final elapsed = _liveSinceMs == null
+        ? null
+        : _fmtTurnElapsed(
+            DateTime.now().millisecondsSinceEpoch - _liveSinceMs!);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(Icons.gpp_maybe_rounded, size: 18, color: P.warn),
-              const SizedBox(width: 8),
-              Text('Needs your approval',
-                  style: PT.label.copyWith(color: P.warn)),
-            ],
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: P.surface,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: P.accent, width: 1.5),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Approval needed',
+                    style: PT.label.copyWith(
+                        color: P.accent,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15)),
+                const SizedBox(height: 10),
+                if (_runApprovals.isEmpty)
+                  Text('Waiting on an approval decision...', style: PT.small)
+                else
+                  for (var i = 0; i < _runApprovals.length; i++) ...[
+                    if (i > 0) Divider(height: 25, color: P.divider),
+                    _approvalRow(_runApprovals[i]),
+                  ],
+              ],
+            ),
           ),
           const SizedBox(height: 10),
-          if (_runApprovals.isEmpty)
-            Text('Waiting on an approval decision...', style: PT.small)
-          else
-            for (final a in _runApprovals) ...[
-              _approvalRow(a),
-              const SizedBox(height: 8),
-            ],
+          // Design 07 waiting bar: black pill, step + elapsed from the
+          // real todos/live clock, Stop on the right.
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            decoration: BoxDecoration(
+              color: P.handled,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    [
+                      'Waiting for approval',
+                      if (_todos.isNotEmpty)
+                        'step ${done + 1 > _todos.length ? _todos.length : done + 1} of ${_todos.length}',
+                      if (elapsed != null) elapsed,
+                    ].join(', '),
+                    style: PT.label.copyWith(
+                        color: P.onHandled,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700),
+                    maxLines: 2,
+                  ),
+                ),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _stopTurn,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    child: Text('Stop',
+                        style: PT.label.copyWith(
+                            color: const Color(0xFFFF8A80),
+                            fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
-  /// One parked approval: the tool call plus Deny and the grant tiers
-  /// the backend offered (`ApprovalActions` falls back to a single
-  /// Grant when `available_tiers` is absent).
+  /// One parked approval: the tool call plus Approve/Edit/Deny and
+  /// the grant tiers the backend offered (`ApprovalActions` falls
+  /// back to a single Grant when `available_tiers` is absent).
   Widget _approvalRow(Approval a) {
     final detail = a.args ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(a.tool ?? 'Approval', style: PT.rowTitle.copyWith(fontSize: 14)),
+        Text(a.tool ?? 'Approval',
+            style: PT.body.copyWith(fontSize: 15, height: 1.45)),
         if (detail.isNotEmpty) ...[
           const SizedBox(height: 8),
           ApprovalDetail(
@@ -2835,33 +3120,28 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           Text(a.id,
               style: PT.monoSm, maxLines: 2, overflow: TextOverflow.ellipsis),
         ],
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
         ApprovalActions(
           tiers: a.availableTiers,
+          busy: _decidingApprovals.contains(a.id),
           grantEnabled:
               approvalGrantReady(detail, _expandedApprovals.contains(a.id)),
+          onEdit: a.editable
+              ? () async {
+                  final landed = await showApprovalEditSheet(
+                    context,
+                    api: widget.api,
+                    approval: a,
+                  );
+                  if (landed && mounted) {
+                    await _refreshRunApprovals();
+                    await _load();
+                  }
+                }
+              : null,
           onDeny: () => _decideApproval(a, false),
           onGrant: (mode) => _decideApproval(a, true, mode: mode),
         ),
-        if (a.editable)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () async {
-                final landed = await showApprovalEditSheet(
-                  context,
-                  api: widget.api,
-                  approval: a,
-                );
-                if (landed && mounted) {
-                  await _refreshRunApprovals();
-                  await _load();
-                }
-              },
-              icon: const Icon(Icons.edit_rounded, size: 16),
-              label: const Text('Edit args'),
-            ),
-          ),
       ],
     );
   }
@@ -2870,98 +3150,62 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// shows the count; expanded it lists each message. Tap the label to
   /// send the oldest now; Clear drops the whole server queue.
   Widget _queueSection(List<String> queue) {
+    Widget action(String label, Color color, VoidCallback onTap) =>
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            child: Text(label,
+                style: PT.label
+                    .copyWith(color: color, fontWeight: FontWeight.w700)),
+          ),
+        );
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: P.accentSoft,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: P.accent.withValues(alpha: 0.4), width: 1),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Text(
+            '${queue.length} message${queue.length == 1 ? '' : 's'} queued',
+            style: PT.label.copyWith(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text('"${queue.first}"',
+              style: PT.body.copyWith(color: P.inkSecondary),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis),
+          if (_queueExpanded && queue.length > 1)
+            for (var i = 1; i < queue.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('"${queue[i]}"',
+                    style: PT.body.copyWith(color: P.inkSecondary),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis),
+              ),
+          const SizedBox(height: 6),
           Row(
             children: [
-              Icon(Icons.schedule_rounded, size: 16, color: P.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: GestureDetector(
-                  onTap: _drainQueue,
-                  child: Text(
-                    '${queue.length} queued',
-                    style: PT.small,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+              action('Send now', P.accent, _drainQueue),
+              action('Edit', P.ink, () => _editQueueItem(0, queue.first)),
+              action('Delete', P.err, () => _deleteQueueItem(0)),
+              const Spacer(),
+              if (queue.length > 1)
+                action(
+                  _queueExpanded ? 'Show less' : 'Show all',
+                  P.inkMuted,
+                  () => setState(() => _queueExpanded = !_queueExpanded),
                 ),
-              ),
-              GestureDetector(
-                onTap: _clearQueue,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child:
-                      Text('Clear', style: PT.small.copyWith(color: P.accent)),
-                ),
-              ),
-              GestureDetector(
-                onTap: () => setState(() => _queueExpanded = !_queueExpanded),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    _queueExpanded
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                    size: 18,
-                    color: P.inkMuted,
-                  ),
-                ),
-              ),
+              if (queue.length > 1) action('Clear', P.inkMuted, _clearQueue),
             ],
           ),
-          if (_queueExpanded) ...[
-            const SizedBox(height: 4),
-            for (var i = 0; i < queue.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text('${i + 1}.',
-                          style: PT.meta.copyWith(color: P.inkFaint)),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(queue[i],
-                            style: PT.small.copyWith(color: P.inkMuted),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => _editQueueItem(i, queue[i]),
-                      child: Padding(
-                        padding: EdgeInsets.all(6),
-                        child: Icon(Icons.edit_outlined,
-                            size: 16, color: P.inkMuted),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => _deleteQueueItem(i),
-                      child: Padding(
-                        padding: EdgeInsets.all(6),
-                        child: Icon(Icons.delete_outline_rounded,
-                            size: 16, color: P.inkMuted),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
         ],
       ),
     );
@@ -3007,8 +3251,27 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       thoughtItems.clear();
       bufferedIndices.clear();
       if (steps.isNotEmpty) {
-        rows.add(StaggerItem(
-            index: indices.first, child: _thoughtsRow(steps, live)));
+        // Designs 69/73: tool work reads inline as execute/live cards,
+        // newest last. A long block keeps the three most recent cards
+        // inline and folds the rest behind the work-log pill, so a
+        // settled chat stays readable. Reasoning stays in the sheet.
+        final toolSteps = steps.where((st) => !st.isReasoning).toList();
+        final inline = toolSteps.length <= 3
+            ? toolSteps
+            : toolSteps.sublist(toolSteps.length - 3);
+        if (live && inline.any((st) => st.status == _StepStatus.running)) {
+          rows.add(StaggerItem(
+              index: indices.first, child: _liveActivityPill(inline)));
+        }
+        for (final st in inline) {
+          rows.add(StaggerItem(
+              index: indices.first, child: _toolCard(st, steps, live)));
+        }
+        if (toolSteps.length > inline.length ||
+            steps.any((st) => st.isReasoning)) {
+          rows.add(StaggerItem(
+              index: indices.first, child: _thoughtsRow(steps, live)));
+        }
         // The agent pill anchors to the delegate step's transcript
         // position (this turn's steps), never a timestamp scan.
         final delegates = steps.where((s) => s.isDelegate).toList();
@@ -3121,6 +3384,12 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       i++;
     }
     flushThoughts();
+    // Inline cards at the end of the transcript, where the designs
+    // put them: approval (07), then the plan/stage card (32/46/77).
+    if (_run != null && _run!.status == 'awaiting_approval') {
+      rows.add(_approvalBanner());
+    }
+    if (_todos.isNotEmpty) rows.add(_planCard());
     // Live-turn indicator: "Working for 1m 9s", ticking each second.
     if (_isLive(_run?.status ?? '') && _liveSinceMs != null) {
       rows.add(_workingRow());
@@ -3288,12 +3557,26 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           _findPos < matches.length &&
           matches[_findPos] == i;
       if (isCurrent) {
+        final t = _messages[i];
+        final when = t.tsMs == null ? '' : ' ${clockTime(t.tsMs!)}';
         w = Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           decoration: BoxDecoration(
-            border: Border.all(color: P.accent, width: 2),
-            borderRadius: BorderRadius.circular(22),
+            color: P.surface,
+            border: Border.all(color: P.accent, width: 1.5),
+            borderRadius: BorderRadius.circular(24),
           ),
-          child: w,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Match ${_findPos + 1}$when',
+                  style: PT.small
+                      .copyWith(color: P.accent, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              w,
+            ],
+          ),
         );
       }
     }
@@ -3306,55 +3589,97 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     final matches = _computeFindMatches();
     final has = matches.isNotEmpty;
     final pos = has ? _findPos.clamp(0, matches.length - 1) : 0;
-    return Container(
-      decoration: BoxDecoration(
-        color: P.tabBar,
-        border: Border(top: BorderSide(color: P.border, width: 1)),
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
-      child: Row(
-        children: [
-          Icon(Icons.search_rounded, size: 18, color: P.inkSecondary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              controller: _findCtrl,
-              focusNode: _findFocus,
-              onChanged: _onFindChanged,
-              style: PT.body.copyWith(fontSize: 14),
-              decoration: const InputDecoration(
-                hintText: 'Find in chat',
-                isDense: true,
-                border: InputBorder.none,
+    Widget arrow(IconData icon, String tip, VoidCallback? onTap) => Tooltip(
+          message: tip,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: P.tonal,
+                shape: BoxShape.circle,
               ),
+              child: Icon(icon, size: 20, color: has ? P.ink : P.inkFaint),
             ),
           ),
-          Text(
-            _findQuery.isEmpty
-                ? ''
-                : (has ? '${pos + 1}/${matches.length}' : '0/0'),
-            style: PT.meta,
+        );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: P.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: P.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _findCtrl,
+                          focusNode: _findFocus,
+                          onChanged: _onFindChanged,
+                          style: PT.body.copyWith(fontSize: 15),
+                          decoration: const InputDecoration(
+                            hintText: 'Find in chat',
+                            isDense: true,
+                            border: InputBorder.none,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        _findQuery.isEmpty
+                            ? ''
+                            : (has
+                                ? '${pos + 1} of ${matches.length}'
+                                : '0 of 0'),
+                        style: PT.small.copyWith(color: P.inkMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              arrow(Icons.arrow_upward_rounded, 'Previous match',
+                  has ? () => _jumpToMatch(-1) : null),
+              const SizedBox(width: 8),
+              arrow(Icons.arrow_downward_rounded, 'Next match',
+                  has ? () => _jumpToMatch(1) : null),
+              const SizedBox(width: 10),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _closeFind,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                  child: Text('Done',
+                      style: PT.label.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: P.inkMuted)),
+                ),
+              ),
+            ],
           ),
-          IconButton(
-            icon: Icon(Icons.keyboard_arrow_up_rounded,
-                size: 20, color: has ? P.ink : P.inkFaint),
-            onPressed: has ? () => _jumpToMatch(-1) : null,
-            tooltip: 'Previous match',
-            visualDensity: VisualDensity.compact,
-          ),
-          IconButton(
-            icon: Icon(Icons.keyboard_arrow_down_rounded,
-                size: 20, color: has ? P.ink : P.inkFaint),
-            onPressed: has ? () => _jumpToMatch(1) : null,
-            tooltip: 'Next match',
-            visualDensity: VisualDensity.compact,
-          ),
-          IconButton(
-            icon: Icon(Icons.close_rounded, size: 20, color: P.inkSecondary),
-            onPressed: _closeFind,
-            tooltip: 'Close find',
-            visualDensity: VisualDensity.compact,
-          ),
+          if (_findQuery.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              has
+                  ? '${matches.length} match${matches.length == 1 ? '' : 'es'} in this session, oldest first.'
+                  : 'No matches in this session.',
+              style: PT.small.copyWith(color: P.inkMuted),
+            ),
+          ],
         ],
       ),
     );
@@ -3713,6 +4038,227 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         tsMs: t.tsMs,
       );
 
+  /// Design 73 live pill: black capsule naming what the agent is
+  /// doing right now, from the running step's own label.
+  Widget _liveActivityPill(List<_ThoughtStep> steps) {
+    final running =
+        steps.where((st) => st.status == _StepStatus.running).firstOrNull;
+    if (running == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: P.handled,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: P.onHandled.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Text(
+                  _agentName.isEmpty
+                      ? 'P'
+                      : _agentName.characters.first.toUpperCase(),
+                  style: PT.label.copyWith(
+                      color: P.onHandled,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  '$_agentName is ${running.label.toLowerCase()}',
+                  style: PT.label.copyWith(
+                      color: P.onHandled, fontWeight: FontWeight.w700),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Inline execute/live card (designs 07/69/73): title with duration
+  /// or Running/Completed on the right, Input and Output halves each
+  /// with Copy, result lines ticked/crossed as the tool reported
+  /// them. Browser steps get the Open browser entry (56/73), MCP
+  /// steps name their server and link to MCP servers (65). Tapping
+  /// the card opens the full work log.
+  Widget _toolCard(_ThoughtStep st, List<_ThoughtStep> all, bool live) {
+    final dur = _stepDuration(st);
+    final statusText = switch (st.status) {
+      _StepStatus.running => 'Running',
+      _StepStatus.error => 'Failed',
+      _StepStatus.done => dur ?? 'Completed',
+    };
+    final statusColor = switch (st.status) {
+      _StepStatus.running => P.accent,
+      _StepStatus.error => P.err,
+      _StepStatus.done => dur != null ? P.inkFaint : P.ok,
+    };
+    final toolName = st.call?.name ?? '';
+    final isBrowser = toolName.toLowerCase().contains('browser');
+    final mcpServer =
+        toolName.contains('__') ? toolName.split('__').first : null;
+    final input = st.args.trim();
+    final outputLines = st.output
+        .trim()
+        .split('\n')
+        .where((l) => l.trim().isNotEmpty)
+        .take(6)
+        .toList();
+    Widget copyBtn(String text, String what) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            Clipboard.setData(ClipboardData(text: text));
+            toast(context, '$what copied.');
+            HapticFeedback.lightImpact();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Text('Copy',
+                style: PT.small
+                    .copyWith(color: P.inkMuted, fontWeight: FontWeight.w600)),
+          ),
+        );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openThoughts(all, live),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: P.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: P.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(st.label,
+                      style: PT.label
+                          .copyWith(fontSize: 15, fontWeight: FontWeight.w800)),
+                ),
+                Text(statusText,
+                    style: PT.small.copyWith(
+                        color: statusColor, fontWeight: FontWeight.w700)),
+              ],
+            ),
+            if (input.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Input',
+                        style: PT.label.copyWith(
+                            color: P.accent, fontWeight: FontWeight.w800)),
+                  ),
+                  copyBtn(input, 'Input'),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(input,
+                  style: PT.small.copyWith(color: P.inkSecondary),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis),
+            ],
+            if (outputLines.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Output',
+                        style: PT.label.copyWith(
+                            color: P.accent, fontWeight: FontWeight.w800)),
+                  ),
+                  copyBtn(st.output, 'Output'),
+                ],
+              ),
+              const SizedBox(height: 4),
+              for (final line in outputLines)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(
+                    line.trim(),
+                    style: PT.small.copyWith(
+                      color: line.contains('✗') || line.contains('×')
+                          ? P.err
+                          : P.inkSecondary,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            if (isBrowser) ...[
+              const SizedBox(height: 14),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                      builder: (_) => BrowserScreen(api: widget.api)),
+                ),
+                child: Container(
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: P.tonal,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text('Open browser',
+                      style: PT.label
+                          .copyWith(fontSize: 15, fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ],
+            if (mcpServer != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('MCP · $mcpServer',
+                        style: PT.small.copyWith(color: P.inkMuted)),
+                  ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => McpScreen(api: widget.api)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 4),
+                      child: Text('MCP servers',
+                          style: PT.small.copyWith(
+                              color: P.accent, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   /// The collapsed per-turn row: a quiet pill in the subagent-pill
   /// style with a real 44dp tap target. Tapping opens the Thoughts sheet.
   Widget _thoughtsRow(List<_ThoughtStep> steps, bool live) {
@@ -3949,6 +4495,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// Rows staged between the transcript and the composer pill.
   Widget? _composerAbove() {
     final rows = <Widget>[
+      if (_composerPastedLines > 0) _pastedComposerChip(),
       if (_run != null) _contextChip(),
       if (_attachedName != null) _attachedChip(),
       if (_compressing) _compressingRow(),
@@ -3964,6 +4511,45 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           rows[i],
         ],
       ],
+    );
+  }
+
+  /// Design 68: a long draft reads as pasted text, named with its
+  /// line count above the composer; × clears the draft.
+  Widget _pastedComposerChip() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: P.tonal,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: PT.label.copyWith(fontSize: 14),
+                children: [
+                  const TextSpan(
+                      text: 'Pasted text ',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
+                  TextSpan(
+                      text: '$_composerPastedLines lines',
+                      style: TextStyle(color: P.inkMuted)),
+                ],
+              ),
+            ),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _composer.clear()),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Icon(Icons.close_rounded, size: 18, color: P.inkMuted),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -4223,214 +4809,434 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// Row order is fixed: Share, Pin/Unpin, Add to project, Timeline,
   /// Team (swarm sessions), Uploaded files, Find in chat, Archive,
   /// Delete.
+  /// Session menu, design 48: bottom sheet, title with agent /
+  /// message count / spend so far, plain divided rows (trailing
+  /// context where the design shows it), Archive, then the pink
+  /// Delete session card. Every row rides an existing route.
   void _openActionsPopover() {
     final run = _run;
-    showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.black.withValues(alpha: 0.35),
-      transitionDuration: const Duration(milliseconds: 160),
-      transitionBuilder: (_, anim, __, child) =>
-          FadeTransition(opacity: anim, child: child),
-      pageBuilder: (ctx, _, __) {
-        return SafeArea(
-          child: Align(
-            alignment: Alignment.topRight,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 116, right: 12),
-              child: Material(
-                color: Colors.transparent,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                    child: Container(
-                      width: 292,
-                      decoration: BoxDecoration(
-                        color: P.surface.withValues(alpha: 0.96),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: P.border, width: 1),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.14),
-                            blurRadius: 28,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    run?.displayTitle ?? 'Session',
-                                    style: PT.rowTitle.copyWith(fontSize: 15),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(_headerLabel(),
-                                      style: PT.meta.copyWith(color: P.accent)),
-                                ],
-                              ),
-                            ),
-                            _popHeader('Session'),
-                            _popRow(ctx, Icons.ios_share_rounded, 'Share',
-                                () => _shareSession()),
-                            _popRow(ctx, Icons.edit_outlined, 'Rename',
-                                () => _slashTitle('')),
-                            _popRow(ctx, Icons.alt_route_rounded,
-                                'Fork session', () => _slashFork('')),
-                            _popHeader('Context'),
-                            _popRow(ctx, Icons.compress_rounded,
-                                'Compact context', () => _slashCompress()),
-                            _popRow(ctx, Icons.data_usage_rounded,
-                                'Context window', _openContextSheet),
-                            _popRow(ctx, Icons.info_outline_rounded,
-                                'Session info', _openTimeline),
-                            _popHeader('Tools'),
-                            _popRow(ctx, Icons.search_rounded,
-                                'Search and commands', _openPalette),
-                            _popRow(ctx, Icons.commit_rounded,
-                                'Review and commit', _openCommitSheet),
-                            if (run?.status == 'failed')
-                              _popRow(ctx, Icons.replay_rounded, 'Retry turn',
-                                  () => _retryTurn()),
-                            _popHeader('Organize'),
-                            _popRow(
-                              ctx,
-                              run?.pinned == true
-                                  ? Icons.push_pin_rounded
-                                  : Icons.push_pin_outlined,
-                              run?.pinned == true ? 'Unpin' : 'Pin',
-                              () => _togglePin(),
-                            ),
-                            _popRow(
-                              ctx,
-                              Icons.folder_outlined,
-                              'Add to project',
-                              () => _projectPicker(),
-                              trailing: Icons.chevron_right_rounded,
-                            ),
-                            _popRow(
-                              ctx,
-                              Icons.history_rounded,
-                              'Timeline',
-                              _openTimeline,
-                            ),
-                            if (widget.swarmId != null)
-                              _popRow(
-                                ctx,
-                                Icons.groups_outlined,
-                                'Team',
-                                _openTeam,
-                              ),
-                            _popRow(
-                              ctx,
-                              Icons.attach_file_rounded,
-                              'Uploaded files',
-                              _uploadedFiles,
-                            ),
-                            _popRow(
-                              ctx,
-                              Icons.search_rounded,
-                              'Find in chat',
-                              _openFind,
-                            ),
-                            _popRow(
-                              ctx,
-                              Icons.link_rounded,
-                              'Files, links, search',
-                              () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => SessionExtrasScreen(
-                                    api: widget.api,
-                                    runId: widget.runId,
-                                    title: run?.displayTitle ?? 'Session',
-                                  ),
-                                ),
-                              ),
-                            ),
-                            _popRow(
-                              ctx,
-                              Icons.archive_outlined,
-                              'Archive',
-                              () => _archiveSession(),
-                            ),
-                            Divider(
-                              height: 1,
-                              indent: 16,
-                              endIndent: 16,
-                              color: P.border,
-                            ),
-                            _popRow(
-                              ctx,
-                              Icons.delete_outline_rounded,
-                              'Delete',
-                              () => _deleteSession(),
-                              destructive: true,
-                            ),
-                          ],
-                        ),
+    final cost = run?.costUsd ?? 0;
+    final contextPct = (run != null &&
+            _contextLimit != null &&
+            _contextLimit! > 0)
+        ? '${(run.contextTokens.total / _contextLimit! * 100).round()}% full'
+        : null;
+    showPSheet<void>(
+      context,
+      SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetHandle(),
+                const SizedBox(height: 10),
+                Text(run?.displayTitle ?? 'Session',
+                    style: PT.cardTitle.copyWith(fontSize: 19),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 3),
+                Text(
+                  [
+                    _agentName,
+                    '${_messages.length} messages',
+                    if (cost > 0) '\$${cost.toStringAsFixed(2)} so far',
+                  ].join(', '),
+                  style: PT.small.copyWith(color: P.inkMuted),
+                ),
+                const SizedBox(height: 14),
+                _menuRow(
+                  run?.pinned == true ? 'Unpin session' : 'Pin session',
+                  () => _togglePin(),
+                ),
+                _menuRow('Rename', () => _slashTitle('')),
+                _menuRow('Fork from here', () => _slashFork(''),
+                    trailing: 'Keeps this thread intact'),
+                _menuRow('Export as markdown', () => _shareSession()),
+                _menuRow('Compact context', () => _slashCompress(),
+                    trailing: contextPct),
+                _menuRow('Session info', _openTimeline),
+                _menuRow('Find in chat', _openFind),
+                _menuRow('Search and commands', _openPalette),
+                _menuRow('Session media', _sessionMedia),
+                _menuRow('Review and commit', _openCommitSheet),
+                _menuRow('Checkpoints', _openCheckpoints),
+                _menuRow('Background work', _openBackground),
+                _menuRow('Scheduled tasks', _openScheduled),
+                _menuRow(
+                  'Browser',
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                        builder: (_) => BrowserScreen(api: widget.api)),
+                  ),
+                ),
+                _menuRow(
+                  'MCP servers',
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                        builder: (_) => McpScreen(api: widget.api)),
+                  ),
+                ),
+                _menuRow(
+                  'Catch up',
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ActivityScreen(
+                        api: widget.api,
+                        pendingApprovals:
+                            widget.pendingApprovals ?? ValueNotifier(0),
                       ),
                     ),
                   ),
                 ),
-              ),
+                _menuRow('Add to project', () => _projectPicker()),
+                if (widget.swarmId != null) _menuRow('Team', _openTeam),
+                if (run?.status == 'failed')
+                  _menuRow('Retry turn', () => _retryTurn()),
+                _menuRow('Archive', () => _archiveSession()),
+                const SizedBox(height: 16),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    Navigator.pop(context);
+                    _deleteSession();
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: P.err.withValues(alpha: 0.07),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: P.err.withValues(alpha: 0.3)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Delete session',
+                            style: PT.label.copyWith(
+                                color: P.err,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Deletes the transcript on your server. '
+                          'Memories $_agentName saved from it stay. '
+                          'This asks for confirmation first.',
+                          style: PT.small.copyWith(color: P.inkSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
-  Widget _popHeader(String label) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Text(label.toUpperCase(),
-          style: PT.overline.copyWith(color: P.inkFaint, fontSize: 10)),
-    );
-  }
-
-  Widget _popRow(
-      BuildContext ctx, IconData icon, String label, VoidCallback action,
-      {IconData? trailing, bool destructive = false}) {
-    final color = destructive ? P.err : P.ink;
+  /// One plain divided menu row (design 48), optional trailing context.
+  Widget _menuRow(String label, VoidCallback action, {String? trailing}) {
     return InkWell(
       onTap: () {
-        Navigator.of(ctx).pop();
+        Navigator.pop(context);
         action();
       },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 15),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: P.divider)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(label,
+                  style: PT.label
+                      .copyWith(fontSize: 15, fontWeight: FontWeight.w600)),
+            ),
+            if (trailing != null)
+              Text(trailing, style: PT.small.copyWith(color: P.inkMuted)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCheckpoints() async {
+    try {
+      final checkpoints = await widget.api.runCheckpoints(widget.runId);
+      if (mounted) await showCheckpointsSheet(checkpoints);
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  Future<void> _openBackground() async {
+    try {
+      final tasks = await widget.api.backgroundTasks(widget.runId);
+      if (mounted) await showBackgroundTasksSheet(tasks);
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  /// Scheduled tasks, design 53: in-chat card list from the real
+  /// schedule jobs; tapping one opens its detail sheet with next
+  /// run, Edit in chat, and Delete (asks first).
+  Future<void> _openScheduled() async {
+    List<ScheduledJob> jobs;
+    try {
+      jobs = await widget.api.scheduleJobs();
+    } catch (e) {
+      if (mounted) toastError(context, e);
+      return;
+    }
+    if (!mounted) return;
+    await showPSheet<void>(
+      context,
+      SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Text('Scheduled', style: PT.sectionTitle),
+              const SizedBox(height: 12),
+              if (jobs.isEmpty)
+                Text('No scheduled tasks yet.',
+                    style: PT.small.copyWith(color: P.inkMuted))
+              else
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        for (final job in jobs)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _scheduledCard(job),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _scheduledCard(ScheduledJob job) {
+    final next = job.nextFireMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(job.nextFireMs!);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _scheduledDetail(job),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: P.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: P.border),
+        ),
         child: Row(
           children: [
             Container(
-              width: 32,
-              height: 32,
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
-                color:
-                    destructive ? P.err.withValues(alpha: 0.1) : P.accentSoft,
-                borderRadius: BorderRadius.circular(10),
+                color: P.tonal,
+                borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon,
-                  size: 17, color: destructive ? P.err : P.accent, weight: 1.6),
+              child: Text(next == null ? '–' : '${next.day}',
+                  style: PT.cardTitle.copyWith(fontSize: 18)),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
-              child: Text(label,
-                  style: PT.rowTitle.copyWith(fontSize: 14, color: color)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(job.task,
+                      style: PT.label
+                          .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
+                  Text(
+                    'Scheduled task, ${job.kind.display}'
+                    '${job.paused ? ', paused' : ''}',
+                    style: PT.small.copyWith(color: P.inkMuted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
-            if (trailing != null) Icon(trailing, size: 16, color: P.inkFaint),
+            Icon(Icons.chevron_right_rounded, color: P.inkFaint),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _scheduledDetail(ScheduledJob job) async {
+    final next = job.nextFireMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(job.nextFireMs!);
+    await showPSheet<void>(
+      context,
+      SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Scheduled',
+                        style: PT.small.copyWith(color: P.inkMuted)),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close_rounded, color: P.inkMuted),
+                    tooltip: 'Close',
+                  ),
+                ],
+              ),
+              Text(job.task,
+                  style: PT.cardTitle.copyWith(fontSize: 20, height: 1.3)),
+              const SizedBox(height: 4),
+              Text(job.kind.display,
+                  style: PT.small.copyWith(color: P.inkMuted)),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: P.tonal,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            next == null
+                                ? 'No next run scheduled'
+                                : dayLabel(next),
+                            style: PT.label.copyWith(
+                                fontSize: 15, fontWeight: FontWeight.w700),
+                          ),
+                          if (next != null)
+                            Text(clockTime(job.nextFireMs!),
+                                style: PT.small.copyWith(color: P.inkMuted)),
+                        ],
+                      ),
+                    ),
+                    if (next != null)
+                      Text('Next run',
+                          style: PT.small.copyWith(
+                              color: P.accent, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              InkWell(
+                onTap: () {
+                  Navigator.pop(context);
+                  setState(() => _composer.text =
+                      'Change the scheduled task "${job.task}": ');
+                  _composerFocus.requestFocus();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text('Edit in chat',
+                            style: PT.label.copyWith(
+                                color: P.accent,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                      Text('Change it by talking to $_agentName',
+                          style: PT.small.copyWith(color: P.inkMuted)),
+                    ],
+                  ),
+                ),
+              ),
+              Divider(height: 1, color: P.divider),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('Run history',
+                          style: PT.label.copyWith(
+                              fontSize: 15, fontWeight: FontWeight.w600)),
+                    ),
+                    Text(
+                      job.lastRunMs == null
+                          ? 'Never run yet'
+                          : 'Last run ${timeAgo(job.lastRunMs!)}',
+                      style: PT.small.copyWith(color: P.inkMuted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () async {
+                  final ok = await confirmAction(
+                    context,
+                    title: 'Delete this task?',
+                    body: '"${job.task}" will stop running on its '
+                        'schedule. This asks for confirmation first.',
+                    confirmLabel: 'Delete task',
+                    destructive: true,
+                  );
+                  if (!ok || !mounted) return;
+                  try {
+                    await widget.api.deleteJob(job.id);
+                    if (!mounted) return;
+                    Navigator.pop(context);
+                    toast(context, 'Scheduled task deleted.');
+                  } catch (e) {
+                    if (mounted) toastError(context, e);
+                  }
+                },
+                child: Container(
+                  height: 52,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: P.tonal,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text('Delete task',
+                      style: PT.label.copyWith(
+                          color: P.err,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700)),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text('Deleting asks for confirmation first.',
+                  style: PT.small.copyWith(color: P.inkMuted),
+                  textAlign: TextAlign.center),
+            ],
+          ),
         ),
       ),
     );
@@ -4542,20 +5348,235 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     }
   }
 
-  /// Every attachment parsed from the whole transcript; an empty set
-  /// gets the exact "No uploaded files in this session" toast.
-  void _uploadedFiles() {
-    final all = <_SentAttachment>[];
+  /// Session media, design 36: Media / Files / Links counts from the
+  /// real session (attachments parsed from the transcript, files and
+  /// links from `GET /api/runs/:id/media`), grouped cards, and the
+  /// honest empty-media card. Openable attachments open the viewer.
+  Future<void> _sessionMedia() async {
+    final atts = <_SentAttachment>[];
     for (final m in _messages) {
-      if (m.role == 'user') {
-        all.addAll(_parseSentAttachments(m.content));
-      }
+      if (m.role == 'user') atts.addAll(_parseSentAttachments(m.content));
     }
-    if (all.isEmpty) {
-      toast(context, 'No uploaded files in this session');
-      return;
+    RunMedia? media;
+    try {
+      media = await widget.api.runMedia(widget.runId);
+    } catch (_) {
+      // Attachments alone still render; the media route is additive.
     }
-    _allAttachmentsSheet(all);
+    if (!mounted) return;
+    final images = atts.where((a) => a.isImage || a.isVideo).toList();
+    final docs = atts.where((a) => !a.isImage && !a.isVideo).toList();
+    final mediaPaths = media?.media ?? const [];
+    final filePaths = media?.files ?? const [];
+    final links = <String>{
+      for (final l in media?.links ?? const []) l.url,
+      for (final m in _messages)
+        if (MessageContent.firstUrl(m.content) != null)
+          MessageContent.firstUrl(m.content)!,
+    }.toList();
+    final mediaCount = images.length + mediaPaths.length;
+    final fileCount = docs.length + filePaths.length;
+    await showPSheet<void>(
+      context,
+      SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Text('Session media', style: PT.sectionTitle),
+              Text(_run?.displayTitle ?? 'Session',
+                  style: PT.small.copyWith(color: P.inkMuted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: P.tonal,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: [
+                    for (final (label, count) in [
+                      ('Media', mediaCount),
+                      ('Files', fileCount),
+                      ('Links', links.length),
+                    ])
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: label == 'Files' && fileCount > 0
+                                ? P.surface
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text('$label, $count',
+                              style: PT.label.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: P.inkSecondary)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (fileCount > 0) ...[
+                        Text('Files',
+                            style: PT.cardTitle.copyWith(fontSize: 19)),
+                        const SizedBox(height: 10),
+                        _mediaGroup([
+                          for (final a in docs)
+                            _mediaRow(
+                              a.name,
+                              '${_extLabel(a.name)}'
+                              '${a.size != null && a.size!.isNotEmpty ? ', ${a.size}' : ''}'
+                              ', sent by you',
+                              onTap: a.openable
+                                  ? () {
+                                      Navigator.pop(context);
+                                      _openSentAttachment(a);
+                                    }
+                                  : null,
+                            ),
+                          for (final f in filePaths)
+                            _mediaRow(
+                              f.path.split('/').last,
+                              f.path,
+                              onTap: null,
+                            ),
+                        ]),
+                        const SizedBox(height: 20),
+                      ],
+                      if (links.isNotEmpty) ...[
+                        Text('Links',
+                            style: PT.cardTitle.copyWith(fontSize: 19)),
+                        const SizedBox(height: 10),
+                        _mediaGroup([
+                          for (final url in links)
+                            _mediaRow(
+                              Uri.tryParse(url)?.host ?? url,
+                              url,
+                              onTap: () {
+                                Clipboard.setData(ClipboardData(text: url));
+                                toast(context, 'Link copied.');
+                              },
+                            ),
+                        ]),
+                        const SizedBox(height: 20),
+                      ],
+                      if (mediaCount == 0)
+                        Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: P.tonal,
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('No media yet',
+                                  style: PT.label.copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Images, videos and audio shared in '
+                                'this session show up here.',
+                                style: PT.small.copyWith(color: P.inkSecondary),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        _mediaGroup([
+                          for (final a in images)
+                            _mediaRow(
+                              a.name,
+                              a.isVideo
+                                  ? 'Video, sent by you'
+                                  : 'Image, sent by you',
+                              onTap: a.openable
+                                  ? () {
+                                      Navigator.pop(context);
+                                      _openSentAttachment(a);
+                                    }
+                                  : null,
+                            ),
+                          for (final m in mediaPaths)
+                            _mediaRow(m.path.split('/').last, m.path,
+                                onTap: null),
+                        ]),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _mediaGroup(List<Widget> rows) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: P.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: P.border),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: P.divider),
+            rows[i],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _mediaRow(String title, String subtitle,
+      {required VoidCallback? onTap}) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: PT.label
+                          .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  Text(subtitle,
+                      style: PT.small.copyWith(color: P.inkMuted),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                ],
+              ),
+            ),
+            if (onTap != null)
+              Icon(Icons.chevron_right_rounded, color: P.inkFaint),
+          ],
+        ),
+      ),
+    );
   }
 
   /// Share: export the transcript as markdown and open the system share
@@ -5434,8 +6455,13 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           isUser ? _parseSentAttachments(t.content) : const <_SentAttachment>[];
       final msg = MessageContent(
         text: isUser ? t.content.replaceFirst(_attachmentBlock, '') : t.content,
-        textStyle: PT.body
-            .copyWith(fontSize: 14, color: isUser ? Colors.white : P.ink),
+        textStyle: PT.body.copyWith(
+            fontSize: 14,
+            color: isUser &&
+                    !PastedTextChip.shouldCollapse(
+                        t.content.replaceFirst(_attachmentBlock, ''))
+                ? Colors.white
+                : P.ink),
         onQuote: _quoteInReply,
         api: widget.api,
         // Assistant messages get copyable block cards (Writing/Code);
@@ -5444,16 +6470,19 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         // Design-review actions ride the run id; busy (running/paused)
         // turns queue/steer instead of starting a new turn. The gate block
         // is an assistant-message contract, so only those get a card.
+        highlight: _findOpen && _findQuery.trim().isNotEmpty
+            ? _findQuery.trim()
+            : null,
         runId: (!isUser && !isTool) ? widget.runId : null,
         isBusy: _run != null &&
             (_run!.status == 'running' || _run!.status == 'paused'),
       );
       final plainText =
           isUser ? t.content.replaceFirst(_attachmentBlock, '') : t.content;
-      final Widget rendered =
-          (isUser && PastedTextChip.shouldCollapse(plainText))
-              ? PastedTextChip(text: plainText, onDark: true, child: msg)
-              : msg;
+      final pasted = isUser && PastedTextChip.shouldCollapse(plainText);
+      final Widget rendered = pasted
+          ? PastedTextChip(text: plainText, onDark: false, child: msg)
+          : msg;
       final pinned = index != null &&
           _pinnedMessages.contains(messagePinId(index, t.content));
       final body = <Widget>[
@@ -5543,8 +6572,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             constraints: BoxConstraints(
                 maxWidth: MediaQuery.sizeOf(context).width * 0.85),
             decoration: BoxDecoration(
-              gradient: isUser ? P.gradient : null,
-              color: isUser
+              gradient: isUser && !pasted ? P.gradient : null,
+              color: isUser && !pasted
                   ? null
                   : isTool
                       ? P.tonal
@@ -5555,7 +6584,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 bottomLeft: Radius.circular(isUser ? P.r18 : P.r4),
                 bottomRight: Radius.circular(isUser ? P.r4 : P.r18),
               ),
-              border: isUser ? null : Border.all(color: P.border),
+              border: isUser && !pasted ? null : Border.all(color: P.border),
             ),
             child: isUser
                 ? IntrinsicWidth(
@@ -5717,11 +6746,21 @@ class _SlashStatsSheet extends StatelessWidget {
       );
 }
 
-/// `/checkpoints`: the run's saved checkpoints, each with its turn.
+/// `/checkpoints`, design 38: grouped card, Restore in purple per
+/// checkpoint, Undo last turn card below. Restoring asks first (the
+/// host confirms and names what it overwrites).
 class _SlashCheckpointsSheet extends StatelessWidget {
   final List<Checkpoint> checkpoints;
+  final String sessionTitle;
+  final Future<bool> Function(Checkpoint) onRestore;
+  final Future<bool> Function() onUndoLastTurn;
 
-  const _SlashCheckpointsSheet({required this.checkpoints});
+  const _SlashCheckpointsSheet({
+    required this.checkpoints,
+    required this.sessionTitle,
+    required this.onRestore,
+    required this.onUndoLastTurn,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -5730,31 +6769,124 @@ class _SlashCheckpointsSheet extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SheetHandle(),
             const SizedBox(height: 8),
             Text('Checkpoints', style: PT.sectionTitle),
-            const SizedBox(height: 12),
+            Text(sessionTitle,
+                style: PT.small.copyWith(color: P.inkMuted),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 16),
             Flexible(
               child: SingleChildScrollView(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final c in checkpoints)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
+                    if (checkpoints.isEmpty)
+                      Text('No checkpoints yet. Save one with /checkpoint.',
+                          style: PT.small.copyWith(color: P.inkMuted))
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        decoration: BoxDecoration(
+                          color: P.surface,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: P.border),
+                        ),
+                        child: Column(
                           children: [
-                            Expanded(child: Text(c.name, style: PT.small)),
-                            Text('turn ${c.turnNo}',
-                                style: PT.mono.copyWith(color: P.accent)),
-                            if (!c.restorable) ...[
-                              const SizedBox(width: 8),
-                              Text('not restorable', style: PT.meta),
+                            for (var i = 0; i < checkpoints.length; i++) ...[
+                              if (i > 0) Divider(height: 1, color: P.divider),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(checkpoints[i].name,
+                                              style: PT.label.copyWith(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w700)),
+                                          Text(
+                                              checkpoints[i].restorable
+                                                  ? 'Turn ${checkpoints[i].turnNo}'
+                                                  : 'Turn ${checkpoints[i].turnNo} · not restorable',
+                                              style: PT.small
+                                                  .copyWith(color: P.inkMuted)),
+                                        ],
+                                      ),
+                                    ),
+                                    if (checkpoints[i].restorable)
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () async {
+                                          final done =
+                                              await onRestore(checkpoints[i]);
+                                          if (done && context.mounted) {
+                                            Navigator.pop(context);
+                                          }
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 8),
+                                          child: Text('Restore',
+                                              style: PT.label.copyWith(
+                                                  color: P.accent,
+                                                  fontWeight: FontWeight.w700)),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ],
                         ),
                       ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: P.surface,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: P.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('Undo last turn',
+                              style: PT.label.copyWith(
+                                  fontSize: 15, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Reverts the conversation to before the last '
+                            'reply. The reply stays readable in history.',
+                            style: PT.small.copyWith(color: P.inkMuted),
+                          ),
+                          const SizedBox(height: 14),
+                          TonalButton(
+                            label: 'Undo last turn',
+                            onTap: () async {
+                              final done = await onUndoLastTurn();
+                              if (done && context.mounted) {
+                                Navigator.pop(context);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Restoring asks first and says exactly what it '
+                      'will overwrite.',
+                      style: PT.small.copyWith(color: P.inkMuted),
+                    ),
                   ],
                 ),
               ),
@@ -5766,11 +6898,88 @@ class _SlashCheckpointsSheet extends StatelessWidget {
   }
 }
 
-/// `/bg`: the run's background tasks (id, status, label).
+/// `/bg`, design 37: Background work sheet. This run's background
+/// tasks plus the server-wide processes, live runs and scheduled
+/// jobs from `GET /api/background`, grouped in cards. Nothing here
+/// stops on a stray tap: rows only report status.
 class _SlashBackgroundTasksSheet extends StatelessWidget {
   final List<BackgroundTask> tasks;
+  final PantheonApi api;
 
-  const _SlashBackgroundTasksSheet({required this.tasks});
+  const _SlashBackgroundTasksSheet({required this.tasks, required this.api});
+
+  Widget _group(String title, List<Widget> rows) {
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(title, style: PT.cardTitle.copyWith(fontSize: 19)),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            color: P.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: P.border),
+          ),
+          child: Column(children: rows),
+        ),
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  Widget _row(String title, String subtitle, String trailing,
+      {Color? dot, Color? trailingColor}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (dot != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: PT.label
+                        .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis),
+                if (subtitle.isNotEmpty)
+                  Text(subtitle,
+                      style: PT.small.copyWith(color: P.inkMuted),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
+              ],
+            ),
+          ),
+          if (trailing.isNotEmpty)
+            Text(trailing,
+                style: PT.small.copyWith(
+                    color: trailingColor ?? P.inkMuted,
+                    fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _divided(List<Widget> rows) => [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) Divider(height: 1, color: P.divider),
+          rows[i],
+        ],
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -5779,38 +6988,143 @@ class _SlashBackgroundTasksSheet extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SheetHandle(),
             const SizedBox(height: 8),
-            Text('Background tasks', style: PT.sectionTitle),
-            const SizedBox(height: 12),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    for (final t in tasks)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(t.id,
-                                style: PT.mono.copyWith(color: P.accent)),
-                            const SizedBox(width: 8),
-                            Text(t.status, style: PT.meta),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(t.label,
-                                  style: PT.small,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Background work',
+                      style: PT.screenTitle.copyWith(fontSize: 26)),
                 ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(Icons.close_rounded, color: P.inkMuted),
+                  tooltip: 'Close',
+                ),
+              ],
+            ),
+            Text('Everything running outside a chat, in one place.',
+                style: PT.small.copyWith(color: P.inkMuted)),
+            const SizedBox(height: 18),
+            Flexible(
+              child: FutureBuilder<BackgroundWork>(
+                future: api.backgroundWork(),
+                builder: (context, snap) {
+                  final work = snap.data;
+                  final runningTasks = tasks
+                      .where((t) =>
+                          t.status.toLowerCase().contains('run') ||
+                          t.status.toLowerCase().contains('pending'))
+                      .length;
+                  return SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _group(
+                          'Tasks, ${tasks.length}',
+                          _divided([
+                            for (final t in tasks)
+                              _row(
+                                t.label.isEmpty ? t.id : t.label,
+                                [
+                                  t.status,
+                                  if (t.elapsedS != null) '${t.elapsedS}s',
+                                ].join(' · '),
+                                t.status.toLowerCase().contains('fail')
+                                    ? 'Fix'
+                                    : '',
+                                dot: t.status.toLowerCase().contains('fail')
+                                    ? P.err
+                                    : P.accent,
+                                trailingColor: P.accent,
+                              ),
+                          ]),
+                        ),
+                        if (snap.connectionState == ConnectionState.waiting)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 16),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (work != null) ...[
+                          _group(
+                            'Processes, ${work.processes.length}',
+                            _divided([
+                              for (final proc in work.processes)
+                                _row('Process ${proc.pid}', 'Run ${proc.runId}',
+                                    'Running',
+                                    dot: P.accent),
+                            ]),
+                          ),
+                          _group(
+                            'Live runs, ${work.runs.length}',
+                            _divided([
+                              for (final r in work.runs)
+                                _row(
+                                  r.displayTitle,
+                                  [r.agent ?? '', r.status]
+                                      .where((x) => x.isNotEmpty)
+                                      .join(' · '),
+                                  '',
+                                  dot: r.status == 'awaiting_approval'
+                                      ? P.warn
+                                      : P.accent,
+                                ),
+                            ]),
+                          ),
+                          _group(
+                            'Scheduled, ${work.scheduled.length}',
+                            _divided([
+                              for (final j in work.scheduled)
+                                _row(
+                                  j.task,
+                                  [
+                                    j.agent,
+                                    j.paused ? 'paused' : 'scheduled',
+                                  ].where((x) => x.isNotEmpty).join(' · '),
+                                  '',
+                                  dot: P.inkFaint,
+                                ),
+                            ]),
+                          ),
+                        ],
+                        if (runningTasks > 0)
+                          Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: BoxDecoration(
+                              color: P.accentSoft,
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Waiting for $runningTasks background '
+                                  'task${runningTasks == 1 ? '' : 's'}',
+                                  style: PT.label.copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'The chat resumes when that work finishes.',
+                                  style:
+                                      PT.small.copyWith(color: P.inkSecondary),
+                                ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Stopping asks first. Nothing dies from a '
+                          'stray tap.',
+                          style: PT.small.copyWith(color: P.inkMuted),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -6323,6 +7637,7 @@ class _FileViewerDialog extends StatefulWidget {
 
 class _FileViewerDialogState extends State<_FileViewerDialog> {
   late Future<List<int>> _future;
+  bool _preview = false;
 
   static const _textExts = {
     'txt',
@@ -6382,152 +7697,287 @@ class _FileViewerDialogState extends State<_FileViewerDialog> {
   @override
   Widget build(BuildContext context) {
     final a = widget.attachment;
-    return Dialog(
-      insetPadding: const EdgeInsets.all(16),
-      backgroundColor: P.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(P.r20)),
-      child: ConstrainedBox(
-        constraints:
-            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: FutureBuilder<List<int>>(
-            future: _future,
-            builder: (context, snap) {
-              if (snap.connectionState == ConnectionState.waiting) {
-                return LoadingState(stage: 'Loading ${a.name}');
-              }
-              if (snap.hasError) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.search_off_rounded, size: 40, color: P.inkFaint),
-                    const SizedBox(height: 12),
-                    Text('File not found', style: PT.sectionTitle),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${a.name} could not be downloaded. The upload '
-                      'may have been deleted on the server.',
-                      style: PT.small,
-                      textAlign: TextAlign.center,
+    // Design 35: full-screen viewer, Done / filename / Share header,
+    // Code-Preview segmented control, line-numbered code, and the
+    // pink not-found card with Try again. The file is named while it
+    // loads, never a bare spinner.
+    return Dialog.fullscreen(
+      backgroundColor: P.bg,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.pop(context),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 10),
+                      child: Text('Done',
+                          style: PT.label.copyWith(
+                              color: P.accent,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700)),
                     ),
-                    const SizedBox(height: 16),
-                    Row(
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: TonalButton(
-                            label: 'Close',
-                            onTap: () => Navigator.pop(context),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: GradientButton(
-                            label: 'Retry',
-                            onTap: () =>
-                                setState(() => _future = widget.loadBytes()),
-                          ),
-                        ),
+                        Text(a.name,
+                            style: PT.label.copyWith(
+                                fontSize: 15, fontWeight: FontWeight.w800),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                        Text(a.mime,
+                            style: PT.small.copyWith(color: P.inkMuted),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
                       ],
                     ),
-                  ],
-                );
-              }
-              final bytes = snap.data!;
-              final text =
-                  _looksText ? utf8.decode(bytes, allowMalformed: true) : null;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.insert_drive_file_outlined,
-                          color: P.accent, size: 22),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(a.name,
-                                style: PT.rowTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
-                            Text(
-                              text != null
-                                  ? '${a.mime} · ${'\n'.allMatches(text).length + 1} lines'
-                                  : '${a.mime} · ${(bytes.length / 1024).toStringAsFixed(1)} KB',
-                              style: PT.meta,
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: Icon(Icons.close_rounded, color: P.inkMuted),
-                      ),
-                    ],
                   ),
-                  const SizedBox(height: 12),
-                  if (text != null)
-                    Flexible(
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: P.tonal,
-                          borderRadius: BorderRadius.circular(P.r12),
-                          border: Border.all(color: P.border),
-                        ),
-                        child: SingleChildScrollView(
-                          child: SelectableText(text, style: PT.monoSm),
-                        ),
+                  FutureBuilder<List<int>>(
+                    future: _future,
+                    builder: (context, snap) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: snap.hasData
+                          ? () async {
+                              final file = await _tempFile(snap.data!);
+                              final ok = await NativeBridge.instance.shareFile(
+                                  file.path,
+                                  mime: a.mime,
+                                  subject: a.name);
+                              if (!ok && context.mounted) {
+                                toast(
+                                    context, 'Sharing is not available here.');
+                              }
+                            }
+                          : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 10),
+                        child: Text('Share',
+                            style: PT.label.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: snap.hasData ? P.ink : P.inkFaint)),
                       ),
-                    )
-                  else
-                    Text(
-                      'No in-app preview for ${a.mime}. '
-                      'Open it in another app or share it.',
-                      style: PT.small,
                     ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TonalButton(
-                          label: 'Share',
-                          onTap: () async {
-                            final file = await _tempFile(bytes);
-                            final ok = await NativeBridge.instance.shareFile(
-                                file.path,
-                                mime: a.mime,
-                                subject: a.name);
-                            if (!ok && context.mounted) {
-                              toast(context, 'Sharing is not available here.');
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: GradientButton(
-                          label: 'Open',
-                          onTap: () async {
-                            final file = await _tempFile(bytes);
-                            final res = await OpenFilex.open(file.path);
-                            if (res.type != ResultType.done &&
-                                context.mounted) {
-                              toast(context, 'Could not open ${a.name}.');
-                            }
-                          },
-                        ),
-                      ),
-                    ],
                   ),
                 ],
-              );
-            },
-          ),
+              ),
+            ),
+            Expanded(
+              child: FutureBuilder<List<int>>(
+                future: _future,
+                builder: (context, snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: LoadingState(stage: 'Loading ${a.name}'),
+                    );
+                  }
+                  if (snap.hasError) {
+                    return Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: BoxDecoration(
+                              color: P.err.withValues(alpha: 0.07),
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                  color: P.err.withValues(alpha: 0.3)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text('${a.name} not found',
+                                    style: PT.label.copyWith(
+                                        color: P.err,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'It may have been moved or deleted. '
+                                  'The chat still references it, so '
+                                  'nothing was silently dropped.',
+                                  style: PT.body.copyWith(
+                                      fontSize: 15,
+                                      color: P.inkSecondary,
+                                      height: 1.45),
+                                ),
+                                const SizedBox(height: 16),
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => setState(
+                                      () => _future = widget.loadBytes()),
+                                  child: Container(
+                                    height: 52,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: P.surface,
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: Text('Try again',
+                                        style: PT.label.copyWith(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Opening a file names it while it loads. '
+                            'No blank screens, no bare spinners.',
+                            style: PT.small.copyWith(color: P.inkMuted),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  final bytes = snap.data!;
+                  final text = _looksText
+                      ? utf8.decode(bytes, allowMalformed: true)
+                      : null;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (text != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: P.tonal,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              children: [
+                                for (final (label, preview) in [
+                                  ('Code', false),
+                                  ('Preview', true),
+                                ])
+                                  Expanded(
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () =>
+                                          setState(() => _preview = preview),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 10),
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: _preview == preview
+                                              ? P.surface
+                                              : Colors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Text(label,
+                                            style: PT.label.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                                color: _preview == preview
+                                                    ? P.ink
+                                                    : P.inkMuted)),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      Expanded(
+                        child: text == null
+                            ? Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'No in-app preview for ${a.mime}. '
+                                      'Open it in another app or share it.',
+                                      style: PT.body.copyWith(fontSize: 15),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    GradientButton(
+                                      label: 'Open',
+                                      onTap: () async {
+                                        final file = await _tempFile(bytes);
+                                        final res =
+                                            await OpenFilex.open(file.path);
+                                        if (res.type != ResultType.done &&
+                                            context.mounted) {
+                                          toast(context,
+                                              'Could not open ${a.name}.');
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : _preview
+                                ? SingleChildScrollView(
+                                    padding: const EdgeInsets.fromLTRB(
+                                        20, 4, 20, 24),
+                                    child: ChatMarkdown(
+                                        text: text, textStyle: PT.body),
+                                  )
+                                : SingleChildScrollView(
+                                    padding: const EdgeInsets.fromLTRB(
+                                        20, 4, 20, 24),
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          SelectableText(
+                                            [
+                                              for (var i = 1;
+                                                  i <=
+                                                      '\n'
+                                                              .allMatches(text)
+                                                              .length +
+                                                          1;
+                                                  i++)
+                                                '$i'
+                                            ].join('\n'),
+                                            style: PT.monoSm.copyWith(
+                                                color: P.inkFaint,
+                                                fontSize: 12.5,
+                                                height: 1.6),
+                                            textAlign: TextAlign.right,
+                                          ),
+                                          const SizedBox(width: 16),
+                                          SelectableText(
+                                            text,
+                                            style: PT.monoSm.copyWith(
+                                                color: P.ink,
+                                                fontSize: 12.5,
+                                                height: 1.6),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

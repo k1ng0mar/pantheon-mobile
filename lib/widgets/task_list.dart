@@ -1,7 +1,7 @@
 // Timeline tab content: the session's tasks (one per turn), grouped
 // by day, newest first. Tapping a task opens its [TaskSheet].
 //
-// Seen-state: a task shows a red dot while its updatedMs is newer
+// Seen-state: a task shows a purple dot while its updatedMs is newer
 // than the last-seen updatedMs persisted for the run (see
 // [AppPreferences.taskSeenMs]); opening the sheet advances it.
 
@@ -12,6 +12,7 @@ import '../services/app_preferences.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
 import 'agent_avatar.dart';
+import 'pantheon_card.dart';
 import 'states.dart';
 import 'task_sheet.dart';
 
@@ -71,9 +72,19 @@ class _SessionTaskListState extends State<SessionTaskList> {
     final children = <Widget>[];
     for (final g in groups) {
       children.add(_dayHeader(g.day));
-      for (final t in g.tasks) {
-        children.add(_taskRow(t));
-      }
+      // One card per day, tasks as divided rows (design card rule).
+      children.add(PCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (var i = 0; i < g.tasks.length; i++) ...[
+              _taskRow(g.tasks[i]),
+              if (i < g.tasks.length - 1)
+                const Divider(height: 1, indent: 20, endIndent: 20),
+            ],
+          ],
+        ),
+      ));
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -84,8 +95,9 @@ class _SessionTaskListState extends State<SessionTaskList> {
   /// Day header: Today / Yesterday / "Tue, Oct 2".
   Widget _dayHeader(DateTime day) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-      child: Text(taskDayLabel(day), style: PT.overline),
+      padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+      child: Text(taskDayLabel(day),
+          style: PT.sectionTitle.copyWith(fontSize: 22)),
     );
   }
 
@@ -95,7 +107,7 @@ class _SessionTaskListState extends State<SessionTaskList> {
       onTap: () => _openTask(task),
       borderRadius: BorderRadius.circular(P.r16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -128,11 +140,11 @@ class _SessionTaskListState extends State<SessionTaskList> {
                 if (unseen)
                   Container(
                     margin: const EdgeInsets.only(top: 6),
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: P.err,
+                      color: P.accent,
                     ),
                   ),
               ],

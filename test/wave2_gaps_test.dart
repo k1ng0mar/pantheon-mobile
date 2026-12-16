@@ -384,16 +384,21 @@ void main() {
       (tester) async {
     await tester.pumpWidget(_app(ProfilesScreen(api: _FakeApi())));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Working · Fix the gate'), findsOneWidget);
+    // Design 09: Working/Idle sits at the row's right, the task is
+    // its own line under the name.
+    expect(find.text('1 working now'), findsOneWidget);
+    expect(find.text('Working'), findsWidgets);
+    expect(find.text('Fix the gate'), findsOneWidget);
     expect(find.textContaining('today · last active'), findsOneWidget);
-    expect(find.textContaining('Next job · Morning brief'), findsOneWidget);
+    expect(find.textContaining('Next job: Morning brief'), findsOneWidget);
 
-    await tester.tap(find.text('Working'));
+    // .first is the segmented filter; the row also says Working.
+    await tester.tap(find.text('Working').first);
     await tester.pumpAndSettle();
     expect(find.text('Nyx'), findsOneWidget);
     expect(find.text('Forge'), findsNothing);
 
-    await tester.tap(find.text('Idle'));
+    await tester.tap(find.text('Idle').first);
     await tester.pumpAndSettle();
     expect(find.text('Forge'), findsOneWidget);
 
@@ -497,9 +502,9 @@ void main() {
   testWidgets('commitments show pace and status counts', (tester) async {
     await tester.pumpWidget(_app(CommitmentsScreen(api: _FakeApi())));
     await tester.pumpAndSettle();
-    expect(find.textContaining('On pace'), findsOneWidget);
-    expect(find.textContaining('Queued, not started yet'), findsOneWidget);
-    expect(find.textContaining('1 QUEUED'), findsOneWidget);
+    expect(find.text('On pace'), findsOneWidget);
+    expect(find.text('Queued'), findsOneWidget);
+    expect(find.text('Goals, 0 active, 1 queued'), findsOneWidget);
   });
 
   testWidgets('room recipient chips write mentions into the message',

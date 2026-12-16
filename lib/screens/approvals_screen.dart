@@ -512,9 +512,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   }
 
   Widget _sectionLabel(String label) => Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 8),
-        child: Text(label.toUpperCase(),
-            style: PT.overline.copyWith(color: P.inkMuted)),
+        padding: const EdgeInsets.only(top: 20, bottom: 10),
+        child: Text(label, style: PT.sectionTitle.copyWith(fontSize: 22)),
       );
 
   /// One parked question; tapping opens its session, where the
@@ -523,7 +522,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: PCard(
-        borderColor: P.warn.withValues(alpha: 0.55),
+        borderColor: P.accent.withValues(alpha: 0.65),
         child: InkWell(
           onTap: () => Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => SessionDetailScreen(
@@ -535,8 +534,11 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('NEEDS YOUR INPUT',
-                  style: PT.overline.copyWith(color: P.warn)),
+              Text('Needs your input',
+                  style: PT.label.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: P.accent)),
               const SizedBox(height: 10),
               Text(item.question.question, style: PT.rowTitle),
               const SizedBox(height: 4),
@@ -598,9 +600,20 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     );
   }
 
+  /// One approval, design 07 shape: purple-bordered card, purple
+  /// "Approval needed" kicker, the request in plain words, the exact
+  /// args under it, then Approve / Edit / Deny in one row. Approve
+  /// is the purple fill and stays inert until a truncatable request
+  /// has been opened in full; Edit only renders when the backend
+  /// says the args are the real bytes.
   Widget _card(Approval a) {
     final busy = _busy.contains(a.id);
     final leaving = _leaving.contains(a.id);
+    final grantReady =
+        approvalGrantReady(a.args ?? '', _expanded.contains(a.id));
+    final who = (a.agent != null && a.agent!.isNotEmpty)
+        ? '${a.agent} · ${a.displayRun}'
+        : a.displayRun;
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 260),
       opacity: leaving ? 0 : 1,
@@ -610,41 +623,24 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         offset: leaving ? const Offset(0.6, 0) : Offset.zero,
         child: Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          // Card signature: error-colored border, uppercase kicker, pill actions.
           child: PCard(
-            borderColor: P.err.withValues(alpha: 0.55),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+            borderColor: P.accent.withValues(alpha: 0.65),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('APPROVAL NEEDED',
-                    style: PT.overline.copyWith(color: P.err)),
+                Text(
+                  'Approval needed',
+                  style: PT.label.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: P.accent,
+                  ),
+                ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(
-                        color: P.warn.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(P.r12),
-                      ),
-                      child: const Icon(Icons.rule_rounded,
-                          color: P.warn, size: 20, weight: 1.6),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(a.tool ?? 'tool call', style: PT.rowTitle),
-                          const SizedBox(height: 2),
-                          Text(a.displayRun,
-                              style: PT.meta,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis),
-                        ],
-                      ),
-                    ),
-                  ],
+                Text(
+                  '${a.tool ?? 'Tool call'} on "$who"',
+                  style: PT.body.copyWith(fontSize: 16, height: 1.4),
                 ),
                 if (a.args != null && a.args!.isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -654,55 +650,116 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                         open ? _expanded.add(a.id) : _expanded.remove(a.id)),
                   ),
                 ],
-                const SizedBox(height: 6),
-                Text('requested ${timeAgo(a.runCreatedMs)}', style: PT.faint),
-                const SizedBox(height: 14),
+                const SizedBox(height: 8),
+                Text('Requested ${timeAgo(a.runCreatedMs)}', style: PT.faint),
+                const SizedBox(height: 16),
                 if (busy)
                   SizedBox(
-                    height: 42,
+                    height: 52,
                     child: Center(
-                        child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2.5, color: P.accent))),
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2.5, color: P.accent),
+                      ),
+                    ),
                   )
-                else
-                  ApprovalActions(
-                    tiers: a.availableTiers,
-                    denyFilled: false,
-                    grantEnabled: approvalGrantReady(
-                        a.args ?? '', _expanded.contains(a.id)),
-                    onDeny: () => _decide(a, false),
-                    // The tier choice is confirmed in-sheet by _decide.
-                    onGrant: (_) => _decide(a, true),
-                  ),
-                if (!busy) ...[
-                  const SizedBox(height: 8),
+                else ...[
                   Row(
                     children: [
-                      if (a.editable)
-                        TextButton.icon(
-                          onPressed: () async {
-                            final landed = await showApprovalEditSheet(
-                              context,
-                              api: widget.api,
-                              approval: a,
-                            );
-                            if (landed && mounted) _load();
-                          },
-                          icon: const Icon(Icons.edit_rounded, size: 16),
-                          label: const Text('Edit args'),
+                      Expanded(
+                        flex: 3,
+                        child: _cardAction(
+                          'Approve',
+                          filled: true,
+                          enabled: grantReady,
+                          // Tier choice, when offered, is confirmed
+                          // in-sheet by _decide.
+                          onTap: () => _decide(a, true),
                         ),
-                      TextButton(
-                        onPressed: () => _later(a),
-                        child: Text('Later',
-                            style: PT.label.copyWith(color: P.inkMuted)),
+                      ),
+                      if (a.editable) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: _cardAction(
+                            'Edit',
+                            onTap: () async {
+                              final landed = await showApprovalEditSheet(
+                                context,
+                                api: widget.api,
+                                approval: a,
+                              );
+                              if (landed && mounted) _load();
+                            },
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: _cardAction(
+                          'Deny',
+                          destructive: true,
+                          onTap: () => _decide(a, false),
+                        ),
                       ),
                     ],
                   ),
+                  if (!grantReady) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Open the full request above before approving.',
+                      style: PT.meta,
+                    ),
+                  ],
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => _later(a),
+                      child: Text('Later',
+                          style: PT.label.copyWith(color: P.inkMuted)),
+                    ),
+                  ),
                 ],
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cardAction(
+    String label, {
+    required VoidCallback onTap,
+    bool filled = false,
+    bool destructive = false,
+    bool enabled = true,
+  }) {
+    return Opacity(
+      opacity: enabled ? 1 : 0.4,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onTap : null,
+        child: Container(
+          height: 52,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: filled ? P.accent : P.tonal,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            label,
+            style: PT.label.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: filled
+                  ? Colors.white
+                  : destructive
+                      ? P.err
+                      : P.ink,
             ),
           ),
         ),

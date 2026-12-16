@@ -236,7 +236,7 @@ class _TaskSheetState extends State<TaskSheet> {
   Widget _stepList() {
     _maybeScrollToAnchor();
     final children = <Widget>[
-      _sectionLabel('MAIN'),
+      _sectionLabel('Main steps'),
       if (_task.steps.isEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
@@ -250,7 +250,7 @@ class _TaskSheetState extends State<TaskSheet> {
       final nn = (i + 1).toString().padLeft(2, '0');
       children.add(KeyedSubtree(
         key: _sectionKey(childId),
-        child: _sectionLabel('SUBAGENT $nn'),
+        child: _sectionLabel('Delegate $nn'),
       ));
       children.add(_subagentBody(childId));
     }
@@ -267,13 +267,8 @@ class _TaskSheetState extends State<TaskSheet> {
       children: [
         const Divider(height: 1),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-          child: Text(label,
-              style: PT.label.copyWith(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.1,
-                  color: P.inkSecondary)),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+          child: Text(label, style: PT.sectionTitle.copyWith(fontSize: 20)),
         ),
       ],
     );
@@ -374,11 +369,21 @@ class _TaskSheetState extends State<TaskSheet> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(Icons.chevron_right_rounded,
-                      color: P.inkMuted, size: 20),
-                ),
+                if (s.status == TaskStepStatus.running)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text('Current',
+                        style: PT.label.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: P.accent)),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(Icons.chevron_right_rounded,
+                        color: P.inkMuted, size: 20),
+                  ),
               ],
             ),
           ),
@@ -388,27 +393,32 @@ class _TaskSheetState extends State<TaskSheet> {
     );
   }
 
-  /// Status icon: green check circle (done), spinner (running), red
-  /// error icon, GlyphCircle colors, matching the Timeline card.
+  /// Status mark, design 77 checklist: plain green check (done),
+  /// purple dot (current), red cross (failed). No circled glyphs.
   Widget _statusIcon(TaskStepStatus status) {
     switch (status) {
       case TaskStepStatus.done:
-        return const GlyphCircle(icon: Icons.check_rounded, color: P.ok);
+        return const SizedBox(
+          width: 22,
+          child: Icon(Icons.check_rounded, color: P.ok, size: 20),
+        );
       case TaskStepStatus.error:
-        return const GlyphCircle(icon: Icons.close_rounded, color: P.err);
+        return const SizedBox(
+          width: 22,
+          child: Icon(Icons.close_rounded, color: P.err, size: 20),
+        );
       case TaskStepStatus.running:
-        return Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: P.accent.withValues(alpha: 0.13),
-            border:
-                Border.all(color: P.accent.withValues(alpha: 0.55), width: 1.2),
-          ),
-          child: const Padding(
-            padding: EdgeInsets.all(6),
-            child: CircularProgressIndicator(strokeWidth: 2),
+        return SizedBox(
+          width: 22,
+          child: Center(
+            child: SizedBox(
+              width: 10,
+              height: 10,
+              child: DecoratedBox(
+                decoration:
+                    BoxDecoration(shape: BoxShape.circle, color: P.accent),
+              ),
+            ),
           ),
         );
     }
@@ -423,13 +433,15 @@ class _TaskSheetState extends State<TaskSheet> {
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
       child: Row(
         children: [
-          const SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2),
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: P.accent),
           ),
           const SizedBox(width: 10),
-          Text('Working', style: PT.small.copyWith(color: P.inkSecondary)),
+          Text('Working...',
+              style:
+                  PT.label.copyWith(fontSize: 15, fontWeight: FontWeight.w700)),
         ],
       ),
     );

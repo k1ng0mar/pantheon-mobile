@@ -100,6 +100,15 @@ class _FakeApi extends PantheonApi {
   }
 
   @override
+  Future<PushStatus> pushStatus() async => PushStatus.fromJson({
+        'fcm': {'configured': false, 'missing': <String>[]},
+        'apns': {'configured': false, 'missing': <String>[]},
+        'devices_registered': 1,
+        'devices_reachable': 0,
+        'delivery': 'registered_only',
+      });
+
+  @override
   Future<DeviceSharing> deviceSharing() async =>
       DeviceSharing.fromJson({'categories': {}});
 }
@@ -146,7 +155,10 @@ void main() {
       final pending = ValueNotifier<int>(0);
       await _pump(
           tester, ApprovalsScreen(api: _FakeApi(), pendingApprovals: pending));
-      expect(find.textContaining('SAVED FOR LATER'), findsOneWidget);
+      expect(find.text('Needs you, 1'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Saved for later, 1'), 200);
+      await tester.pump();
+      expect(find.text('Saved for later, 1'), findsOneWidget);
       expect(find.text('Show now'), findsOneWidget);
       expect(find.text('mail'), findsOneWidget);
       expect(pending.value, 1);
@@ -171,10 +183,17 @@ void main() {
     testWidgets('morning brief and live progress rows are honest',
         (tester) async {
       await _pump(tester, NotificationsScreen(api: _FakeApi()));
-      await tester.scrollUntilVisible(find.text('Morning brief'), 200);
-      expect(find.text('Morning brief'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Morning brief is ready'), 200);
+      await tester.pump();
+      expect(find.text('Morning brief is ready'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Live progress'), 200);
+      await tester.pump();
       expect(find.text('Live progress'), findsOneWidget);
       expect(find.text('in-app only'), findsOneWidget);
+      await tester.scrollUntilVisible(
+          find.textContaining('Push is registered only.'), 200);
+      await tester.pump();
+      expect(find.textContaining('Push is registered only.'), findsOneWidget);
     });
   });
 
@@ -213,17 +232,20 @@ void main() {
     testWidgets('sessions empty offers New chat, search offers clear',
         (tester) async {
       await _pump(tester, SessionsScreen(api: _FakeApi()));
-      expect(find.text('No sessions yet'), findsOneWidget);
+      expect(find.text('No chats yet'), findsOneWidget);
       expect(find.text('New chat'), findsWidgets);
       await tester.enterText(
           find.byType(TextField).first, 'nothing matches this');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
-      expect(find.text('No matches'), findsOneWidget);
-      expect(find.text('Clear search'), findsOneWidget);
-      await tester.tap(find.text('Clear search'));
+      expect(
+          find.text('No results for "nothing matches this"'), findsOneWidget);
+      expect(
+          find.text('No chats match that search and filter.'), findsOneWidget);
+      expect(find.text('Clear'), findsOneWidget);
+      await tester.tap(find.text('Clear'));
       await tester.pumpAndSettle();
-      expect(find.text('No sessions yet'), findsOneWidget);
+      expect(find.text('No chats yet'), findsOneWidget);
     });
 
     testWidgets('memory empty explains how it works', (tester) async {
@@ -239,7 +261,9 @@ void main() {
     testWidgets('editing a commitment calls updateCommitment', (tester) async {
       final api = _FakeApi();
       await _pump(tester, CommitmentsScreen(api: api));
-      await tester.tap(find.byTooltip('Edit'));
+      // No edit button in the design: tapping the goal card edits it.
+      expect(find.byTooltip('Edit'), findsNothing);
+      await tester.tap(find.text('Ship it'));
       await tester.pumpAndSettle();
       expect(find.text('Edit commitment'), findsOneWidget);
       await tester.tap(find.text('Save'));

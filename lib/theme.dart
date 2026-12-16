@@ -48,12 +48,12 @@ const _darkPalette = _Palette(
   surface: Color(0xFF1C1C1C),
   tonal: Color(0xFF262626),
   tabBar: Color(0xFF161616),
-  border: Color(0xFF2E2E2E),
+  border: Color(0xFF2C2C2C),
   borderStrong: Color(0xFF3D3D3D),
   divider: Color(0xFF262626),
   ink: Color(0xFFF5F5F5),
   inkSecondary: Color(0xFFC9C9C9),
-  inkMuted: Color(0xFF9A9A9A),
+  inkMuted: Color(0xFFA3A3A3),
   inkFaint: Color(0xFF6E6E6E),
 );
 
@@ -108,15 +108,21 @@ class P {
   }
 
   // Brand purple, locked by ruling (see setCustomColors).
+  /// Accent for text and indicators. Dark lifts it to the design's
+  /// #9A6BFF so purple text keeps contrast on near-black; filled
+  /// surfaces use [accentFill], which stays flat brand purple.
   static Color get accent =>
-      _accentOv ?? (isDark ? const Color(0xFF8B5CFF) : accentDeep);
+      _accentOv ?? (isDark ? const Color(0xFF9A6BFF) : accentDeep);
+  static const accentFill = Color(0xFF7223FF);
+
+  /// The design's purple wash (#EFE7FF in light).
   static Color get accentSoft =>
-      accent.withValues(alpha: 0.14); // 14% accent wash
+      isDark ? const Color(0xFF2A1B4D) : const Color(0xFFEFE7FF);
   static const accentDeep = Color(0xFF7223FF);
 
   /// The handled card and the active tab: black in light, purple in dark
   /// (the design's one colour ruling, both ways).
-  static Color get handled => isDark ? accent : const Color(0xFF111111);
+  static Color get handled => isDark ? accentFill : const Color(0xFF111111);
   static Color get onHandled => Colors.white;
 
   // Dynamic surfaces
@@ -154,6 +160,19 @@ class P {
   static const r20 = 24.0;
   static const r28 = 28.0;
 
+  // Design geometry, named for what they measure. The r* aliases above
+  // stay for existing call sites; new code uses these.
+  static const pagePadding = 20.0; // screen gutter, every tab root
+  static const cardPadding = 18.0;
+  static const cardRadius = 24.0;
+  static const buttonRadius = 14.0;
+  static const fieldRadius = 16.0;
+  static const tileRadius = 14.0; // 42dp agent/session tiles
+  static const tileSize = 42.0;
+  static const sheetRadius = 28.0;
+  static const tabBarRadius = 30.0;
+  static const tabBarClearance = 120.0; // list bottom padding under the bar
+
   /// Flat brand purple. Kept under the old name so call sites that asked
   /// for the brand fill get the design's flat primary, never a gradient.
   static const gradient = LinearGradient(
@@ -181,7 +200,7 @@ class PT {
         fontSize: 28,
         fontWeight: FontWeight.w600,
         color: P.ink,
-        letterSpacing: -0.5,
+        letterSpacing: -0.28,
         height: 1.15,
       );
   static TextStyle get appBarTitle => TextStyle(
@@ -214,19 +233,19 @@ class PT {
   static TextStyle get rowTitle => TextStyle(
         fontFamily: _bodyFont,
         fontSize: 16,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w700,
         color: P.ink,
         height: 1.4,
       );
   static TextStyle get label => TextStyle(
         fontFamily: _bodyFont,
         fontSize: 14,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w700,
         color: P.ink,
       );
   static TextStyle get small => TextStyle(
         fontFamily: _bodyFont,
-        fontSize: 14,
+        fontSize: 13.5,
         fontWeight: FontWeight.w400,
         color: P.inkSecondary,
         height: 1.4,
@@ -244,13 +263,24 @@ class PT {
         color: P.inkFaint,
       );
 
-  /// The overline: 11sp uppercase, letterspaced group headers.
+  /// The overline: 11sp uppercase group label. Section headers that
+  /// name a group of work use [sectionTitle] instead, as the design
+  /// does (Pinned, Today, Now); overlines are for quiet metadata.
   static TextStyle get overline => TextStyle(
         fontFamily: _bodyFont,
         fontSize: 11,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
         color: P.inkMuted,
-        letterSpacing: 1.5,
+        letterSpacing: 1.1,
+      );
+
+  /// Page subtitle under a screen title: 15sp secondary.
+  static TextStyle get sub => TextStyle(
+        fontFamily: _bodyFont,
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
+        color: P.inkMuted,
+        height: 1.45,
       );
 
   static TextStyle get monoSm => TextStyle(
@@ -304,6 +334,7 @@ ThemeData pantheonTheme(Brightness brightness, {bool compact = false}) {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
+      titleSpacing: P.pagePadding,
       titleTextStyle: PT.appBarTitle,
     ),
     cardTheme: CardThemeData(
@@ -320,19 +351,19 @@ ThemeData pantheonTheme(Brightness brightness, {bool compact = false}) {
       fillColor: P.tonal,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(P.r8),
+        borderRadius: BorderRadius.circular(P.fieldRadius),
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(P.r8),
+        borderRadius: BorderRadius.circular(P.fieldRadius),
         borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(P.r8),
+        borderRadius: BorderRadius.circular(P.fieldRadius),
         borderSide: BorderSide(color: P.accent, width: 2),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(P.r8),
+        borderRadius: BorderRadius.circular(P.fieldRadius),
         borderSide: BorderSide(color: P.err, width: 2),
       ),
       labelStyle: PT.meta,
@@ -346,7 +377,8 @@ ThemeData pantheonTheme(Brightness brightness, {bool compact = false}) {
       backgroundColor: P.surface,
       modalBackgroundColor: P.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(P.r28)),
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(P.sheetRadius)),
       ),
       // Sheets draw their own styled handle (SheetHandle); the framework
       // handle on top of it showed two pills on every sheet.
@@ -355,7 +387,8 @@ ThemeData pantheonTheme(Brightness brightness, {bool compact = false}) {
     snackBarTheme: SnackBarThemeData(
       backgroundColor: const Color(0xFF111111),
       contentTextStyle: PT.small.copyWith(color: Colors.white),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(P.fieldRadius)),
       behavior: SnackBarBehavior.floating,
     ),
     textTheme: TextTheme(

@@ -13,9 +13,9 @@ import '../widgets/new_chat_sheet.dart';
 import '../widgets/states.dart';
 import 'session_detail_screen.dart';
 
-/// Sessions: one row per conversation,, title, last activity,
-/// time, grouped by day. A session's runs (turns, tool calls, timeline)
-/// live inside the detail view.
+/// Chats: one row per conversation, title, last activity, time,
+/// grouped by day in the design's list cards. A session's runs
+/// (turns, tool calls, timeline) live inside the detail view.
 class SessionsScreen extends StatefulWidget {
   final PantheonApi api;
 
@@ -24,7 +24,15 @@ class SessionsScreen extends StatefulWidget {
   /// Wired from main.dart's `_pendingApprovals`.
   final ValueNotifier<int>? pendingApprovals;
 
-  const SessionsScreen({super.key, required this.api, this.pendingApprovals});
+  /// Opens server settings from the offline state.
+  final VoidCallback? onOpenSettings;
+
+  const SessionsScreen({
+    super.key,
+    required this.api,
+    this.pendingApprovals,
+    this.onOpenSettings,
+  });
 
   @override
   State<SessionsScreen> createState() => _SessionsScreenState();
@@ -100,7 +108,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sessions'),
+        title: const Text('Chats'),
         actions: [
           IconButton(
             icon: Icon(
@@ -122,7 +130,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            padding:
+                const EdgeInsets.fromLTRB(P.pagePadding, 4, P.pagePadding, 4),
             child: TextField(
               controller: _search,
               textInputAction: TextInputAction.search,
@@ -149,7 +158,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
             height: 48,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: P.pagePadding, vertical: 8),
               children: [
                 _filterChip(null, 'all'),
                 for (final s in _statuses)
@@ -167,10 +177,16 @@ class _SessionsScreenState extends State<SessionsScreen> {
                 if (snap.hasError) {
                   return EmptyState(
                     icon: Icons.cloud_off_outlined,
-                    title: 'Couldn\'t load sessions',
-                    body: snap.error.toString(),
-                    ctaLabel: 'Retry',
+                    isError: true,
+                    title: 'Your server is unreachable',
+                    body: 'Chats cannot load until the connection is '
+                        'back. Agents may still be working on the server.',
+                    ctaLabel: 'Retry connection',
                     onCta: _load,
+                    secondaryCtaLabel: widget.onOpenSettings != null
+                        ? 'Server settings'
+                        : null,
+                    onSecondaryCta: widget.onOpenSettings,
                   );
                 }
                 final sessions = snap.data!;
@@ -180,9 +196,11 @@ class _SessionsScreenState extends State<SessionsScreen> {
                   if (searching) {
                     return EmptyState(
                       icon: Icons.search_off_rounded,
-                      title: 'No matches',
-                      body: 'No sessions match that search and filter.',
-                      ctaLabel: 'Clear search',
+                      title: _search.text.trim().isEmpty
+                          ? 'No matches'
+                          : 'No results for "${_search.text.trim()}"',
+                      body: 'No chats match that search and filter.',
+                      ctaLabel: 'Clear',
                       onCta: () {
                         _search.clear();
                         setState(() => _statusFilter = null);
@@ -191,10 +209,9 @@ class _SessionsScreenState extends State<SessionsScreen> {
                     );
                   }
                   return EmptyState(
-                    icon: Icons.forum_outlined,
-                    title: 'No sessions yet',
-                    body: 'Start your first conversation here, or in '
-                        'the TUI, and it will show up in this list.',
+                    icon: Icons.chat_bubble_outline_rounded,
+                    title: 'No chats yet',
+                    body: 'Start one and it will live here.',
                     ctaLabel: 'New chat',
                     onCta: _newChat,
                   );
@@ -248,38 +265,48 @@ class _SessionsScreenState extends State<SessionsScreen> {
         };
     final pinned = sessions.where((s) => s.pinned).toList()..sort(cmp);
     final rest = sessions.where((s) => !s.pinned).toList()..sort(cmp);
-    final items = <Widget>[];
-    var index = 0;
-    if (pinned.isNotEmpty) {
-      items.add(Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-        child: Row(
-          children: [
-            Icon(Icons.push_pin_rounded, size: 13, color: P.accent, weight: 2),
-            const SizedBox(width: 6),
-            Text('PINNED', style: PT.overline.copyWith(color: P.accent)),
-          ],
-        ),
-      ));
-      for (final s in pinned) {
-        items.add(StaggerItem(index: index++, child: _sessionRow(s)));
-      }
-    }
-    String? lastDay;
+    // Groups render as the design's list cards: Clash 20 header,
+    // white radius-24 card, hairlines between rows.
+    final groups = <(String, List<PantheonRun>)>[];
+    if (pinned.isNotEmpty) groups.add(('Pinned', pinned));
     for (final s in rest) {
       final day = _dayLabel(_recency(s));
-      if (day != lastDay) {
-        lastDay = day;
-        items.add(Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-          child: Text(day, style: PT.sectionTitle),
-        ));
+      if (groups.isEmpty || groups.last.$1 != day) {
+        groups.add((day, [s]));
+      } else {
+        groups.last.$2.add(s);
       }
-      items.add(StaggerItem(index: index++, child: _sessionRow(s)));
     }
+    var index = 0;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(0, 0, 0, 120),
-      children: items,
+      padding: const EdgeInsets.fromLTRB(
+          P.pagePadding, 0, P.pagePadding, P.tabBarClearance),
+      children: [
+        for (final (label, rows) in groups) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 22, 0, 4),
+            child: Text(label, style: PT.sectionTitle),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            decoration: BoxDecoration(
+              color: P.surface,
+              borderRadius: BorderRadius.circular(P.cardRadius),
+              border: Border.all(color: P.border),
+            ),
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                        height: 1, thickness: 1, indent: 18, endIndent: 18),
+                  StaggerItem(index: index++, child: _sessionRow(rows[i])),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -302,7 +329,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
               pendingApprovals: widget.pendingApprovals))),
       onLongPress: () => _sessionActions(s),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        padding: const EdgeInsets.fromLTRB(18, 13, 18, 13),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -317,7 +344,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
                   ),
               ],
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,19 +362,22 @@ class _SessionsScreenState extends State<SessionsScreen> {
                       if (s.pinned && !isHome) _pinnedBadge(),
                     ],
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: PT.meta,
-                    maxLines: 1,
+                    style: PT.small.copyWith(color: P.inkMuted),
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    _timeLabel(_recency(s)),
-                    style: PT.meta.copyWith(color: P.inkFaint),
-                  ),
                 ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              _timeLabel(_recency(s)),
+              style: PT.small.copyWith(
+                color: live ? P.accent : P.inkMuted,
+                fontWeight: live ? FontWeight.w700 : FontWeight.w400,
               ),
             ),
           ],
@@ -388,25 +418,30 @@ class _SessionsScreenState extends State<SessionsScreen> {
           P.accent,
           P.accentSoft
         ),
-      _ => (Icons.forum_outlined, P.inkSecondary, P.tonal),
+      _ => (Icons.chat_bubble_outline_rounded, P.inkSecondary, P.tonal),
     };
     final initial = (s.agent != null && s.agent!.isNotEmpty)
         ? s.agent![0].toUpperCase()
         : null;
+    // The design's 42dp tile, radius 14, letter or glyph centred.
     return Container(
-      width: 52,
-      height: 52,
+      width: P.tileSize,
+      height: P.tileSize,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
         color: bg,
-        border: Border.all(color: P.borderStrong),
+        borderRadius: BorderRadius.circular(P.tileRadius),
       ),
       child: initial != null && s.status == 'completed'
           ? Center(
               child: Text(initial,
-                  style: PT.label
-                      .copyWith(color: P.accent, fontSize: 18, height: 1.2)))
-          : Icon(icon, color: color, size: 24, weight: 1.6),
+                  style: TextStyle(
+                    fontFamily: PT.displayFamily,
+                    color: P.accent,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                  )))
+          : Icon(icon, color: color, size: 22, weight: 1.6),
     );
   }
 
@@ -614,11 +649,13 @@ class _SessionsScreenState extends State<SessionsScreen> {
 
   Widget _skeleton() {
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+          P.pagePadding, 12, P.pagePadding, P.tabBarClearance),
       itemCount: 6,
       itemBuilder: (_, __) => const Padding(
         padding: EdgeInsets.only(bottom: 10),
-        child: Shimmer(width: double.infinity, height: 72, radius: 16),
+        child:
+            Shimmer(width: double.infinity, height: 68, radius: P.cardRadius),
       ),
     );
   }

@@ -77,7 +77,6 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Agents'),
         actions: [
           IconButton(
             icon: Icon(Icons.add_rounded, color: P.accent, weight: 1.6),
@@ -153,25 +152,37 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
             color: P.accent,
             backgroundColor: P.surface,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
               children: [
-                Wrap(
-                  spacing: 8,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final f in const [
-                      'All',
-                      'Working',
-                      'Idle',
-                      'Projects'
-                    ])
-                      PillChip(
-                        label: f,
-                        selected: _filter == f,
-                        onTap: () => setState(() => _filter = f),
+                    Expanded(
+                      child: Text('Agents',
+                          style: PT.screenTitle.copyWith(fontSize: 34)),
+                    ),
+                    if (_workingCount(allNames, active, runs) > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                          '${_workingCount(allNames, active, runs)} working now',
+                          style: PT.label.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: P.accent,
+                          ),
+                        ),
                       ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
+                Text(
+                  'Everyone working for you, in one place.',
+                  style: PT.body.copyWith(fontSize: 16, color: P.inkSecondary),
+                ),
+                const SizedBox(height: 20),
+                _segmented(),
+                const SizedBox(height: 16),
                 if (_filter == 'Projects') ...[
                   if (projects.isEmpty)
                     PCard(
@@ -211,17 +222,26 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     ),
                   )
                 else
-                  for (var i = 0; i < names.length; i++)
-                    StaggerItem(
-                      index: i,
-                      child: _profileCard(
-                        names[i],
-                        agents[names[i]] ?? {},
-                        active == names[i],
-                        runs: runs,
-                        jobs: jobs,
-                      ),
+                  // Design 09: one card, agents as divided rows.
+                  PCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < names.length; i++) ...[
+                          _profileRow(
+                            names[i],
+                            agents[names[i]] ?? {},
+                            active == names[i],
+                            working: _isWorking(names[i], active, runs),
+                            runs: runs,
+                            jobs: jobs,
+                          ),
+                          if (i < names.length - 1)
+                            const Divider(height: 1, indent: 20, endIndent: 20),
+                        ],
+                      ],
                     ),
+                  ),
               ],
             ),
           );
@@ -230,25 +250,84 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     );
   }
 
-  Widget _profileCard(String name, Map<String, dynamic> p, bool isActive,
-      {List<PantheonRun> runs = const [], List<ScheduledJob> jobs = const []}) {
+  int _workingCount(
+          List<String> names, String? active, List<PantheonRun> runs) =>
+      names.where((n) => _isWorking(n, active, runs)).length;
+
+  /// Segmented filter, design 09: grey track, white selected segment.
+  Widget _segmented() {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: P.tonal,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          for (final f in const ['All', 'Working', 'Idle', 'Projects'])
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _filter = f),
+                child: Container(
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: _filter == f ? P.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: _filter == f
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 6,
+                              offset: const Offset(0, 1),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Text(
+                    f,
+                    maxLines: 1,
+                    style: PT.label.copyWith(
+                      fontSize: 14,
+                      fontWeight:
+                          _filter == f ? FontWeight.w600 : FontWeight.w500,
+                      color: _filter == f ? P.ink : P.inkMuted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// One agent row inside the shared card, design 09: avatar, name
+  /// with Working/Idle at the right, then what it is doing.
+  Widget _profileRow(String name, Map<String, dynamic> p, bool isActive,
+      {required bool working,
+      List<PantheonRun> runs = const [],
+      List<ScheduledJob> jobs = const []}) {
     final display = p['display_name'] as String?;
     final inherits = p['inherits'] as String?;
     final model = p['model'] as String?;
     final memoryNs = p['memory_namespace'] as String?;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: PCard(
-        onTap: () => _detail(name, p, isActive),
+    final role = p['role'] as String? ?? p['description'] as String?;
+    return InkWell(
+      onTap: () => _detail(name, p, isActive),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ProfilePicture(
               avatar: p['avatar'] as String?,
               name: name,
-              size: 48,
+              size: 52,
               active: isActive,
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,32 +336,43 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                            display?.isNotEmpty == true ? display! : name,
-                            style: PT.rowTitle,
-                            overflow: TextOverflow.ellipsis),
+                          display?.isNotEmpty == true ? display! : name,
+                          style: PT.rowTitle.copyWith(
+                              fontSize: 17, fontWeight: FontWeight.w600),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      if (isActive) ...[
-                        const SizedBox(width: 8),
-                        const PillChip(label: 'Active', selected: true),
-                      ],
+                      const SizedBox(width: 8),
+                      Text(
+                        working ? 'Working' : 'Idle',
+                        style: PT.label.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: working ? P.accent : P.inkMuted,
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 3),
+                  if (role != null && role.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(role,
+                        style: PT.small.copyWith(color: P.inkMuted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                  ],
+                  ..._agentActivityLines(name, isActive, runs, jobs),
+                  const SizedBox(height: 2),
                   Text(
                     [
-                      if (model != null) 'model · $model',
-                      if (inherits != null) 'inherits · $inherits',
-                    ].join('   ').ifEmpty('agent profile'),
-                    style: PT.meta,
+                      if (isActive) 'Active',
+                      if (model != null) model,
+                      if (inherits != null) 'inherits $inherits',
+                      if (memoryNs != null) 'memory $memoryNs',
+                    ].join(', ').ifEmpty('agent profile'),
+                    style: PT.meta.copyWith(fontSize: 13),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (memoryNs != null) ...[
-                    const SizedBox(height: 2),
-                    Text('memory · $memoryNs',
-                        style: PT.monoSm.copyWith(fontSize: 10)),
-                  ],
-                  ..._agentActivityLines(name, isActive, runs, jobs),
                 ],
               ),
             ),
@@ -301,7 +391,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (isActive && runs.isNotEmpty) {
       final live = runs.where((r) => r.status == 'running').toList();
       if (live.isNotEmpty) {
-        lines.add('Working · ${live.first.displayTitle}');
+        lines.add(live.first.displayTitle);
       }
       final today = DateTime.now();
       final startOfDay =
@@ -320,15 +410,17 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (mine.isNotEmpty) {
       final j = mine.first;
       lines.add(j.nextFireMs == null
-          ? 'Next job · ${j.task}'
-          : 'Next job · ${j.task}, ${timeAgo(j.nextFireMs!, future: true)}');
+          ? 'Next job: ${j.task}'
+          : 'Next job: ${j.task}, ${timeAgo(j.nextFireMs!, future: true)}');
     }
     if (lines.isEmpty) return const [];
     return [
       const SizedBox(height: 4),
       for (final line in lines)
         Text(line,
-            style: PT.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+            style: PT.small.copyWith(fontSize: 14, color: P.inkSecondary),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis),
     ];
   }
 

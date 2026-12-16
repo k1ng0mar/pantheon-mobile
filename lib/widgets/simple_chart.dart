@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-/// A real, dependency-free chart drawn from the values it is given:
-/// bars, a line, or pie slices via [CustomPaint]. Labels and values
-/// also render as text rows under the plot, so the data stays readable
-/// (and screen-reader reachable) even where the plot is small.
+/// A real, dependency-free chart drawn from the values it is given.
+///
+/// Bars follow design 57: one horizontal row per value, label left,
+/// bar in the middle, value right, so the chart and its table read
+/// as the same thing. Line and pie draw via [CustomPaint] with the
+/// labels and values as text rows under the plot, so the data stays
+/// readable (and screen-reader reachable) even where the plot is small.
 class SimpleChart extends StatelessWidget {
   final String type; // bar | line | pie
   final List<String> labels;
@@ -22,15 +25,18 @@ class SimpleChart extends StatelessWidget {
     this.seriesName,
   });
 
+  // Design 57 order: purple highlight, black, then greys. The later
+  // hues only appear in pie slices past the fourth, where grey
+  // slices would be indistinguishable.
   static const _palette = [
     Color(0xFF7223FF),
+    Color(0xFF111111),
+    Color(0xFFB9B9B9),
+    Color(0xFFD4D4D4),
     Color(0xFF1E7A46),
     Color(0xFFB26A00),
     Color(0xFF2563EB),
     Color(0xFFB3261E),
-    Color(0xFF0E7490),
-    Color(0xFF9333EA),
-    Color(0xFF65A30D),
   ];
 
   static Color colorFor(int i) => _palette[i % _palette.length];
@@ -46,6 +52,7 @@ class SimpleChart extends StatelessWidget {
     }
     final plotLabels = labels.take(n).toList();
     final plotValues = values.take(n).toList();
+    if (type == 'bar') return _bars(plotLabels, plotValues);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -84,6 +91,73 @@ class SimpleChart extends StatelessWidget {
                       overflow: TextOverflow.ellipsis),
                 ),
                 Text(fmtNum(plotValues[i]), style: PT.monoSm),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Horizontal bars, design 57: label, bar, value on one row.
+  /// The first row carries the purple highlight, the second is
+  /// black, the rest grey, exactly as the design ranks them.
+  Widget _bars(List<String> labels, List<double> values) {
+    final maxV = values.reduce(math.max);
+    final minV = math.min(0.0, values.reduce(math.min));
+    final range = (maxV - minV) == 0 ? 1.0 : maxV - minV;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < labels.length; i++)
+          Padding(
+            padding: EdgeInsets.only(bottom: i == labels.length - 1 ? 0 : 14),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 96,
+                  child: Text(
+                    labels[i],
+                    style: PT.label
+                        .copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final fraction =
+                          ((values[i] - minV) / range).clamp(0.0, 1.0);
+                      return Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          height: 26,
+                          width: math.max(6.0, box.maxWidth * fraction),
+                          decoration: BoxDecoration(
+                            color: i == 0
+                                ? P.accent
+                                : i == 1
+                                    ? P.ink
+                                    : P.inkFaint.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 52,
+                  child: Text(
+                    fmtNum(values[i]),
+                    textAlign: TextAlign.right,
+                    style: PT.label
+                        .copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                ),
               ],
             ),
           ),

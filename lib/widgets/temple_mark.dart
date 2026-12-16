@@ -24,6 +24,31 @@ class TempleMark extends StatelessWidget {
   }
 }
 
+/// The app icon from the design: flat purple squircle, white mark at
+/// 72% of the tile, corner radius 24% of the tile. Used where the
+/// design shows the icon itself (quiet home, About), never as a
+/// generic avatar.
+class TempleAppIcon extends StatelessWidget {
+  final double size;
+
+  const TempleAppIcon({super.key, this.size = 64});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: P.accentFill,
+        borderRadius: BorderRadius.circular(size * 0.242),
+      ),
+      child: Center(
+        child: TempleMark(size: size * 0.72, color: Colors.white),
+      ),
+    );
+  }
+}
+
 class _TemplePainter extends CustomPainter {
   final Color color;
   const _TemplePainter(this.color);
@@ -101,9 +126,17 @@ class _TemplePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = color;
+    // Preserve the 280x310 viewBox aspect inside the square box, as
+    // the design's SVG does. Stretching to fill made the mark 11%
+    // too wide.
+    final scale = (size.width / 280 < size.height / 310)
+        ? size.width / 280
+        : size.height / 310;
+    final ox = (size.width - 280 * scale) / 2;
+    final oy = (size.height - 310 * scale) / 2;
     Offset map(Offset o) => Offset(
-          (o.dx - 110) / 280 * size.width,
-          (o.dy - 65) / 310 * size.height,
+          ox + (o.dx - 110) * scale,
+          oy + (o.dy - 65) * scale,
         );
     for (final points in [_path, ..._polys]) {
       final path = Path()..moveTo(map(points.first).dx, map(points.first).dy);
@@ -146,7 +179,7 @@ class NightShiftCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(P.r16),
         child: Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(P.cardPadding),
           decoration: BoxDecoration(
             color: P.handled,
             borderRadius: BorderRadius.circular(P.r16),

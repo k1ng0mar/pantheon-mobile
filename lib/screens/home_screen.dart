@@ -5,8 +5,8 @@ import '../services/pantheon_api.dart';
 import '../services/profile_scope.dart';
 import '../widgets/profile_scope_title.dart';
 import '../theme.dart';
-import '../widgets/chips.dart';
 import '../widgets/pantheon_card.dart';
+import '../widgets/new_chat_sheet.dart';
 import '../widgets/states.dart';
 import '../widgets/temple_mark.dart';
 import 'activity_screen.dart';
@@ -17,7 +17,9 @@ import 'models_screen.dart';
 import 'voice_settings_screen.dart';
 import 'library_screen.dart';
 import 'approvals_screen.dart';
+import 'experts_screen.dart';
 import 'nightly_screen.dart';
+import 'schedule_screen.dart';
 import 'session_detail_screen.dart';
 
 /// Home is the state of the work, not a dashboard: what was handled,
@@ -28,8 +30,19 @@ class HomeScreen extends StatefulWidget {
   final PantheonApi api;
   final ValueNotifier<int> pendingApprovals;
 
-  const HomeScreen(
-      {super.key, required this.api, required this.pendingApprovals});
+  /// Opens the full More hub and the Settings hub. Tasks and More
+  /// left the tab bar for the design's destinations, so Today keeps
+  /// both reachable.
+  final VoidCallback? onOpenMore;
+  final VoidCallback? onOpenSettings;
+
+  const HomeScreen({
+    super.key,
+    required this.api,
+    required this.pendingApprovals,
+    this.onOpenMore,
+    this.onOpenSettings,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -51,13 +64,20 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     ProfileScope.instance.load();
     ProfileScope.instance.scope.addListener(_load);
+    // A newly parked approval must break the quiet state at once.
+    widget.pendingApprovals.addListener(_onPendingChanged);
     _load();
   }
 
   @override
   void dispose() {
     ProfileScope.instance.scope.removeListener(_load);
+    widget.pendingApprovals.removeListener(_onPendingChanged);
     super.dispose();
+  }
+
+  void _onPendingChanged() {
+    if (mounted) setState(() {});
   }
 
   void _load() {
@@ -164,12 +184,20 @@ class _HomeScreenState extends State<HomeScreen> {
             return _skeleton();
           }
           if (snap.hasError) {
+            // Offline, from the design: name it, say what is safe,
+            // offer retry and server settings. No last-synced state
+            // is claimed; this screen holds no cache to show.
             return EmptyState(
               icon: Icons.cloud_off_outlined,
-              title: 'Couldn\'t reach the dashboard',
-              body: snap.error.toString(),
-              ctaLabel: 'Retry',
+              isError: true,
+              title: 'Your server is unreachable',
+              body: 'Nothing new can load until the connection is '
+                  'back. Agents may still be working on the server.',
+              ctaLabel: 'Retry connection',
               onCta: _load,
+              secondaryCtaLabel:
+                  widget.onOpenSettings != null ? 'Server settings' : null,
+              onSecondaryCta: widget.onOpenSettings,
             );
           }
           final data = snap.data!;
@@ -182,12 +210,27 @@ class _HomeScreenState extends State<HomeScreen> {
               feed.needsYou.where((r) => r.createdMs >= weekAgo).toList();
           final staleNeeds =
               feed.needsYou.where((r) => r.createdMs < weekAgo).toList();
+          final quiet = feed.needsYou.isEmpty &&
+              feed.running.isEmpty &&
+              feed.finished.isEmpty &&
+              data.recent.isEmpty &&
+              widget.pendingApprovals.value == 0 &&
+              !NightShiftCard.show(data.nightly);
+          if (quiet) {
+            return RefreshIndicator(
+              onRefresh: () async => _load(),
+              color: P.accent,
+              backgroundColor: P.surface,
+              child: _quietHome(data),
+            );
+          }
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
             backgroundColor: P.surface,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              padding: const EdgeInsets.fromLTRB(
+                  P.pagePadding, 4, P.pagePadding, P.tabBarClearance),
               children: [
                 GestureDetector(
                   onTap: _openSearch,
@@ -196,8 +239,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         horizontal: 16, vertical: 14),
                     decoration: BoxDecoration(
                       color: P.tonal,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: P.border),
+                      borderRadius: BorderRadius.circular(P.fieldRadius),
                     ),
                     child: Row(children: [
                       Icon(Icons.search_rounded,
@@ -213,6 +255,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 _handledCard(data),
                 const SizedBox(height: 12),
                 PCard(
+                  padding: const EdgeInsets.all(P.cardPadding),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => LibraryScreen(api: widget.api))),
                   child: Row(
@@ -235,6 +278,23 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                PRowCard(rows: [
+                  PRow(
+                    title: 'Tasks',
+                    subtitle: 'Scheduled jobs, triggers, templates',
+                    dotColor: P.accent,
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => ScheduleScreen(api: widget.api))),
+                  ),
+                  if (widget.onOpenMore != null)
+                    PRow(
+                      title: 'More',
+                      subtitle: 'Activity, runtime, system, the full hub',
+                      dotColor: P.inkFaint,
+                      onTap: widget.onOpenMore,
+                    ),
+                ]),
                 if (NightShiftCard.show(data.nightly)) ...[
                   const SizedBox(height: 12),
                   NightShiftCard(
@@ -245,7 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
                 if (widget.pendingApprovals.value > 0 ||
                     feed.needsYou.isNotEmpty) ...[
-                  Overline(
+                  _sectionHeader(
                       'Needs you, ${widget.pendingApprovals.value + recentNeeds.length}'),
                   if (widget.pendingApprovals.value > 0)
                     Padding(
@@ -330,7 +390,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                 ],
                 if (feed.running.isNotEmpty) ...[
-                  const Overline('Now'),
+                  _sectionHeader('Now'),
                   PRowCard(rows: [
                     for (final r in feed.running.take(5))
                       PRow(
@@ -342,7 +402,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                   ]),
                 ],
-                const Overline('Recent sessions'),
+                _sectionHeader('Recent sessions'),
                 if (data.recent.isEmpty)
                   PCard(
                       child: Text(
@@ -369,6 +429,89 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// Section header as the design sets it: Clash 20, 22 above, 4
+  /// below, not an uppercase overline.
+  Widget _sectionHeader(String text) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 22, 0, 4),
+      child: Text(text, style: PT.sectionTitle),
+    );
+  }
+
+  /// Connected and quiet, from the design's empty screen: the app
+  /// icon, one honest sentence, three first moves, one CTA. Counts
+  /// behind it are real; this only renders when everything is empty.
+  Widget _quietHome(_HomeData data) {
+    void newChat() =>
+        showNewChatSheet(context, widget.api, agentName: 'Pantheon');
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+          P.pagePadding, 8, P.pagePadding, P.tabBarClearance),
+      children: [
+        const SizedBox(height: 40),
+        const Center(child: TempleAppIcon(size: 64)),
+        const SizedBox(height: 22),
+        Text('Connected. Quiet in here.',
+            style: PT.screenTitle, textAlign: TextAlign.center),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            'Your server is up and no agent is working yet. Start a '
+            'chat, or hand a preset team its first job.',
+            style: PT.sub.copyWith(height: 1.55),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        const SizedBox(height: 34),
+        PRowCard(rows: [
+          PRow(
+            title: 'Chat with your agent',
+            subtitle: 'Ask anything, it remembers',
+            onTap: newChat,
+          ),
+          PRow(
+            title: 'Try a team',
+            subtitle: 'Preset teams of agents, ready to run',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => ExpertsScreen(api: widget.api))),
+          ),
+          PRow(
+            title: 'Schedule a job',
+            subtitle: 'A morning brief is a good first one',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => ScheduleScreen(api: widget.api))),
+          ),
+          if (widget.onOpenMore != null)
+            PRow(
+              title: 'More',
+              subtitle: 'Activity, runtime, system, the full hub',
+              onTap: widget.onOpenMore,
+            ),
+        ]),
+        const SizedBox(height: 20),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: newChat,
+            borderRadius: BorderRadius.circular(P.buttonRadius),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: P.accentFill,
+                borderRadius: BorderRadius.circular(P.buttonRadius),
+              ),
+              child: Text('Start your first chat',
+                  style: PT.label.copyWith(color: Colors.white, fontSize: 15)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   /// The handled card: black in light, purple in dark. Counts come
   /// from the overview and the activity feed, so they reconcile.
   Widget _handledCard(_HomeData data) {
@@ -376,7 +519,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final finished = data.feed.finished.length;
     final running = data.feed.running.length;
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(P.cardPadding),
       decoration: BoxDecoration(
         color: P.handled,
         borderRadius: BorderRadius.circular(P.r16),
@@ -437,7 +580,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _skeleton() {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+      padding: const EdgeInsets.fromLTRB(
+          P.pagePadding, 24, P.pagePadding, P.tabBarClearance),
       children: const [
         Shimmer(width: double.infinity, height: 160, radius: 24),
         SizedBox(height: 12),

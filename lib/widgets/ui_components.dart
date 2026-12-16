@@ -154,7 +154,104 @@ Widget _title(String? title) {
   if (title == null || title.isEmpty) return const SizedBox.shrink();
   return Padding(
     padding: const EdgeInsets.only(bottom: 6),
-    child: Text(title, style: PT.label.copyWith(fontWeight: FontWeight.w700)),
+    child:
+        Text(title, style: PT.cardTitle.copyWith(fontSize: 16, height: 1.25)),
+  );
+}
+
+/// The inline-card shell the designs share (57 chart/table, 70
+/// self-check, 71 connector, 75 decision, 76 evidence, 78
+/// suggestion): surface fill, 24dp radius, hairline border, 18dp
+/// padding. [accentBorder] is the purple outline the decision,
+/// suggestion and approval cards carry.
+Widget _cardShell(
+    {required Widget child, bool accentBorder = false, double padding = 18}) {
+  return Container(
+    margin: const EdgeInsets.symmetric(vertical: 6),
+    padding: EdgeInsets.all(padding),
+    decoration: BoxDecoration(
+      color: P.surface,
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(
+        color: accentBorder ? P.accent : P.border,
+        width: accentBorder ? 1.5 : 1,
+      ),
+    ),
+    child: child,
+  );
+}
+
+/// Primary/secondary action pair, design shape: first action a wide
+/// purple button, the rest tonal beside it. [busyLabel] replaces the
+/// first label while a submission is in flight.
+Widget _actionRow(
+  List<UiActionRef> actions, {
+  required bool busy,
+  required bool done,
+  required void Function(UiActionRef) onAct,
+  String busyLabel = 'Working...',
+}) {
+  return Row(
+    children: [
+      for (var i = 0; i < actions.length; i++) ...[
+        if (i > 0) const SizedBox(width: 10),
+        Expanded(
+          flex: i == 0 ? 2 : 1,
+          child: i == 0
+              ? FilledButton(
+                  onPressed: busy || done ? null : () => onAct(actions[i]),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: P.accent,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                    textStyle: PT.label
+                        .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                  child: Text(
+                    busy
+                        ? busyLabel
+                        : actions[i].label.isEmpty
+                            ? 'Continue'
+                            : actions[i].label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              : GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: busy || done ? null : () => onAct(actions[i]),
+                  child: Container(
+                    height: 48,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: P.tonal,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      actions[i].label.isEmpty ? 'Continue' : actions[i].label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: PT.label.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color:
+                            actions[i].label.toLowerCase().contains('deny') ||
+                                    actions[i]
+                                        .label
+                                        .toLowerCase()
+                                        .contains('delete')
+                                ? P.err
+                                : P.ink,
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    ],
   );
 }
 
@@ -192,7 +289,17 @@ class UiListView extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('•  ', style: PT.body.copyWith(color: P.inkFaint)),
+                Text(
+                    (item.status ?? '').toLowerCase().contains('done') ||
+                            (item.status ?? '').toLowerCase().contains('ok')
+                        ? '✓  '
+                        : '•  ',
+                    style: PT.body.copyWith(
+                        color:
+                            (item.status ?? '').toLowerCase().contains('fail')
+                                ? P.err
+                                : P.ok,
+                        fontWeight: FontWeight.w700)),
                 Expanded(
                   child: Text.rich(
                     TextSpan(
@@ -402,14 +509,8 @@ class _UiFormViewState extends State<UiFormView> {
   @override
   Widget build(BuildContext context) {
     final submitting = _state == _ActionState.submitting;
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: P.surface,
-        borderRadius: BorderRadius.circular(P.r16),
-        border: Border.all(color: P.border),
-      ),
+    return _cardShell(
+      padding: 14,
       child: Form(
         key: _formKey,
         child: Column(
@@ -429,13 +530,18 @@ class _UiFormViewState extends State<UiFormView> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: submitting ? null : _submit,
-                child: submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(widget.form.submit.label.isEmpty
+                style: FilledButton.styleFrom(
+                  backgroundColor: P.accent,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                  textStyle: PT.label
+                      .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                child: Text(submitting
+                    ? 'Working...'
+                    : widget.form.submit.label.isEmpty
                         ? 'Submit'
                         : widget.form.submit.label),
               ),
@@ -654,31 +760,17 @@ class _UiApprovalViewState extends State<UiApprovalView> {
   Widget build(BuildContext context) {
     final busy = _state == _ActionState.submitting;
     final done = _state == _ActionState.success;
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: P.surface,
-        borderRadius: BorderRadius.circular(P.r16),
-        border: Border.all(color: P.warn.withValues(alpha: 0.45)),
-      ),
+    return _cardShell(
+      accentBorder: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.warning_amber_rounded, size: 18, color: P.warn),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  widget.approval.title.isEmpty
-                      ? 'Approval needed'
-                      : widget.approval.title,
-                  style: PT.label
-                      .copyWith(fontWeight: FontWeight.w700, color: P.warn),
-                ),
-              ),
-            ],
+          Text(
+            widget.approval.title.isEmpty
+                ? 'Approval needed'
+                : widget.approval.title,
+            style: PT.label.copyWith(
+                color: P.accent, fontWeight: FontWeight.w800, fontSize: 15),
           ),
           const SizedBox(height: 8),
           ChatMarkdown(text: widget.approval.detail, textStyle: PT.body),
@@ -686,47 +778,25 @@ class _UiApprovalViewState extends State<UiApprovalView> {
               widget.approval.scopeHint!.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('scope: ${widget.approval.scopeHint}',
-                  style: PT.small.copyWith(color: P.inkFaint)),
+              child: Text(widget.approval.scopeHint!,
+                  style: PT.monoSm.copyWith(color: P.inkMuted)),
             ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: busy || done
-                      ? null
-                      : () => _decide(widget.approval.approve),
-                  child: busy
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(widget.approval.approve.label.isEmpty
-                          ? 'Approve'
-                          : widget.approval.approve.label),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed:
-                      busy || done ? null : () => _decide(widget.approval.deny),
-                  child: Text(widget.approval.deny.label.isEmpty
-                      ? 'Deny'
-                      : widget.approval.deny.label),
-                ),
-              ),
-            ],
+          const SizedBox(height: 14),
+          _actionRow(
+            [widget.approval.approve, widget.approval.deny],
+            busy: busy,
+            done: done,
+            busyLabel: 'Approving...',
+            onAct: _decide,
           ),
           if (_status != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: 10),
               child: Text(
                 _status!,
                 style: PT.small.copyWith(
                   color: _state == _ActionState.error ? P.err : P.ok,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -743,30 +813,62 @@ class UiTableView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _title(table.title),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            headingTextStyle: PT.small.copyWith(fontWeight: FontWeight.w700),
-            dataTextStyle: PT.small,
-            columns: [
-              for (final h in table.headers) DataColumn(label: Text(h)),
-            ],
-            rows: [
-              for (final r in table.rows)
-                DataRow(
-                  cells: [
-                    for (var i = 0; i < table.headers.length; i++)
-                      DataCell(Text(i < r.length ? r[i] : '')),
+    bool numeric(String v) =>
+        num.tryParse(v.replaceAll(RegExp(r'[$,%]'), '')) != null;
+    return _cardShell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _title(table.title),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: IntrinsicWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      for (var i = 0; i < table.headers.length; i++)
+                        Expanded(
+                          flex: i == 0 ? 2 : 1,
+                          child: Text(
+                            table.headers[i],
+                            textAlign:
+                                i == 0 ? TextAlign.left : TextAlign.right,
+                            style: PT.small.copyWith(
+                                color: P.inkMuted, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                    ],
+                  ),
+                  for (final r in table.rows) ...[
+                    Divider(height: 25, color: P.divider),
+                    Row(
+                      children: [
+                        for (var i = 0; i < table.headers.length; i++)
+                          Expanded(
+                            flex: i == 0 ? 2 : 1,
+                            child: Text(
+                              i < r.length ? r[i] : '',
+                              textAlign: i == 0 ||
+                                      !(i < r.length && numeric(r[i]))
+                                  ? (i == 0 ? TextAlign.left : TextAlign.right)
+                                  : TextAlign.right,
+                              style: i == 0
+                                  ? PT.label.copyWith(
+                                      fontSize: 15, fontWeight: FontWeight.w700)
+                                  : PT.body.copyWith(fontSize: 15),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -795,38 +897,32 @@ class UiMetricsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _title(metrics.title),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final m in metrics.items)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: P.surface,
-                  borderRadius: BorderRadius.circular(P.r12),
-                  border: Border.all(color: P.border),
+    return _cardShell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _title(metrics.title),
+          for (var i = 0; i < metrics.items.length; i++) ...[
+            if (i > 0) Divider(height: 25, color: P.divider),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(metrics.items[i].label,
+                      style: PT.small.copyWith(color: P.inkMuted)),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(m.value,
-                        style: PT.label.copyWith(fontWeight: FontWeight.w700)),
-                    Text(m.label, style: PT.small),
-                    if (m.delta != null)
-                      Text(m.delta!,
-                          style: PT.small.copyWith(color: P.inkFaint)),
-                  ],
-                ),
-              ),
+                Text(metrics.items[i].value,
+                    style: PT.label
+                        .copyWith(fontSize: 15, fontWeight: FontWeight.w700)),
+                if (metrics.items[i].delta != null) ...[
+                  const SizedBox(width: 8),
+                  Text(metrics.items[i].delta!,
+                      style: PT.small.copyWith(color: P.inkFaint)),
+                ],
+              ],
+            ),
           ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -838,48 +934,63 @@ class UiTaskListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    IconData iconFor(String state) {
-      switch (state) {
-        case 'done':
-          return Icons.check_box_rounded;
-        case 'failed':
-          return Icons.disabled_by_default_rounded;
-        case 'running':
-          return Icons.play_circle_outline_rounded;
-        case 'skipped':
-          return Icons.skip_next_rounded;
-        default:
-          return Icons.check_box_outline_blank_rounded;
-      }
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _title(taskList.title),
-        for (final t in taskList.items)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(
+    (String, Color) glyphFor(String state) => switch (state) {
+          'done' || 'completed' => ('✓', P.ok),
+          'failed' || 'error' => ('×', P.err),
+          'running' || 'in_progress' => ('●', P.accent),
+          'skipped' => ('–', P.inkFaint),
+          _ => ('○', P.inkFaint),
+        };
+    final done = taskList.items
+        .where((t) => t.state == 'done' || t.state == 'completed')
+        .length;
+    return _cardShell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _title(
+              taskList.title ?? '$done of ${taskList.items.length} steps done'),
+          for (var i = 0; i < taskList.items.length; i++) ...[
+            if (i > 0) Divider(height: 25, color: P.divider),
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(iconFor(t.state), size: 18, color: P.inkFaint),
-                const SizedBox(width: 8),
+                SizedBox(
+                  width: 24,
+                  child: Text(glyphFor(taskList.items[i].state).$1,
+                      style: TextStyle(
+                          color: glyphFor(taskList.items[i].state).$2,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700)),
+                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(t.label, style: PT.body),
-                      if (t.detail != null && t.detail!.isNotEmpty)
-                        Text(t.detail!,
-                            style: PT.small.copyWith(color: P.inkFaint)),
+                      Text(taskList.items[i].label,
+                          style: PT.label.copyWith(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: taskList.items[i].state == 'pending'
+                                  ? P.inkMuted
+                                  : P.ink)),
+                      if (taskList.items[i].detail != null &&
+                          taskList.items[i].detail!.isNotEmpty)
+                        Text(taskList.items[i].detail!,
+                            style: PT.small.copyWith(color: P.inkMuted)),
                     ],
                   ),
                 ),
+                if (taskList.items[i].state == 'running' ||
+                    taskList.items[i].state == 'in_progress')
+                  Text('Current',
+                      style: PT.small.copyWith(
+                          color: P.accent, fontWeight: FontWeight.w700)),
               ],
             ),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 }
@@ -900,7 +1011,10 @@ class UiProgressView extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Expanded(child: Text(progress.label, style: PT.label)),
+            Expanded(
+                child: Text(progress.label,
+                    style: PT.label
+                        .copyWith(fontSize: 15, fontWeight: FontWeight.w700))),
             Text(
                 total > 0
                     ? '${_fmtCount(done)} of ${_fmtCount(total)} · ${(pct * 100).round()}%'
@@ -908,8 +1022,16 @@ class UiProgressView extends StatelessWidget {
                 style: PT.small.copyWith(color: P.inkFaint)),
           ],
         ),
-        const SizedBox(height: 6),
-        LinearProgressIndicator(value: pct),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: pct,
+            minHeight: 6,
+            color: P.accent,
+            backgroundColor: P.tonal,
+          ),
+        ),
       ],
     );
   }
@@ -1196,37 +1318,39 @@ class UiChartView extends StatelessWidget {
       );
     }
     final first = chart.series.first;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _title(chart.title ?? '${chart.chartType} chart'),
-        SimpleChart(
-          type: chart.chartType,
-          labels: chart.labels,
-          values: first.values,
-          seriesName: first.name,
-        ),
-        for (final extra in chart.series.skip(1)) ...[
-          const SizedBox(height: 8),
-          Text(extra.name.isEmpty ? 'Series' : extra.name, style: PT.label),
-          for (var i = 0; i < chart.labels.length; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(child: Text(chart.labels[i], style: PT.small)),
-                  Text(
-                    i < extra.values.length
-                        ? SimpleChart.fmtNum(extra.values[i])
-                        : '—',
-                    style: PT.monoSm,
-                  ),
-                ],
+    return _cardShell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _title(chart.title ?? '${chart.chartType} chart'),
+          SimpleChart(
+            type: chart.chartType,
+            labels: chart.labels,
+            values: first.values,
+            seriesName: first.name,
+          ),
+          for (final extra in chart.series.skip(1)) ...[
+            const SizedBox(height: 8),
+            Text(extra.name.isEmpty ? 'Series' : extra.name, style: PT.label),
+            for (var i = 0; i < chart.labels.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(child: Text(chart.labels[i], style: PT.small)),
+                    Text(
+                      i < extra.values.length
+                          ? SimpleChart.fmtNum(extra.values[i])
+                          : '—',
+                      style: PT.monoSm,
+                    ),
+                  ],
+                ),
               ),
-            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -1342,140 +1466,171 @@ class _UiCardViewState extends State<UiCardView> {
     });
   }
 
-  (IconData, Color) get _glyph {
-    final status = (widget.card.status ?? '').toLowerCase();
-    if (status.contains('fail') ||
-        status.contains('error') ||
-        status.contains('denied') ||
-        status.contains('disconnected')) {
-      return (Icons.error_outline_rounded, P.err);
-    }
-    if (status.contains('warn') ||
-        status.contains('pending') ||
-        status.contains('waiting')) {
-      return (Icons.warning_amber_rounded, P.warn);
-    }
-    if (status.contains('ok') ||
-        status.contains('pass') ||
-        status.contains('connected') ||
-        status.contains('approved') ||
-        status.contains('done')) {
-      return (Icons.check_circle_outline_rounded, P.ok);
-    }
-    return switch (widget.card.type) {
-      'connector' => (Icons.cable_rounded, P.accent),
-      'self_check' => (Icons.fact_check_outlined, P.accent),
-      'evidence' => (Icons.menu_book_outlined, P.info),
-      'decision' => (Icons.gavel_rounded, P.warn),
-      'suggestion' => (Icons.lightbulb_outline_rounded, P.accent),
-      _ => (Icons.info_outline_rounded, P.accent),
-    };
-  }
-
-  IconData _rowIcon(String? status) {
-    final s = (status ?? '').toLowerCase();
-    if (s.contains('fail') || s.contains('error')) {
-      return Icons.cancel_outlined;
-    }
-    if (s.contains('warn') || s.contains('pending')) {
-      return Icons.warning_amber_rounded;
-    }
-    if (s.contains('ok') || s.contains('pass') || s.contains('done')) {
-      return Icons.check_circle_outline_rounded;
-    }
-    return Icons.circle_outlined;
-  }
-
   @override
   Widget build(BuildContext context) {
     final card = widget.card;
-    final (icon, color) = _glyph;
     final busy = _state == _ActionState.submitting;
     final done = _state == _ActionState.success;
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: P.surface,
-        borderRadius: BorderRadius.circular(P.r16),
-        border: Border.all(color: color.withValues(alpha: 0.45)),
-      ),
+    // Design shapes: connector (71) leads with an icon tile beside the
+    // title; self-check (70) and evidence (76) are plain cards with
+    // divided rows; decision (75) and suggestion (78) carry the purple
+    // outline. No kind eyebrow or status chip: the title is the card.
+    final accentBorder = card.type == 'decision' || card.type == 'suggestion';
+    return _cardShell(
+      accentBorder: accentBorder,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(icon, size: 18, color: color),
-              const SizedBox(width: 8),
-              Text(card.kindLabel.toUpperCase(),
-                  style: PT.overline.copyWith(color: color)),
-              if (card.status != null && card.status!.isNotEmpty) ...[
-                const SizedBox(width: 8),
+          if (card.type == 'connector')
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: P.tonal,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    card.title.isEmpty
+                        ? 'C'
+                        : card.title.characters.first.toUpperCase(),
+                    style: PT.cardTitle.copyWith(fontSize: 20),
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(card.status!,
-                      style: PT.meta,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (card.title.isNotEmpty)
+                        Text(card.title,
+                            style: PT.cardTitle.copyWith(fontSize: 17)),
+                      Text(
+                        card.status != null && card.status!.isNotEmpty
+                            ? card.status!
+                            : 'Connector',
+                        style: PT.small.copyWith(color: P.inkMuted),
+                      ),
+                    ],
+                  ),
                 ),
               ],
-            ],
-          ),
-          if (card.title.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            )
+          else if (card.title.isNotEmpty)
             Text(card.title,
-                style: PT.label.copyWith(fontWeight: FontWeight.w700)),
-          ],
+                style: PT.cardTitle.copyWith(fontSize: 17, height: 1.3)),
           if (card.body.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            ChatMarkdown(text: card.body, textStyle: PT.body),
+            const SizedBox(height: 8),
+            ChatMarkdown(
+                text: card.body,
+                textStyle: PT.body.copyWith(
+                    fontSize: 15, color: P.inkSecondary, height: 1.45)),
           ],
-          for (final row in card.rows)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(_rowIcon(row.status), size: 16, color: P.inkFaint),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(row.label, style: PT.body),
-                        if (row.detail != null && row.detail!.isNotEmpty)
-                          Text(row.detail!,
-                              style: PT.small.copyWith(color: P.inkFaint)),
-                      ],
-                    ),
-                  ),
-                  if (row.status != null && row.status!.isNotEmpty)
-                    Text(row.status!, style: PT.meta),
-                ],
-              ),
-            ),
+          for (var i = 0; i < card.rows.length; i++) ...[
+            if (i == 0)
+              const SizedBox(height: 12)
+            else
+              Divider(height: 25, color: P.divider),
+            _row(card.rows[i]),
+          ],
           if (card.actions.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final a in card.actions)
-                  FilledButton(
-                    onPressed: busy || done ? null : () => _act(a),
-                    child: Text(a.label.isEmpty ? 'Continue' : a.label),
-                  ),
-              ],
-            ),
+            const SizedBox(height: 16),
+            _actionRow(card.actions, busy: busy, done: done, onAct: _act),
           ],
           if (_status != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: 10),
               child: Text(_status!,
                   style: PT.small.copyWith(
-                      color: _state == _ActionState.error ? P.err : P.ok)),
+                      color: _state == _ActionState.error ? P.err : P.ok,
+                      fontWeight: FontWeight.w600)),
             ),
         ],
       ),
+    );
+  }
+
+  /// One card row in its design's shape: self-check rows lead with a
+  /// green tick, evidence rows lead with the purple source label,
+  /// decision rows keep label left and value right, suggestion rows
+  /// are the divided label/value pairs of design 78.
+  Widget _row(UiCardRow row) {
+    final card = widget.card;
+    final status = (row.status ?? '').toLowerCase();
+    final failed = status.contains('fail') || status.contains('error');
+    if (card.type == 'evidence') {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 92,
+            child: Text(row.label,
+                style: PT.label
+                    .copyWith(color: P.accent, fontWeight: FontWeight.w800)),
+          ),
+          Expanded(
+            child: Text(row.detail ?? row.status ?? '',
+                style: PT.body.copyWith(fontSize: 15)),
+          ),
+        ],
+      );
+    }
+    if (card.type == 'self_check') {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(failed ? '×  ' : '✓  ',
+              style: TextStyle(
+                  color: failed ? P.err : P.ok,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(row.label, style: PT.body.copyWith(fontSize: 15)),
+                if (row.detail != null && row.detail!.isNotEmpty)
+                  Text(row.detail!,
+                      style: PT.small.copyWith(color: P.inkMuted)),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(row.label,
+                  style: card.type == 'suggestion'
+                      ? PT.small.copyWith(color: P.inkMuted)
+                      : PT.label
+                          .copyWith(fontSize: 15, fontWeight: FontWeight.w700)),
+              if (row.detail != null && row.detail!.isNotEmpty)
+                Text(row.detail!, style: PT.small.copyWith(color: P.inkMuted)),
+            ],
+          ),
+        ),
+        if (row.status != null && row.status!.isNotEmpty)
+          Text(row.status!,
+              style: PT.label.copyWith(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: failed
+                    ? P.err
+                    : status.contains('free') ||
+                            status.contains('ok') ||
+                            status.contains('done')
+                        ? P.ok
+                        : P.inkMuted,
+              )),
+      ],
     );
   }
 }
