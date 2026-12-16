@@ -49,10 +49,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
   bool _sending = false;
 
   /// True once a live session's stream has ended (error or disconnect).
-  /// Drives the "Completed" panel: the browser session may
-  /// still be open server-side (there is no server-side stop endpoint —
-  /// only GET status, GET stream, POST input), so this panel offers
-  /// take-control or a plain disconnect of the local stream.
+  /// Drives the "Completed" panel: the browser session may still be
+  /// open server-side, so this panel offers take-control, stopping
+  /// the session server-side, or a plain disconnect of the stream.
   bool _sessionEnded = false;
 
   /// Latest browser narration for this session, polled every 2s.
@@ -188,8 +187,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
       setState(() {
         // A stream that was live and then ended leaves the session-end
         // panel: the browser session may still be open server-side, so
-        // the user can take control of it or just disconnect this view
-        // (no server-side stop endpoint exists).
+        // the user can take control of it, stop it server-side, or
+        // just disconnect this view.
         if ((s == BrowserStreamState.error ||
                 s == BrowserStreamState.disconnected) &&
             _streamState == BrowserStreamState.live) {
@@ -243,6 +242,24 @@ class _BrowserScreenState extends State<BrowserScreen> {
     setState(() => _sending = true);
     try {
       await widget.api.browserInput({'session': _session, ...body});
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  /// Stop the browser agent's session on the server, then drop the
+  /// local stream. Unlike Disconnect, this tears the session down.
+  Future<void> _stopSession() async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      await widget.api.browserStop(session: _session);
+      if (!mounted) return;
+      toast(context, 'Browser session stopped.');
+      await _disconnect();
+      _pollActivity();
     } catch (e) {
       if (mounted) toastError(context, e);
     } finally {
@@ -394,9 +411,16 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 ),
               ] else ...[
                 const SizedBox(height: 4),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TonalButton(label: 'Disconnect', onTap: _disconnect),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TonalButton(
+                      label: 'Stop session',
+                      onTap: _sending ? null : _stopSession,
+                    ),
+                    const SizedBox(width: 8),
+                    TonalButton(label: 'Disconnect', onTap: _disconnect),
+                  ],
                 ),
               ],
             ],
@@ -424,8 +448,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 Text(
                   'The stream ended, but the browser session may '
                   'still be open server-side. Take control to keep '
-                  'watching it, or disconnect, disconnecting only '
-                  'closes this view, not the session.',
+                  'watching it, stop it server-side, or disconnect, '
+                  'disconnecting only closes this view, not the session.',
                   style: PT.small.copyWith(color: P.inkSecondary),
                 ),
                 const SizedBox(height: 12),
@@ -433,6 +457,11 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   label: 'Take control of the browser',
                   icon: Icons.touch_app_rounded,
                   onTap: _connect,
+                ),
+                const SizedBox(height: 8),
+                TonalButton(
+                  label: 'Stop session',
+                  onTap: _sending ? null : _stopSession,
                 ),
                 const SizedBox(height: 4),
                 Center(

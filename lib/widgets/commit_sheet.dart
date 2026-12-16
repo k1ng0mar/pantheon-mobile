@@ -26,34 +26,24 @@ String commitRequestMessage(String message, List<String> keptFiles) {
 }
 
 /// Commit sheet over the file checkpoints: keep/revert per file, the
-/// diff when the transcript actually contains one for that file, a
+/// backend diff of each file against its checkpoint pre-image, a
 /// commit-message gate, then the request goes out as a chat message.
 Future<void> showCommitSheet(
   BuildContext context, {
   required PantheonApi api,
   required Future<void> Function(String message) onSendMessage,
-  List<String> transcriptTexts = const [],
 }) {
   return showPSheet<void>(
     context,
-    _CommitSheet(
-      api: api,
-      onSendMessage: onSendMessage,
-      transcriptTexts: transcriptTexts,
-    ),
+    _CommitSheet(api: api, onSendMessage: onSendMessage),
   );
 }
 
 class _CommitSheet extends StatefulWidget {
   final PantheonApi api;
   final Future<void> Function(String message) onSendMessage;
-  final List<String> transcriptTexts;
 
-  const _CommitSheet({
-    required this.api,
-    required this.onSendMessage,
-    required this.transcriptTexts,
-  });
+  const _CommitSheet({required this.api, required this.onSendMessage});
 
   @override
   State<_CommitSheet> createState() => _CommitSheetState();
@@ -65,6 +55,9 @@ class _CommitSheetState extends State<_CommitSheet> {
   final Set<String> _busy = {};
   bool _sending = false;
   String? _openDiff;
+
+  /// Backend diffs by `checkpointId:path`, fetched on first expand.
+  final Map<String, Future<CheckpointDiff>> _diffs = {};
 
   @override
   void initState() {
@@ -84,25 +77,9 @@ class _CommitSheetState extends State<_CommitSheet> {
     });
   }
 
-  /// A unified-diff chunk for [path] found in the transcript, if the
-  /// agent actually showed one. The checkpoints API carries no diff
-  /// text, so absence is stated, never filled in.
-  String? _diffFor(String path) {
-    final base = path.split('/').last;
-    for (final text in widget.transcriptTexts) {
-      if (!text.contains('@@') || !text.contains(base)) continue;
-      final lines = text.split('\n');
-      final start = lines
-          .indexWhere((l) => l.startsWith('diff --git') && l.contains(base));
-      if (start < 0) continue;
-      final chunk = <String>[];
-      for (var i = start; i < lines.length && chunk.length < 60; i++) {
-        if (i > start && lines[i].startsWith('diff --git')) break;
-        chunk.add(lines[i]);
-      }
-      if (chunk.isNotEmpty) return chunk.join('\n');
-    }
-    return null;
+  Future<CheckpointDiff> _diffFor(FileCheckpoint cp, CheckpointFile f) {
+    return _diffs.putIfAbsent(
+        '${cp.id}:${f.path}', () => widget.api.checkpointFileDiff(cp.id, f.path));
   }
 
   Future<void> _keep(FileCheckpoint cp, CheckpointFile f) async {
@@ -274,7 +251,6 @@ class _CommitSheetState extends State<_CommitSheet> {
   Widget _fileRow(FileCheckpoint cp, CheckpointFile f) {
     final key = '${cp.id}:${f.path}';
     final busy = _busy.contains(key);
-    final diff = _diffFor(f.path);
     final open = _openDiff == key;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -340,27 +316,46 @@ class _CommitSheetState extends State<_CommitSheet> {
             ),
             if (open) ...[
               const SizedBox(height: 8),
-              if (diff != null)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: P.tonal,
-                    borderRadius: BorderRadius.circular(P.r8),
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Text(diff, style: PT.monoSm),
-                  ),
-                )
-              else
-                Text(
-                  'The server does not expose diff text for '
-                  'checkpoint files, and this chat has not shown one '
-                  'for this file. Ask the agent to show the git diff '
-                  'before approving the commit.',
-                  style: PT.small.copyWith(color: P.inkSecondary),
-                ),
+              FutureBuilder<CheckpointDiff>(
+                future: _diffFor(cp, f),
+                builder: (context, snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return Text('Loading diff...', style: PT.small);
+                  }
+                  if (snap.hasError) {
+                    return Text('Could not load the diff: ${snap.error}',
+                        style: PT.small.copyWith(color: P.err));
+                  }
+                  final d = snap.data!;
+                  if (d.binary) {
+                    return Text(
+                      'Binary file, no text diff. Reverting restores '
+                      'the checkpoint copy.',
+                      style: PT.small.copyWith(color: P.inkSecondary),
+                    );
+                  }
+                  if (d.diff.isEmpty) {
+                    return Text(
+                      d.currentExists
+                          ? 'No changes since the checkpoint.'
+                          : 'The file no longer exists.',
+                      style: PT.small.copyWith(color: P.inkSecondary),
+                    );
+                  }
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: P.tonal,
+                      borderRadius: BorderRadius.circular(P.r8),
+                    ),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Text(d.diff, style: PT.monoSm),
+                    ),
+                  );
+                },
+              ),
             ],
           ],
         ),

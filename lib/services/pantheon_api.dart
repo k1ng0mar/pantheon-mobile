@@ -932,6 +932,22 @@ class PantheonApi {
     }
   }
 
+  /// Edit a parked call's arguments before deciding. The backend
+  /// canonicalises and re-classifies the edited args and refuses
+  /// policy-denied calls; saving does not grant. Returns the new
+  /// approval id and the capabilities the edited call requires.
+  Future<({String id, List<String> capabilities})> editApproval(
+      String id, String args) async {
+    final j = await _post(
+        '/api/approvals/${Uri.encodeComponent(id)}/edit', {'args': args});
+    return (
+      id: j['id']?.toString() ?? '',
+      capabilities: [
+        for (final c in (j['capabilities'] as List?) ?? []) c.toString()
+      ],
+    );
+  }
+
   /// Standing ("always") grants: `GET /api/approvals/grants`.
   /// Throws [PantheonStaleBackendException] on dashboards that predate
   /// approval tiers.
@@ -1048,6 +1064,19 @@ class PantheonApi {
   /// Cooperatively interrupt the running turn, if any.
   Future<void> cancelRun(String id) async {
     await _post('/api/runs/${Uri.encodeComponent(id)}/cancel');
+  }
+
+  /// Cooperative pause: the turn parks at its next boundary.
+  /// Returns the run status (`paused`, or `running` while the pause
+  /// is still landing at a boundary).
+  Future<String> pauseRun(String id) async {
+    final j = await _post('/api/runs/${Uri.encodeComponent(id)}/pause');
+    return j['status']?.toString() ?? '';
+  }
+
+  /// Resume a paused run; the backend spawns the resume turn.
+  Future<void> resumeRun(String id) async {
+    await _post('/api/runs/${Uri.encodeComponent(id)}/resume');
   }
 
   /// Hard-stop the running turn: force-terminates the turn process
@@ -1888,6 +1917,15 @@ class PantheonApi {
     await _post('/api/browser/input', body);
   }
 
+  /// Stop the browser agent's session server-side
+  /// (`POST /api/browser/stop`), unlike disconnecting the stream,
+  /// which only closes the local view.
+  Future<void> browserStop({String? session}) async {
+    await _post('/api/browser/stop', {
+      if (session != null && session.isNotEmpty) 'session': session,
+    });
+  }
+
   // ------------------------------------------------------------------
   // OAuth connectors: local-first token status (`GET /api/oauth/status`).
   // The OAuth dance itself stays on the host (`pantheon oauth login
@@ -2253,6 +2291,13 @@ class PantheonApi {
       for (final c in list)
         if (c is Map) FileCheckpoint.fromJson(c.cast<String, dynamic>()),
     ];
+  }
+
+  /// Unified diff of one checkpoint file against its current state.
+  Future<CheckpointDiff> checkpointFileDiff(String id, String path) async {
+    final j = await _get(
+        '/api/checkpoints/${Uri.encodeComponent(id)}/diff', {'path': path});
+    return CheckpointDiff.fromJson(j);
   }
 
   Future<void> keepCheckpointFile(String id, String path) async {

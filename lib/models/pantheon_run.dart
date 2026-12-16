@@ -80,12 +80,11 @@ class TranscriptItem {
   final int? uiRevision;
   final UiDocument? uiDocument;
 
-  /// Provenance, when the backend stamps it on the row
-  /// (`provenance: {source, origin, trust}` or a bare `trust` /
-  /// `suspicious` flag). The dashboard does not emit this on
-  /// transcript rows today, so these stay null and no flag renders;
-  /// the parser is ready the moment it does, and the chat flags
-  /// untrusted/suspicious output instead of presenting it clean.
+  /// Provenance the backend stamps on the row
+  /// (`provenance: {source, origin, trust, origin_seq, suspicious}`).
+  /// The chat flags untrusted/suspicious output with its source
+  /// instead of presenting it clean; legacy rows without the stamp
+  /// stay null and render no flag.
   final String? provenanceSource;
   final String? provenanceTrust;
   final bool suspicious;

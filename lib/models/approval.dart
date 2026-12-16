@@ -13,6 +13,11 @@ class Approval {
   /// plain Grant/Deny fallback.
   final List<String> availableTiers;
 
+  /// True only when the backend says the shown args are the real
+  /// bytes (nothing redacted), so they can be edited safely. Absent
+  /// on older backends means not editable.
+  final bool editable;
+
   Approval({
     required this.id,
     required this.runId,
@@ -22,6 +27,7 @@ class Approval {
     this.tool,
     this.args,
     this.availableTiers = const [],
+    this.editable = false,
   });
 
   factory Approval.fromJson(Map<String, dynamic> j) => Approval(
@@ -33,6 +39,7 @@ class Approval {
         tool: j['tool'] as String?,
         args: j['args'] as String?,
         availableTiers: _parseTiers(j['available_tiers']),
+        editable: j['editable'] == true,
       );
 
   /// Only tiers the backend actually offered survive; order is kept as

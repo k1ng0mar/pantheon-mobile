@@ -9,6 +9,7 @@ import '../services/pantheon_api.dart';
 import '../theme.dart';
 import '../widgets/approval_actions.dart';
 import '../widgets/approval_detail.dart';
+import '../widgets/approval_edit_sheet.dart';
 import '../widgets/buttons.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
@@ -673,13 +674,27 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                   ),
                 if (!busy) ...[
                   const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () => _later(a),
-                      child: Text('Later',
-                          style: PT.label.copyWith(color: P.inkMuted)),
-                    ),
+                  Row(
+                    children: [
+                      if (a.editable)
+                        TextButton.icon(
+                          onPressed: () async {
+                            final landed = await showApprovalEditSheet(
+                              context,
+                              api: widget.api,
+                              approval: a,
+                            );
+                            if (landed && mounted) _load();
+                          },
+                          icon: const Icon(Icons.edit_rounded, size: 16),
+                          label: const Text('Edit args'),
+                        ),
+                      TextButton(
+                        onPressed: () => _later(a),
+                        child: Text('Later',
+                            style: PT.label.copyWith(color: P.inkMuted)),
+                      ),
+                    ],
                   ),
                 ],
               ],

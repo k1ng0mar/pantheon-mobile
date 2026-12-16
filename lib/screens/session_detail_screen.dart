@@ -25,6 +25,7 @@ import '../theme.dart';
 import '../widgets/active_profile_avatar.dart';
 import '../widgets/approval_actions.dart';
 import '../widgets/approval_detail.dart';
+import '../widgets/approval_edit_sheet.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chat_markdown.dart';
 import '../widgets/commit_sheet.dart';
@@ -576,7 +577,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       context,
       api: widget.api,
       onSendMessage: _sendPlain,
-      transcriptTexts: [for (final m in _messages) m.content],
     );
   }
 
@@ -954,6 +954,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 onTap: () => Navigator.pop(context, 'stop'),
               ),
               const SizedBox(height: 12),
+              TonalButton(
+                label: 'Pause at next step',
+                onTap: () => Navigator.pop(context, 'pause'),
+              ),
+              const SizedBox(height: 12),
               Opacity(
                 opacity: canQueue ? 1 : 0.4,
                 child: TonalButton(
@@ -990,6 +995,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     switch (choice) {
       case 'stop':
         await _hardStopTurn();
+      case 'pause':
+        await _pauseRun();
       case 'queue':
       case 'steer':
         await _queueOrSteer(choice == 'steer', messageText, ids);
@@ -1118,6 +1125,31 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       await widget.api.cancelRun(widget.runId);
       if (!mounted) return;
       toast(context, 'Stopping...');
+      await _pollOnce();
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  Future<void> _pauseRun() async {
+    try {
+      final status = await widget.api.pauseRun(widget.runId);
+      if (!mounted) return;
+      toast(context,
+          status == 'paused' ? 'Paused.' : 'Pausing at the next step...');
+      _ensurePolling();
+      await _pollOnce();
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    }
+  }
+
+  Future<void> _resumeRun() async {
+    try {
+      await widget.api.resumeRun(widget.runId);
+      if (!mounted) return;
+      toast(context, 'Resuming...');
+      _ensurePolling();
       await _pollOnce();
     } catch (e) {
       if (mounted) toastError(context, e);
@@ -2059,6 +2091,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 total: run.pendingInput.length),
           if (run != null && run.status == 'awaiting_approval')
             _approvalBanner(),
+          if (run != null && run.status == 'paused') _pausedBanner(),
           if (run != null && run.queuedMessages.isNotEmpty)
             _queueSection(run.queuedMessages),
           if (run != null && run.status == 'failed') _failedTurnBanner(),
@@ -2262,11 +2295,20 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
               overflow: TextOverflow.ellipsis,
             ),
           ],
-          if (live)
+          if (_run?.status == 'paused')
+            Wrap(
+              spacing: 16,
+              children: [
+                _failedAction('Resume', _resumeRun),
+                _failedAction('All steps', _openTodosSheet),
+              ],
+            )
+          else if (live)
             Wrap(
               spacing: 16,
               children: [
                 _failedAction('Steer', _steerPlan),
+                _failedAction('Pause', _pauseRun),
                 _failedAction('Stop plan', _stopTurn),
                 _failedAction('All steps', _openTodosSheet),
               ],
@@ -2577,6 +2619,30 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   }
 
   /// Inline grant/deny for approvals parked on this run.
+  /// Paused run: parked at a turn boundary, resume is explicit.
+  Widget _pausedBanner() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: P.surface,
+        borderRadius: BorderRadius.circular(P.r16),
+        border: Border.all(color: P.warn.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.pause_circle_rounded, size: 18, color: P.warn),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('Paused. The agent is parked where it stopped.',
+                style: PT.label.copyWith(color: P.warn)),
+          ),
+          TextButton(onPressed: _resumeRun, child: const Text('Resume')),
+        ],
+      ),
+    );
+  }
+
   Widget _approvalBanner() {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -2640,6 +2706,25 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           onDeny: () => _decideApproval(a, false),
           onGrant: (mode) => _decideApproval(a, true, mode: mode),
         ),
+        if (a.editable)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () async {
+                final landed = await showApprovalEditSheet(
+                  context,
+                  api: widget.api,
+                  approval: a,
+                );
+                if (landed && mounted) {
+                  await _refreshRunApprovals();
+                  await _load();
+                }
+              },
+              icon: const Icon(Icons.edit_rounded, size: 16),
+              label: const Text('Edit args'),
+            ),
+          ),
       ],
     );
   }

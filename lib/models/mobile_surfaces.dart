@@ -439,6 +439,35 @@ class FileCheckpoint {
   int get unreviewed => files.where((f) => !f.kept).length;
 }
 
+/// One file's checkpoint diff from
+/// `GET /api/checkpoints/:id/diff?path=`: pre-image against current.
+class CheckpointDiff {
+  final String path;
+  final bool existed;
+  final bool currentExists;
+  final bool binary;
+  final bool truncated;
+  final String diff;
+
+  const CheckpointDiff({
+    required this.path,
+    required this.existed,
+    required this.currentExists,
+    required this.binary,
+    required this.truncated,
+    required this.diff,
+  });
+
+  factory CheckpointDiff.fromJson(Map<String, dynamic> j) => CheckpointDiff(
+        path: j['path']?.toString() ?? '',
+        existed: j['existed'] == true,
+        currentExists: j['current_exists'] == true,
+        binary: j['binary'] == true,
+        truncated: j['truncated'] == true,
+        diff: j['diff']?.toString() ?? '',
+      );
+}
+
 /// `GET /api/memory/graph`: nodes, and edges that only ever state a
 /// shared fact about the two records.
 class MemoryGraph {
