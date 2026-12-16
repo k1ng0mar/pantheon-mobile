@@ -300,14 +300,18 @@ void main() {
       home: PrivacyScreen(api: api),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Until deleted'), findsWidgets);
-    // Calendar retention -> 90 days (first 90 days chip).
-    await tester.tap(find.text('90 days').first);
+    await tester.scrollUntilVisible(find.text('Until deleted'), 200);
     await tester.pumpAndSettle();
-    expect(api.lastRetention, '90_days');
+    expect(find.text('Until deleted'), findsWidgets);
+    // Retention -> 7 days.
+    await tester.scrollUntilVisible(find.text('7 days'), 100);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('7 days'));
+    await tester.pumpAndSettle();
+    expect(api.lastRetention, '7_days');
     // Location precision Off goes through the delete confirm.
     final offSegments = find.text('Off');
-    await tester.ensureVisible(offSegments.first);
+    await tester.scrollUntilVisible(offSegments.first, -200);
     await tester.pumpAndSettle();
     await tester.tap(offSegments.first);
     await tester.pumpAndSettle();

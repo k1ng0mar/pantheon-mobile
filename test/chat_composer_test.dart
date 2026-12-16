@@ -119,7 +119,7 @@ void main() {
     await tester.pumpWidget(_harness(agentName: longName));
     await tester.pumpAndSettle();
 
-    final hintFinder = find.text('Message $longName...');
+    final hintFinder = find.text('Message $longName…');
     expect(hintFinder, findsOneWidget);
     final hint = tester.widget<Text>(hintFinder);
     expect(hint.maxLines, 1);

@@ -123,8 +123,8 @@ void main() {
           body: LoadOlderPill(hidden: 42, onTap: () => taps++),
         ),
       ));
-      expect(find.text('Load older messages (42)'), findsOneWidget);
-      await tester.tap(find.text('Load older messages (42)'));
+      expect(find.text('Load older messages, 42 above'), findsOneWidget);
+      await tester.tap(find.text('Load older messages, 42 above'));
       expect(taps, 1);
     });
   });

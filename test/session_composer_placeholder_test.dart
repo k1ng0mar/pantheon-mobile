@@ -41,7 +41,7 @@ void main() {
     await tester.pumpWidget(_composerHarness(_longName));
     await tester.pumpAndSettle();
 
-    final hintFinder = find.text('Message $_longName...');
+    final hintFinder = find.text('Message $_longName…');
     expect(hintFinder, findsOneWidget);
 
     final hint = tester.widget<Text>(hintFinder);

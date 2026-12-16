@@ -275,7 +275,12 @@ void main() {
       var done = false;
       await _pump(
           tester, OnboardingScreen(api: _FakeApi(), onDone: () => done = true));
-      for (final title in ['Photos', 'Calendar', 'Health', 'Location']) {
+      for (final title in [
+        'Photos and files',
+        'Calendar and contacts',
+        'Health',
+        'Location'
+      ]) {
         await tester.scrollUntilVisible(find.text(title), 200);
         expect(find.text(title), findsOneWidget);
       }
