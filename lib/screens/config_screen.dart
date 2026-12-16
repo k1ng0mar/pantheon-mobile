@@ -134,6 +134,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
           );
         }
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (snap.data != null)
               Padding(
@@ -251,10 +252,26 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 children: [
                   Text(f.path,
                       style: PT.mono.copyWith(fontSize: 12, color: P.ink)),
+                  if (f.description != null) ...[
+                    const SizedBox(height: 2),
+                    Text(f.description!, style: PT.faint),
+                  ],
                   const SizedBox(height: 2),
                   Row(
                     children: [
                       PillChip(label: f.type, selected: false),
+                      const SizedBox(width: 6),
+                      PillChip(
+                          label: f.set ? 'set' : 'default', selected: f.set),
+                      if (f.defaultValue != null) ...[
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text('default: ${f.defaultValue}',
+                              style: PT.faint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
                       if (f.enumValues != null) ...[
                         const SizedBox(width: 6),
                         Expanded(

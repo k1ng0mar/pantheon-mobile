@@ -36,15 +36,28 @@ class ConfigField {
   final String path;
   final String type;
   final dynamic value;
+  final dynamic defaultValue;
+  final String? description;
+  final bool set;
   final List<String>? enumValues;
 
-  ConfigField(
-      {required this.path, required this.type, this.value, this.enumValues});
+  ConfigField({
+    required this.path,
+    required this.type,
+    this.value,
+    this.defaultValue,
+    this.description,
+    this.set = false,
+    this.enumValues,
+  });
 
   factory ConfigField.fromJson(Map<String, dynamic> j) => ConfigField(
         path: j['path'] as String? ?? '',
         type: j['type'] as String? ?? 'unknown',
         value: j['value'],
+        defaultValue: j['default'],
+        description: j['description'] as String?,
+        set: j['set'] == true,
         enumValues: (j['enum'] as List?)?.map((e) => e.toString()).toList(),
       );
 }

@@ -140,7 +140,17 @@ class _DesktopScreenState extends State<DesktopScreen> {
       await client.connect();
     } catch (e) {
       if (!mounted) return;
-      toastError(context, e);
+      // The raw WebSocketException carries a misleading :0 port and no
+      // server reason. Name the likely gate instead.
+      final code = RegExp(r'HTTP status code: (\d+)').firstMatch('$e');
+      toastError(
+        context,
+        code == null
+            ? 'Couldn\'t reach the desktop stream. Check the connection and retry.'
+            : 'Desktop stream refused (HTTP ${code.group(1)}). '
+                'The driver may need approval on the host: '
+                'pantheon mcp approve cua-driver',
+      );
       await _disconnect();
       if (mounted) setState(() {});
     }

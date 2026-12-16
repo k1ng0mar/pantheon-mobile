@@ -184,7 +184,7 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
                     for (final f in _filters)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: SegTab(
+                        child: PillChip(
                           label: f,
                           selected: _filter == f,
                           onTap: () => setState(() => _filter = f),
