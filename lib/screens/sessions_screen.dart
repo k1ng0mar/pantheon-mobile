@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/pantheon_api.dart';
+import '../services/error_messages.dart';
+import '../services/profile_scope.dart';
+import '../widgets/profile_scope_chip.dart';
 import '../theme.dart';
+import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/export_sheet.dart';
 import '../widgets/forms.dart';
@@ -30,6 +34,9 @@ class SessionsScreen extends StatefulWidget {
 class _SessionsScreenState extends State<SessionsScreen> {
   final _search = TextEditingController();
   String? _statusFilter;
+  String? _profileFilter;
+  String _sort = 'newest';
+  List<String> _profiles = [];
   Future<List<PantheonRun>>? _future;
 
   /// Active agent/profile name for the pinned home row; 'Pantheon'
@@ -47,6 +54,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
   @override
   void initState() {
     super.initState();
+    ProfileScope.instance.load();
+    ProfileScope.instance.scope.addListener(_load);
     _load();
     _resolveAgentName();
   }
@@ -57,14 +66,16 @@ class _SessionsScreenState extends State<SessionsScreen> {
       final doc = await widget.api.getConfig();
       final name = doc.activeAgent;
       if (!mounted) return;
-      if (name != null && name.isNotEmpty) {
-        setState(() => _agentName = name);
-      }
+      setState(() {
+        if (name != null && name.isNotEmpty) _agentName = name;
+        _profiles = doc.agents.keys.toList()..sort();
+      });
     } catch (_) {}
   }
 
   @override
   void dispose() {
+    ProfileScope.instance.scope.removeListener(_load);
     _search.dispose();
     super.dispose();
   }
@@ -74,6 +85,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
       _future = widget.api.runs(
         q: _search.text.trim().isEmpty ? null : _search.text.trim(),
         status: _statusFilter,
+        agent: ProfileScope.instance.scope.value,
       );
     });
   }
@@ -91,20 +103,23 @@ class _SessionsScreenState extends State<SessionsScreen> {
       appBar: AppBar(
         title: const Text('Sessions'),
         actions: [
+          ProfileScopeChip(api: widget.api),
+          IconButton(
+            icon: Icon(
+                _sort != 'newest'
+                    ? Icons.filter_alt_rounded
+                    : Icons.filter_alt_outlined,
+                color: _sort != 'newest' ? P.accent : P.inkSecondary,
+                weight: 1.6),
+            tooltip: 'Filter sessions',
+            onPressed: _openFilterSheet,
+          ),
           IconButton(
             icon:
                 Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
             onPressed: _load,
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newChat,
-        backgroundColor: P.accentDeep,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded, weight: 2),
-        label: const Text('New chat',
-            style: TextStyle(fontWeight: FontWeight.w600)),
       ),
       body: Column(
         children: [
@@ -218,11 +233,23 @@ class _SessionsScreenState extends State<SessionsScreen> {
   /// (the backend's permanent `home` session) stay above everything:
   /// hoisted under their own header, outside the day grouping, so new
   /// sessions arriving never push them out of view.
-  Widget _groupedList(List<PantheonRun> sessions) {
-    final pinned = sessions.where((s) => s.pinned).toList()
-      ..sort((a, b) => _recency(b).compareTo(_recency(a)));
-    final rest = sessions.where((s) => !s.pinned).toList()
-      ..sort((a, b) => _recency(b).compareTo(_recency(a)));
+  Widget _groupedList(List<PantheonRun> all) {
+    final sessions = _profileFilter == null
+        ? all
+        : all
+            .where((s) => _profileFilter == '__default__'
+                ? (s.agent == null || s.agent!.isEmpty)
+                : s.agent == _profileFilter)
+            .toList();
+    int cmp(PantheonRun a, PantheonRun b) => switch (_sort) {
+          'oldest' => _recency(a).compareTo(_recency(b)),
+          'title' => a.displayTitle
+              .toLowerCase()
+              .compareTo(b.displayTitle.toLowerCase()),
+          _ => _recency(b).compareTo(_recency(a)),
+        };
+    final pinned = sessions.where((s) => s.pinned).toList()..sort(cmp);
+    final rest = sessions.where((s) => !s.pinned).toList()..sort(cmp);
     final items = <Widget>[];
     var index = 0;
     if (pinned.isNotEmpty) {
@@ -253,7 +280,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
       items.add(StaggerItem(index: index++, child: _sessionRow(s)));
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 120),
       children: items,
     );
   }
@@ -268,9 +295,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
     // keep the badge.
     final isHome = s.id == 'home';
     final title = isHome ? _agentName : s.displayTitle;
-    final subtitle = (s.lastActivity?.isNotEmpty ?? false)
-        ? s.lastActivity!
-        : '${s.turns} turns · ${s.toolCalls} tool calls';
+    final subtitle = _humanActivity(s);
     return InkWell(
       onTap: () => Navigator.of(context).push(buildDetailRoute(
           SessionDetailScreen(
@@ -285,17 +310,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
           children: [
             Stack(
               children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: P.accentSoft,
-                    border: Border.all(color: P.borderStrong),
-                  ),
-                  child: Icon(Icons.hub_outlined,
-                      color: P.accent, size: 26, weight: 1.6),
-                ),
+                _sessionAvatar(s, isHome),
                 if (live)
                   const Positioned(
                     right: 2,
@@ -338,6 +353,121 @@ class _SessionsScreenState extends State<SessionsScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  String _humanActivity(PantheonRun s) {
+    final raw = s.lastActivity?.trim() ?? '';
+    if (raw.isEmpty) {
+      return '${s.turns} turns · ${s.toolCalls} tool calls';
+    }
+    if (raw.startsWith('Failed')) {
+      return describeError(raw).title;
+    }
+    return raw;
+  }
+
+  /// Avatar by session kind: home, team, failed, awaiting, profile
+  /// initial, else a plain chat glyph. Colour follows status.
+  Widget _sessionAvatar(PantheonRun s, bool isHome) {
+    final (icon, color, bg) = switch (s.status) {
+      'failed' => (
+          Icons.error_outline_rounded,
+          P.err,
+          P.err.withValues(alpha: 0.1)
+        ),
+      'awaiting_approval' => (
+          Icons.hourglass_top_rounded,
+          P.warn,
+          P.warn.withValues(alpha: 0.12)
+        ),
+      'running' => (Icons.bolt_rounded, P.accent, P.accentSoft),
+      _ when isHome => (Icons.home_rounded, P.accent, P.accentSoft),
+      _ when s.id.startsWith('sw_') || s.displayTitle == 'Team session' => (
+          Icons.groups_outlined,
+          P.accent,
+          P.accentSoft
+        ),
+      _ => (Icons.forum_outlined, P.inkSecondary, P.tonal),
+    };
+    final initial = (s.agent != null && s.agent!.isNotEmpty)
+        ? s.agent![0].toUpperCase()
+        : null;
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: bg,
+        border: Border.all(color: P.borderStrong),
+      ),
+      child: initial != null && s.status == 'completed'
+          ? Center(
+              child: Text(initial,
+                  style: PT.label
+                      .copyWith(color: P.accent, fontSize: 18, height: 1.2)))
+          : Icon(icon, color: color, size: 24, weight: 1.6),
+    );
+  }
+
+  Future<void> _openFilterSheet() async {
+    await showPSheet<void>(
+      context,
+      StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetHandle(),
+                const SizedBox(height: 12),
+                Text('Filter sessions', style: PT.sectionTitle),
+                const SizedBox(height: 16),
+                Text('Profile', style: PT.label),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  PillChip(
+                      label: 'All',
+                      selected: ProfileScope.instance.scope.value == null,
+                      onTap: () =>
+                          setSheet(() => ProfileScope.instance.set(null))),
+                  PillChip(
+                      label: 'Default',
+                      selected:
+                          ProfileScope.instance.scope.value == '__default__',
+                      onTap: () => setSheet(
+                          () => ProfileScope.instance.set('__default__'))),
+                  for (final name in _profiles)
+                    PillChip(
+                        label: name,
+                        selected: ProfileScope.instance.scope.value == name,
+                        onTap: () =>
+                            setSheet(() => ProfileScope.instance.set(name))),
+                ]),
+                const SizedBox(height: 16),
+                Text('Sort', style: PT.label),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (value, label) in [
+                    ('newest', 'Newest first'),
+                    ('oldest', 'Oldest first'),
+                    ('title', 'Title A to Z'),
+                  ])
+                    PillChip(
+                        label: label,
+                        selected: _sort == value,
+                        onTap: () =>
+                            setSheet(() => setState(() => _sort = value))),
+                ]),
+                const SizedBox(height: 20),
+                GradientButton(label: 'Done', onTap: () => Navigator.pop(ctx)),
+              ],
+            ),
+          ),
         ),
       ),
     );

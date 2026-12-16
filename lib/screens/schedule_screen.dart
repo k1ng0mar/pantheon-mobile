@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/pantheon_api.dart';
+import '../services/profile_scope.dart';
+import '../widgets/profile_scope_chip.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
@@ -29,8 +31,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   @override
   void initState() {
     super.initState();
+    ProfileScope.instance.load();
+    ProfileScope.instance.scope.addListener(_onScope);
     _loadJobs();
     _loadTemplates();
+  }
+
+  void _onScope() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    ProfileScope.instance.scope.removeListener(_onScope);
+    super.dispose();
   }
 
   void _loadJobs() {
@@ -125,6 +139,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       appBar: AppBar(
         title: const Text('Tasks'),
         actions: [
+          ProfileScopeChip(api: widget.api),
           IconButton(
             icon:
                 Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
@@ -202,7 +217,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             onCta: _loadJobs,
           );
         }
-        final jobs = snap.data!;
+        final jobs = snap.data!
+            .where((j) => ProfileScope.instance.includes(j.agent))
+            .toList();
         if (jobs.isEmpty) {
           return const EmptyState(
             icon: Icons.schedule_outlined,
@@ -215,7 +232,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           color: P.accent,
           backgroundColor: P.surface,
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
             itemCount: jobs.length,
             itemBuilder: (context, i) =>
                 StaggerItem(index: i, child: _jobCard(jobs[i])),
@@ -232,7 +249,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       if (j.model != null) '${j.model}',
       if (j.lastRunMs != null) 'last run ${timeAgo(j.lastRunMs!)}',
       if (j.nextFireMs != null && !j.paused)
-        'next ${timeAgo(j.nextFireMs!, future: true)}${j.kind.type == 'cron' ? ' (server time)' : ''}',
+        'next ${timeAgo(j.nextFireMs!, future: true)}',
     ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -682,6 +699,42 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     );
   }
 
+  /// '0 7 * * *' -> 'Daily at 7:00am'; weekly/monthly basics,
+  /// anything else falls back to a plain schedule label.
+  String _humanSchedule(String type, String detail) {
+    if (type == 'every') return 'Every $detail';
+    if (type != 'cron') return detail.isEmpty ? type : detail;
+    final f = detail.trim().split(RegExp(r'\s+'));
+    if (f.length != 5) return 'Scheduled';
+    final minute = int.tryParse(f[0]);
+    final hour = int.tryParse(f[1]);
+    if (minute == null || hour == null) {
+      if (f[0] == '0' && f[1].startsWith('*/')) {
+        return 'Every ${f[1].substring(2)} hours';
+      }
+      return 'Scheduled';
+    }
+    final h12 = hour % 12 == 0 ? 12 : hour % 12;
+    final ampm = hour < 12 ? 'am' : 'pm';
+    final time = '$h12:${minute.toString().padLeft(2, '0')}$ampm';
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    if (f[2] == '*' && f[3] == '*' && f[4] == '*') return 'Daily at $time';
+    if (f[2] == '*' && f[3] == '*') {
+      final d = int.tryParse(f[4]);
+      if (d != null && d >= 0 && d <= 7) {
+        return '${days[d % 7]}s at $time';
+      }
+    }
+    if (f[3] == '*' && f[4] == '*') return 'Monthly on day ${f[2]} at $time';
+    return 'Scheduled at $time';
+  }
+
+  String _readableName(String slug) {
+    final words = slug.replaceAll(RegExp(r'[-_]+'), ' ').trim();
+    if (words.isEmpty) return slug;
+    return words[0].toUpperCase() + words.substring(1);
+  }
+
   // -------------------------------------------------------- templates ---
 
   Widget _templatesList() {
@@ -713,7 +766,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           color: P.accent,
           backgroundColor: P.surface,
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
             itemCount: templates.length,
             itemBuilder: (context, i) =>
                 StaggerItem(index: i, child: _templateCard(templates[i])),
@@ -733,19 +786,21 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text(t.name,
-                      style: PT.mono.copyWith(color: P.ink, fontSize: 13)),
+                  child: Text(_readableName(t.name),
+                      style: PT.rowTitle.copyWith(fontSize: 15)),
                 ),
                 PillChip(
-                    label: t.scheduleType == 'cron'
-                        ? '${t.scheduleType} · ${t.scheduleDetail} · server time'
-                        : '${t.scheduleType} · ${t.scheduleDetail}',
+                    label: _humanSchedule(t.scheduleType, t.scheduleDetail),
                     selected: false),
               ],
             ),
             if (t.description != null && t.description!.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(t.description!, style: PT.meta),
+              Text(
+                  t.description!.replaceAllMapped(
+                      RegExp(r'\{\{\s*([A-Za-z0-9_-]+)\s*\}\}'),
+                      (m) => _readableName(m.group(1)!)),
+                  style: PT.meta),
             ],
             if (t.vars.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -763,9 +818,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           ),
                           child: Text(
                             v.defaultValue != null
-                                ? '${v.name} = ${v.defaultValue}'
-                                : v.name,
-                            style: PT.monoSm,
+                                ? '${_readableName(v.name)}: ${v.defaultValue}'
+                                : _readableName(v.name),
+                            style:
+                                PT.label.copyWith(fontSize: 12, height: 1.25),
                           ),
                         ))
                     .toList(),

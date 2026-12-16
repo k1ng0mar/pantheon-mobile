@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../services/app_preferences.dart';
 import '../services/notification_service.dart';
 import '../services/pantheon_api.dart';
+import '../services/profile_scope.dart';
 import '../theme.dart';
 import '../widgets/approval_actions.dart';
 import '../widgets/approval_detail.dart';
@@ -444,12 +445,16 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
             );
           }
           final all = snap.data!;
-          final list = [
+          final scoped = [
             for (final a in all)
+              if (ProfileScope.instance.includes(a.agent)) a,
+          ];
+          final list = [
+            for (final a in scoped)
               if (!AppPreferences.instance.isLater(a.id)) a,
           ];
           final later = [
-            for (final a in all)
+            for (final a in scoped)
               if (AppPreferences.instance.isLater(a.id)) a,
           ];
           final laterCount = later.length;

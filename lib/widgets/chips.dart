@@ -37,7 +37,7 @@ class PillChip extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
           color: selected ? P.accentSoft : Colors.transparent,
@@ -55,8 +55,11 @@ class PillChip extends StatelessWidget {
             ],
             Text(
               label,
+              strutStyle: const StrutStyle(
+                  fontSize: 13, height: 1.3, forceStrutHeight: true),
               style: PT.label.copyWith(
                 fontSize: 13,
+                height: 1.3,
                 color: selected ? P.ink : P.inkSecondary,
               ),
             ),
@@ -77,7 +80,7 @@ class StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
         color: color.withValues(alpha: 0.14),
@@ -85,7 +88,8 @@ class StatusChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: PT.monoEyebrow.copyWith(color: color),
+        strutStyle: const StrutStyle(height: 1.3, forceStrutHeight: true),
+        style: PT.monoEyebrow.copyWith(color: color, height: 1.3),
       ),
     );
   }

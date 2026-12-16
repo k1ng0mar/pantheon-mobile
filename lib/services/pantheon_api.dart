@@ -895,10 +895,11 @@ class PantheonApi {
   }
 
   Future<List<PantheonRun>> runs(
-      {String? q, String? status, int limit = 100}) async {
+      {String? q, String? status, String? agent, int limit = 100}) async {
     final query = <String, String>{'limit': '$limit'};
     if (q != null && q.isNotEmpty) query['q'] = q;
     if (status != null && status.isNotEmpty) query['status'] = status;
+    if (agent != null && agent.isNotEmpty) query['agent'] = agent;
     final j = await _get('/api/runs', query);
     final list = (j['runs'] as List?) ?? [];
     return list

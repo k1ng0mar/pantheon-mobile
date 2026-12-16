@@ -4131,13 +4131,18 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                   child: BackdropFilter(
                     filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                     child: Container(
-                      width: 280,
+                      width: 292,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1C1C22).withValues(alpha: 0.85),
+                        color: P.surface.withValues(alpha: 0.96),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.12),
-                            width: 1),
+                        border: Border.all(color: P.border, width: 1),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.14),
+                            blurRadius: 28,
+                            offset: const Offset(0, 10),
+                          ),
+                        ],
                       ),
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: SingleChildScrollView(
@@ -4147,27 +4152,36 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                           children: [
                             Padding(
                               padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                              child: Text(
-                                run?.displayTitle ?? 'Session',
-                                style: PT.meta,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    run?.displayTitle ?? 'Session',
+                                    style: PT.rowTitle.copyWith(fontSize: 15),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(_headerLabel(),
+                                      style: PT.meta.copyWith(color: P.accent)),
+                                ],
                               ),
                             ),
+                            _popHeader('Session'),
                             _popRow(ctx, Icons.ios_share_rounded, 'Share',
                                 () => _shareSession()),
                             _popRow(ctx, Icons.edit_outlined, 'Rename',
                                 () => _slashTitle('')),
                             _popRow(ctx, Icons.alt_route_rounded,
                                 'Fork session', () => _slashFork('')),
+                            _popHeader('Context'),
                             _popRow(ctx, Icons.compress_rounded,
                                 'Compact context', () => _slashCompress()),
                             _popRow(ctx, Icons.data_usage_rounded,
                                 'Context window', _openContextSheet),
                             _popRow(ctx, Icons.info_outline_rounded,
                                 'Session info', _openTimeline),
-                            _popRow(ctx, Icons.mic_none_rounded, 'Live voice',
-                                _openVoice),
+                            _popHeader('Tools'),
                             _popRow(ctx, Icons.search_rounded,
                                 'Search and commands', _openPalette),
                             _popRow(ctx, Icons.commit_rounded,
@@ -4175,6 +4189,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                             if (run?.status == 'failed')
                               _popRow(ctx, Icons.replay_rounded, 'Retry turn',
                                   () => _retryTurn()),
+                            _popHeader('Organize'),
                             _popRow(
                               ctx,
                               run?.pinned == true
@@ -4235,11 +4250,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                               'Archive',
                               () => _archiveSession(),
                             ),
-                            const Divider(
+                            Divider(
                               height: 1,
                               indent: 16,
                               endIndent: 16,
-                              color: Color(0x22FFFFFF),
+                              color: P.border,
                             ),
                             _popRow(
                               ctx,
@@ -4262,28 +4277,44 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
+  Widget _popHeader(String label) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Text(label.toUpperCase(),
+          style: PT.overline.copyWith(color: P.inkFaint, fontSize: 10)),
+    );
+  }
+
   Widget _popRow(
       BuildContext ctx, IconData icon, String label, VoidCallback action,
       {IconData? trailing, bool destructive = false}) {
-    final color = destructive ? P.err : Colors.white.withValues(alpha: 0.92);
+    final color = destructive ? P.err : P.ink;
     return InkWell(
       onTap: () {
         Navigator.of(ctx).pop();
         action();
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         child: Row(
           children: [
-            Icon(icon, size: 19, color: color, weight: 1.6),
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color:
+                    destructive ? P.err.withValues(alpha: 0.1) : P.accentSoft,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon,
+                  size: 17, color: destructive ? P.err : P.accent, weight: 1.6),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(label,
                   style: PT.rowTitle.copyWith(fontSize: 14, color: color)),
             ),
-            if (trailing != null)
-              Icon(trailing,
-                  size: 16, color: Colors.white.withValues(alpha: 0.5)),
+            if (trailing != null) Icon(trailing, size: 16, color: P.inkFaint),
           ],
         ),
       ),
@@ -4364,7 +4395,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                       : null,
                   onTap: () => Navigator.pop(context, proj.name),
                 ),
-              const Divider(height: 1),
+              Divider(height: 1),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                 leading: Icon(Icons.create_new_folder_outlined,
@@ -6885,7 +6916,7 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
               ],
             ),
           ),
-          const Divider(height: 1),
+          Divider(height: 1),
           Expanded(
             child: ListView.builder(
               controller: widget.scrollController,
@@ -6916,7 +6947,7 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
             ],
           ),
         ),
-        const Divider(height: 1, indent: 20, endIndent: 20),
+        Divider(height: 1, indent: 20, endIndent: 20),
       ],
     );
   }
@@ -6961,7 +6992,7 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
           ),
         ),
         if (open) _stepDetail(s, index),
-        const Divider(height: 1, indent: 20, endIndent: 20),
+        Divider(height: 1, indent: 20, endIndent: 20),
       ],
     );
   }
@@ -7247,7 +7278,7 @@ class _AgentSheetState extends State<_AgentSheet> {
               ],
             ),
           ),
-          const Divider(height: 1),
+          Divider(height: 1),
           Expanded(
             child: ListView.builder(
               controller: widget.scrollController,
@@ -7310,7 +7341,7 @@ class _AgentSheetState extends State<_AgentSheet> {
           ),
         ),
         if (open) _agentDetail(s, index),
-        const Divider(height: 1, indent: 20, endIndent: 20),
+        Divider(height: 1, indent: 20, endIndent: 20),
       ],
     );
   }

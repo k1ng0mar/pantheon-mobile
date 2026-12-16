@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../services/app_preferences.dart';
+import '../services/error_messages.dart';
 import '../theme.dart';
 import 'buttons.dart';
 import 'states.dart';
@@ -203,16 +204,107 @@ class _DangerButton extends StatelessWidget {
   }
 }
 
-/// One-line result toast.
-void toast(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+String? _lastToastKey;
+DateTime? _lastToastAt;
+
+/// Toasts never stack or repeat: same message inside 5s is dropped,
+/// a new one replaces the current, swipe dismisses for real, and
+/// everything auto-expires.
+bool _toastIsDuplicate(String key) {
+  final now = DateTime.now();
+  if (_lastToastKey == key &&
+      _lastToastAt != null &&
+      now.difference(_lastToastAt!) < const Duration(seconds: 5)) {
+    return true;
+  }
+  _lastToastKey = key;
+  _lastToastAt = now;
+  return false;
 }
 
-/// Error toast.
+/// One-line result toast.
+void toast(BuildContext context, String message) {
+  if (_toastIsDuplicate(message)) return;
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+    content: Text(message, maxLines: 3, overflow: TextOverflow.ellipsis),
+    duration: const Duration(seconds: 4),
+    dismissDirection: DismissDirection.horizontal,
+  ));
+}
+
+/// Short human line for a raw error; details stay behind Details.
+String humanError(Object e) => describeError(e).line;
+
+/// Error toast: short human message, capped height, swipe to
+/// dismiss, auto-expires, duplicates dropped. Raw detail is behind
+/// Details, where it can be read and copied, never dumped on screen.
 void toastError(BuildContext context, Object e) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text('Failed: $e')),
-  );
+  final message = humanError(e);
+  if (_toastIsDuplicate('err:$message')) return;
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+    content: Row(
+      children: [
+        const Icon(Icons.error_outline_rounded, size: 18, color: Colors.white),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(message, maxLines: 3, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+    ),
+    duration: const Duration(seconds: 5),
+    dismissDirection: DismissDirection.horizontal,
+    action: SnackBarAction(
+      label: 'Details',
+      onPressed: () {
+        if (!context.mounted) return;
+        showPSheet<void>(
+          context,
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SheetHandle(),
+                  const SizedBox(height: 12),
+                  Text('What went wrong', style: PT.sectionTitle),
+                  const SizedBox(height: 8),
+                  Text(describeError(e).cause, style: PT.body),
+                  const SizedBox(height: 6),
+                  Text(describeError(e).action,
+                      style: PT.body.copyWith(color: P.accent)),
+                  const SizedBox(height: 12),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 220),
+                    child: SingleChildScrollView(
+                      child: SelectableText(e.toString(), style: PT.monoSm),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TonalButton(
+                    label: 'Copy details',
+                    onTap: () async {
+                      await Clipboard.setData(
+                          ClipboardData(text: e.toString()));
+                      if (context.mounted) {
+                        Navigator.pop(context);
+                        toast(context, 'Copied.');
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  ));
 }
 
 /// Undo toast: check mark, message, Undo action, and a progress bar

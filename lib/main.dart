@@ -11,7 +11,6 @@ import 'screens/approvals_screen.dart';
 import 'screens/browser_screen.dart';
 import 'screens/capabilities_screen.dart';
 import 'screens/check_connection_screen.dart';
-import 'screens/command_palette_screen.dart';
 import 'screens/config_screen.dart';
 import 'screens/connect_screen.dart';
 import 'screens/desktop_screen.dart';
@@ -766,28 +765,11 @@ class MoreTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('More'),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.search_rounded, color: P.ink, weight: 1.6),
-            tooltip: 'Search',
-            onPressed: () => _openPalette(context),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('More')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           const _HubSection('Control'),
-          _hubCard(
-            context,
-            icon: Icons.search_rounded,
-            title: 'Search',
-            subtitle: 'Sessions, commands, memory, settings',
-            onTap: () => _openPalette(context),
-          ),
-          const SizedBox(height: 12),
           ValueListenableBuilder<int>(
             valueListenable: pendingApprovals,
             builder: (context, pending, _) => _hubCard(
@@ -1108,70 +1090,6 @@ class MoreTab extends StatelessWidget {
             icon: Icons.settings_outlined,
             title: 'Settings',
             subtitle: 'Connection, sign out, about',
-            onTap: () => _push(
-              context,
-              SettingsScreen(
-                api: api,
-                settings: settings,
-                onSignOut: onSignOut,
-                onReconnect: onReconnect,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _openPalette(BuildContext context) {
-    _push(
-      context,
-      CommandPaletteScreen(
-        api: api,
-        pendingApprovals: pendingApprovals,
-        settings: [
-          PaletteSetting(
-            title: 'Models',
-            subtitle: 'Provider, fallbacks, approval mode, keys',
-            icon: Icons.smart_toy_outlined,
-            onTap: () => _push(context, ModelsScreen(api: api)),
-          ),
-          PaletteSetting(
-            title: 'Voice',
-            subtitle: 'Live mode, STT and TTS providers',
-            icon: Icons.mic_outlined,
-            onTap: () => _push(context, VoiceSettingsScreen(api: api)),
-          ),
-          PaletteSetting(
-            title: 'Check connection',
-            subtitle: 'Server, sign-in, live link',
-            icon: Icons.wifi_find_rounded,
-            onTap: () => _push(context,
-                CheckConnectionScreen(api: api, onReconnect: onReconnect)),
-          ),
-          PaletteSetting(
-            title: 'Health',
-            subtitle: 'System status and diagnostics',
-            icon: Icons.monitor_heart_outlined,
-            onTap: () => _push(
-                context, HealthScreen(api: api, onReconnect: onReconnect)),
-          ),
-          PaletteSetting(
-            title: 'Configs',
-            subtitle: 'config.toml editor and schema',
-            icon: Icons.tune_rounded,
-            onTap: () => _push(context, ConfigScreen(api: api)),
-          ),
-          PaletteSetting(
-            title: 'Keys',
-            subtitle: '.env API key manager',
-            icon: Icons.key_outlined,
-            onTap: () => _push(context, KeysScreen(api: api)),
-          ),
-          PaletteSetting(
-            title: 'Settings',
-            subtitle: 'Connection, sign out, about',
-            icon: Icons.settings_outlined,
             onTap: () => _push(
               context,
               SettingsScreen(

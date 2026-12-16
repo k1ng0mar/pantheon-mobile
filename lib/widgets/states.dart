@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 import '../services/app_preferences.dart';
+import '../services/error_messages.dart';
 import '../theme.dart';
 
 /// Empty state: centered thin icon, title, body, CTA.
@@ -176,24 +177,12 @@ class TurnErrorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kind = classifyTurnError(message);
-    final (title, hint) = switch (kind) {
-      TurnErrorKind.providerKey => (
-          'Provider key rejected',
-          'The provider refused the key. Check it in Keys, then retry.'
-        ),
-      TurnErrorKind.modelUnavailable => (
-          'Model unavailable',
-          'That model did not answer. Pick another model, then retry.'
-        ),
-      TurnErrorKind.rateLimited => (
-          'Rate limited',
-          'The provider asked for a pause. Retry in a bit.'
-        ),
-      TurnErrorKind.generic => (
-          'The last turn failed',
-          'Retry it, or continue from the partial reply.'
-        ),
-    };
+    final described = describeError(message);
+    final title =
+        message.trim().isEmpty ? 'The last turn failed' : described.title;
+    final hint = message.trim().isEmpty
+        ? 'Retry it, or continue from the partial reply.'
+        : '${described.cause} ${described.action}';
     Widget action(String label, VoidCallback? onTap) => GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
@@ -228,13 +217,9 @@ class TurnErrorCard extends StatelessWidget {
                   children: [
                     Text(title, style: PT.label.copyWith(color: P.err)),
                     Text(hint, style: PT.small),
-                    if (message.trim().isNotEmpty &&
-                        kind != TurnErrorKind.generic) ...[
+                    if (message.trim().isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text(message.trim(),
-                          style: PT.monoSm.copyWith(color: P.inkMuted),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis),
+                      _ErrorDetails(raw: message.trim()),
                     ],
                   ],
                 ),
@@ -603,6 +588,35 @@ class _PulseLoadingState extends State<PulseLoading>
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ErrorDetails extends StatefulWidget {
+  final String raw;
+  const _ErrorDetails({required this.raw});
+  @override
+  State<_ErrorDetails> createState() => _ErrorDetailsState();
+}
+
+class _ErrorDetailsState extends State<_ErrorDetails> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GestureDetector(
+          onTap: () => setState(() => _open = !_open),
+          child: Text(_open ? 'Hide details' : 'Details',
+              style: PT.label.copyWith(color: P.accent, fontSize: 12.5)),
+        ),
+        if (_open) ...[
+          const SizedBox(height: 4),
+          SelectableText(widget.raw,
+              style: PT.monoSm.copyWith(color: P.inkMuted)),
+        ],
+      ],
     );
   }
 }

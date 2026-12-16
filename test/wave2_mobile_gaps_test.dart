@@ -73,7 +73,7 @@ void main() {
         onRetry: () => retries++,
         onFixKeys: () => keys++,
       )));
-      expect(find.text('Provider key rejected'), findsOneWidget);
+      expect(find.text('Key rejected'), findsOneWidget);
       await tester.tap(find.text('Open Keys'));
       await tester.tap(find.text('Retry turn'));
       expect(keys, 1);

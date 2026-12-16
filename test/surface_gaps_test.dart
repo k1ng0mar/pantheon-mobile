@@ -45,7 +45,7 @@ class FakeApi extends PantheonApi {
 
   @override
   Future<List<PantheonRun>> runs(
-          {String? q, String? status, int limit = 100}) async =>
+          {String? q, String? status, String? agent, int limit = 100}) async =>
       [
         PantheonRun(
           id: 'run-1',

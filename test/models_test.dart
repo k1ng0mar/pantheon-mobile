@@ -112,14 +112,14 @@ void main() {
     expect(junk.startedMs, isNull);
   });
 
-  test('PantheonRun falls back to id prefix when untitled', () {
+  test('PantheonRun untitled shows a readable name, not the id', () {
     final r = PantheonRun.fromJson({
       'id': 'abcdef123456',
       'status': 'completed',
       'created_ms': 0,
       'title': '',
     });
-    expect(r.displayTitle, 'abcdef12');
+    expect(r.displayTitle, 'New session');
   });
 
   test('PantheonRun detects the pinned home session', () {

@@ -2,12 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/pantheon_api.dart';
+import '../services/profile_scope.dart';
+import '../widgets/profile_scope_chip.dart';
 import '../theme.dart';
 import '../widgets/chips.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
 import '../widgets/temple_mark.dart';
 import 'activity_screen.dart';
+import 'command_palette_screen.dart';
+import 'config_screen.dart';
+import 'keys_screen.dart';
+import 'models_screen.dart';
+import 'voice_settings_screen.dart';
 import 'library_screen.dart';
 import 'approvals_screen.dart';
 import 'nightly_screen.dart';
@@ -42,7 +49,15 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    ProfileScope.instance.load();
+    ProfileScope.instance.scope.addListener(_load);
     _load();
+  }
+
+  @override
+  void dispose() {
+    ProfileScope.instance.scope.removeListener(_load);
+    super.dispose();
   }
 
   void _load() {
@@ -67,10 +82,50 @@ class _HomeScreenState extends State<HomeScreen> {
         } catch (_) {
           nightly = null;
         }
-        final recent = await widget.api.runs(limit: 6);
+        final recent = await widget.api
+            .runs(limit: 6, agent: ProfileScope.instance.scope.value);
         return _HomeData(overview, feed, nightly, recent);
       }();
     });
+  }
+
+  void _openSearch() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CommandPaletteScreen(
+        api: widget.api,
+        pendingApprovals: widget.pendingApprovals,
+        settings: [
+          PaletteSetting(
+            title: 'Models',
+            subtitle: 'Provider, fallbacks, approval mode, keys',
+            icon: Icons.smart_toy_outlined,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => ModelsScreen(api: widget.api))),
+          ),
+          PaletteSetting(
+            title: 'Voice',
+            subtitle: 'Live mode, STT and TTS providers',
+            icon: Icons.mic_outlined,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => VoiceSettingsScreen(api: widget.api))),
+          ),
+          PaletteSetting(
+            title: 'Configs',
+            subtitle: 'config.toml editor and schema',
+            icon: Icons.tune_rounded,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => ConfigScreen(api: widget.api))),
+          ),
+          PaletteSetting(
+            title: 'Keys',
+            subtitle: '.env API key manager',
+            icon: Icons.key_outlined,
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => KeysScreen(api: widget.api))),
+          ),
+        ],
+      ),
+    ));
   }
 
   void _openRun(String id) {
@@ -88,6 +143,12 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('Pantheon'),
         actions: [
+          IconButton(
+            icon: Icon(Icons.search_rounded, color: P.ink, weight: 1.6),
+            tooltip: 'Search',
+            onPressed: _openSearch,
+          ),
+          ProfileScopeChip(api: widget.api),
           IconButton(
             icon: Icon(Icons.refresh_rounded, color: P.inkSecondary),
             onPressed: _load,
@@ -118,6 +179,27 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
+                GestureDetector(
+                  onTap: _openSearch,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: P.tonal,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: P.border),
+                    ),
+                    child: Row(children: [
+                      Icon(Icons.search_rounded,
+                          size: 19, color: P.inkMuted, weight: 1.6),
+                      const SizedBox(width: 10),
+                      Text('Search sessions, commands, memory…',
+                          style: PT.body.copyWith(
+                              color: P.inkMuted, fontSize: 14, height: 1.25)),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 _handledCard(data),
                 const SizedBox(height: 12),
                 PCard(

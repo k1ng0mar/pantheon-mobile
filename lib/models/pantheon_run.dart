@@ -338,6 +338,12 @@ class PantheonRun {
 
   int get totalTokens => inputTokens + outputTokens;
 
-  String get displayTitle =>
-      title.isEmpty ? id.substring(0, id.length > 8 ? 8 : id.length) : title;
+  String get displayTitle {
+    final t = title.trim();
+    if (t.isEmpty || t.startsWith('session_') || t == id) {
+      return id.startsWith('sw_') ? 'Team session' : 'New session';
+    }
+    if (t.startsWith('sw_')) return 'Team session';
+    return t;
+  }
 }
