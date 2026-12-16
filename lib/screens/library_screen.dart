@@ -45,10 +45,10 @@ class LibraryScreen extends StatelessWidget {
         ),
         body: TabBarView(
           children: [
-            MemoryScreen(api: api),
-            SkillsScreen(api: api),
-            PluginsScreen(api: api),
-            ExpertsScreen(api: api),
+            MemoryScreen(api: api, embedded: true),
+            SkillsScreen(api: api, embedded: true),
+            PluginsScreen(api: api, embedded: true),
+            ExpertsScreen(api: api, embedded: true),
           ],
         ),
       ),

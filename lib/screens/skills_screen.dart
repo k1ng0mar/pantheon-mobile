@@ -12,8 +12,9 @@ import '../widgets/states.dart';
 /// Skills: list, toggle, import (marketplace / repo / URL), delete.
 class SkillsScreen extends StatefulWidget {
   final PantheonApi api;
+  final bool embedded;
 
-  const SkillsScreen({super.key, required this.api});
+  const SkillsScreen({super.key, required this.api, this.embedded = false});
 
   @override
   State<SkillsScreen> createState() => _SkillsScreenState();
@@ -105,16 +106,18 @@ class _SkillsScreenState extends State<SkillsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Skills'),
-        actions: [
-          IconButton(
-            icon:
-                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
-            onPressed: _load,
-          ),
-        ],
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Skills'),
+              actions: [
+                IconButton(
+                  icon: Icon(Icons.refresh_rounded,
+                      color: P.inkSecondary, weight: 1.6),
+                  onPressed: _load,
+                ),
+              ],
+            ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _import,
         backgroundColor: P.accentDeep,

@@ -1554,70 +1554,6 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   }
 }
 
-/// Segmented pill link-type selector: grey track, selected segment
-/// white and raised with bold label.
-class _LinkTypeSelector extends StatelessWidget {
-  final String value;
-  final ValueChanged<String>? onChanged;
-  const _LinkTypeSelector({required this.value, this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    const options = [
-      ('openai', 'OpenAI'),
-      ('anthropic', 'Anthropic'),
-      ('gemini', 'Gemini'),
-      ('custom', 'Custom path'),
-    ];
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: P.tonal,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        children: [
-          for (final (v, label) in options)
-            Expanded(
-              child: InkWell(
-                onTap: onChanged == null ? null : () => onChanged!(v),
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: value == v ? P.surface : Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
-                    boxShadow: value == v
-                        ? [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.12),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: PT.label.copyWith(
-                      color: value == v ? P.ink : P.inkSecondary,
-                      fontWeight:
-                          value == v ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Custom provider: id, base URL, wire protocol, optional key, saved
 /// to `[custom_providers.<id>]` in config (key via `/api/auth/add`).
 /// Adding a provider only adds the provider; model selection lives
@@ -1755,7 +1691,13 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
               const SizedBox(height: 16),
               Text('Link type', style: PT.label),
               const SizedBox(height: 10),
-              _LinkTypeSelector(
+              SegmentedPill<String>(
+                options: const [
+                  ('openai', 'OpenAI'),
+                  ('anthropic', 'Anthropic'),
+                  ('gemini', 'Gemini'),
+                  ('custom', 'Custom path'),
+                ],
                 value: _protocol,
                 onChanged: (v) => setState(() => _protocol = v),
               ),
@@ -2114,7 +2056,15 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
           const SizedBox(height: 20),
           Text('Link type', style: PT.label),
           const SizedBox(height: 10),
-          _LinkTypeSelector(value: p.apiMode),
+          SegmentedPill<String>(
+            options: const [
+              ('openai', 'OpenAI'),
+              ('anthropic', 'Anthropic'),
+              ('gemini', 'Gemini'),
+              ('custom', 'Custom path'),
+            ],
+            value: p.apiMode,
+          ),
           const SizedBox(height: 20),
           Row(
             children: [

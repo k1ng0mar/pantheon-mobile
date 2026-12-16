@@ -110,13 +110,35 @@ class _ConnectScreenState extends State<ConnectScreen>
                   const SizedBox(height: 8),
                 ],
                 _Delayed(
-                    index: 0, child: Text('Pantheon', style: PT.screenTitle)),
+                    index: 0,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: P.accent,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: const Text('P',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w800)),
+                        ),
+                        const SizedBox(height: 24),
+                        Text('Your agent, in your pocket.',
+                            style: PT.screenTitle),
+                      ],
+                    )),
                 _Delayed(
                     index: 1,
                     child: Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
-                        'Your agent runtime, in your pocket.\nPoint the app at your dashboard to begin.',
+                        'Connect to the Pantheon running on your own machine. No account, no cloud relay.',
                         style: PT.body.copyWith(color: P.inkSecondary),
                       ),
                     )),
@@ -126,7 +148,7 @@ class _ConnectScreenState extends State<ConnectScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('DASHBOARD URL', style: PT.overline),
+                        Text('Server URL', style: PT.label),
                         const SizedBox(height: 8),
                         TextField(
                           controller: _url,
@@ -134,7 +156,7 @@ class _ConnectScreenState extends State<ConnectScreen>
                           autocorrect: false,
                           style: PT.body,
                           decoration: InputDecoration(
-                            hintText: 'http://192.168.1.10:7171',
+                            hintText: 'https://pantheon.tailnet.ts.net',
                             prefixIcon: Icon(Icons.link_rounded,
                                 color: P.inkFaint, weight: 1.6),
                           ),
@@ -147,7 +169,7 @@ class _ConnectScreenState extends State<ConnectScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('TOKEN', style: PT.overline),
+                        Text('Access token', style: PT.label),
                         const SizedBox(height: 8),
                         TextField(
                           controller: _token,
@@ -172,7 +194,7 @@ class _ConnectScreenState extends State<ConnectScreen>
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'On your machine: pantheon dashboard --bind 0.0.0.0 --port 7171. The token is stored in your device keychain, never sent anywhere else.',
+                          'Create one on your machine with pantheon token create. It never leaves this device except to your server.',
                           style: PT.faint.copyWith(height: 1.5),
                         ),
                       ],
@@ -204,9 +226,15 @@ class _ConnectScreenState extends State<ConnectScreen>
                                         strokeWidth: 2.5, color: P.accent))))
                         : GradientButton(
                             label: 'Connect',
-                            icon: Icons.arrow_forward_rounded,
                             onTap: _connect,
                           )),
+                const SizedBox(height: 20),
+                Center(
+                  child: Text(
+                    'No account. No cloud relay. Your server, your rules.',
+                    style: PT.meta,
+                  ),
+                ),
               ],
             ),
           ),

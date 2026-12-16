@@ -1206,8 +1206,9 @@ class PantheonApi {
   /// Compress the session's context now. Returns a human summary built
   /// from the backend's {"before","after","changed","unknown_window"}
   /// report (runs.rs:737-743).
-  Future<String> compressRun(String id) async {
-    final j = await _post('/api/runs/${Uri.encodeComponent(id)}/compress');
+  Future<String> compressRun(String id, {String? focus}) async {
+    final j = await _post('/api/runs/${Uri.encodeComponent(id)}/compress',
+        focus == null ? null : {'focus': focus});
     final before = (j['before'] as num?)?.toInt();
     final after = (j['after'] as num?)?.toInt();
     if (before == null) return 'Context compressed.';

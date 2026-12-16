@@ -111,13 +111,13 @@ class TonalButton extends StatelessWidget {
         height: 52,
         padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
-          color: P.accentSoft,
+          color: P.tonal,
           borderRadius: BorderRadius.circular(P.r20),
-          border: Border.all(color: P.accent.withValues(alpha: 0.35)),
         ),
         alignment: Alignment.center,
         child: Text(label,
-            style: PT.label.copyWith(color: P.accent, fontSize: 15)),
+            style: PT.label.copyWith(
+                color: P.ink, fontSize: 15, fontWeight: FontWeight.w700)),
       ),
     );
   }

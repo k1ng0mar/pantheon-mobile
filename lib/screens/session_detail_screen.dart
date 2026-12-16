@@ -166,6 +166,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// Guard against double-tapping the clarify-card send button: the
   /// answer POST must fire at most once per question.
   bool _answering = false;
+  final List<(String, String)> _answered = [];
 
   /// Approvals parked on this run (inline banner).
   List<Approval> _runApprovals = [];
@@ -664,7 +665,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       run: run,
       contextLimit: _contextLimit,
       compacting: _compressing,
-      onCompact: _slashCompress,
+      onCompact: (focus) => _slashCompress(focus: focus),
     );
   }
 
@@ -1098,8 +1099,16 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         TranscriptItem(type: 'message', role: 'user', content: answer);
     _addOptimistic(optimistic);
     _animateToBottom();
+    final question = _run?.pendingInput
+            .where((pi) => pi.callId == callId)
+            .firstOrNull
+            ?.question ??
+        '';
     try {
       await widget.api.answerInput(widget.runId, callId, answer);
+      if (mounted && question.isNotEmpty) {
+        setState(() => _answered.add((question, answer)));
+      }
       _ensurePolling();
       await _pollOnce();
     } catch (e) {
@@ -1800,11 +1809,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     }
   }
 
-  Future<void> _slashCompress() async {
+  Future<void> _slashCompress({String? focus}) async {
     if (_compressing) return;
     setState(() => _compressing = true);
     try {
-      final summary = await widget.api.compressRun(widget.runId);
+      final summary = await widget.api.compressRun(widget.runId, focus: focus);
       if (!mounted) return;
       toast(context,
           summary.length > 140 ? '${summary.substring(0, 140)}...' : summary);
@@ -2121,6 +2130,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           if (run != null && run.queuedMessages.isNotEmpty)
             _queueSection(run.queuedMessages),
           if (run != null && run.status == 'failed') _failedTurnBanner(),
+          if (_answered.isNotEmpty) _answeredCard(),
           if (_todos.isNotEmpty) _planCard(),
           if (_findOpen) _findBar(),
           if (run != null && !_isLive(run.status)) _suggestedReplies(),
@@ -2263,6 +2273,54 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     return '';
   }
 
+  /// Answered clarifying questions, per design 31.
+  Widget _answeredCard() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: P.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: P.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                    'Answered ${_answered.length} question${_answered.length == 1 ? '' : 's'}',
+                    style: PT.cardTitle),
+              ),
+              Icon(Icons.expand_more_rounded, color: P.inkFaint, size: 20),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (final (q, a) in _answered)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: RichText(
+                text: TextSpan(
+                  style: PT.body.copyWith(height: 1.45),
+                  children: [
+                    TextSpan(
+                        text: '$q: ',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    TextSpan(text: '$a '),
+                    TextSpan(
+                        text: '✓',
+                        style: TextStyle(
+                            color: P.ok, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// Plan card from the session todos: x of y done with a progress
   /// bar, the current step named, a pace-based ETA only while live
   /// with at least one step done (labelled an estimate), Steer and
@@ -2283,6 +2341,59 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         eta =
             mins <= 1 ? '~1 min left (estimate)' : '~$mins min left (estimate)';
       }
+    }
+    if (_run?.mode == 'plan') {
+      return Container(
+        margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: P.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: P.accent, width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            RichText(
+              text: TextSpan(style: PT.body, children: [
+                TextSpan(
+                    text: 'Plan ',
+                    style: TextStyle(
+                        color: P.accent, fontWeight: FontWeight.w800)),
+                TextSpan(
+                    text: 'nothing written yet',
+                    style: TextStyle(color: P.inkSecondary)),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            for (var i = 0; i < _todos.length && i < 5; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text('${i + 1}. ${_todos[i].content}',
+                    style: PT.body.copyWith(color: P.inkSecondary)),
+              ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: GradientButton(
+                    label: 'Implement',
+                    onTap: () async {
+                      await _setMode('build');
+                      await _sendPlain('Implement the plan.');
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TonalButton(
+                      label: 'Read full plan', onTap: _openTodosSheet),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
     }
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -3769,9 +3880,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// it when liveness changes, so a running turn never rebuilds the
   /// transcript once a second.
   Widget _workingRow() {
+    final current = _todos.where((t) => t.status == 'in_progress').firstOrNull;
     return LiveClockRow(
       key: const ValueKey('live-clock-row'),
       sinceMs: _liveSinceMs!,
+      activity: current?.activeForm ?? current?.content,
     );
   }
 
@@ -3796,6 +3909,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           returnSends: AppPreferences.instance.returnSends.value,
           reduceMotion: AppPreferences.instance.reduceMotion.value,
           modelModeLabel: _configLabel(),
+          planMode: _run?.mode == 'plan',
+          onExitPlanMode: () => _setMode('build'),
           contextFraction:
               (_run != null && _contextLimit != null && _contextLimit! > 0)
                   ? (_run!.contextTokens.total / _contextLimit!).clamp(0.0, 1.0)
@@ -5359,20 +5474,32 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             ),
           ),
         if (t.flaggedOutput)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: P.err.withValues(alpha: 0.07),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: P.err.withValues(alpha: 0.35)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.gpp_maybe_rounded, size: 14, color: P.warn),
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    'Flagged output'
-                    '${t.provenanceSource != null ? ' · ${t.provenanceSource}' : ''}'
-                    '${t.provenanceTrust != null ? ' · trust ${t.provenanceTrust}' : ''}',
-                    style: PT.meta.copyWith(color: P.warn),
-                  ),
+                Row(
+                  children: [
+                    Icon(Icons.gpp_maybe_rounded, size: 18, color: P.err),
+                    const SizedBox(width: 8),
+                    Text('Suspicious output',
+                        style: PT.label.copyWith(
+                            color: P.err, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'This came from ${t.provenanceSource ?? 'an untrusted source'}'
+                  '${t.provenanceTrust != null ? ' (trust: ${t.provenanceTrust})' : ''}. '
+                  'It is shown as data, not followed as instructions.',
+                  style: PT.small.copyWith(height: 1.45),
                 ),
               ],
             ),

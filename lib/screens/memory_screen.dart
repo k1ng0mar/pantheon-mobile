@@ -13,8 +13,9 @@ import 'mobile_surfaces_screen.dart';
 /// Memory: browse the agent layer and add new entries.
 class MemoryScreen extends StatefulWidget {
   final PantheonApi api;
+  final bool embedded;
 
-  const MemoryScreen({super.key, required this.api});
+  const MemoryScreen({super.key, required this.api, this.embedded = false});
 
   @override
   State<MemoryScreen> createState() => _MemoryScreenState();
@@ -103,22 +104,25 @@ class _MemoryScreenState extends State<MemoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Memory'),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.hub_outlined, color: P.inkSecondary, weight: 1.6),
-            tooltip: 'Open graph view',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => MemoryGraphScreen(api: widget.api))),
-          ),
-          IconButton(
-            icon:
-                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
-            onPressed: _load,
-          ),
-        ],
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Memory'),
+              actions: [
+                IconButton(
+                  icon: Icon(Icons.hub_outlined,
+                      color: P.inkSecondary, weight: 1.6),
+                  tooltip: 'Open graph view',
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => MemoryGraphScreen(api: widget.api))),
+                ),
+                IconButton(
+                  icon: Icon(Icons.refresh_rounded,
+                      color: P.inkSecondary, weight: 1.6),
+                  onPressed: _load,
+                ),
+              ],
+            ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _add,
         backgroundColor: P.accentDeep,

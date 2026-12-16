@@ -184,3 +184,67 @@ class SegTab extends StatelessWidget {
     );
   }
 }
+
+/// Segmented pill control from the designs: grey track, selected
+/// segment white and raised with a bold label.
+class SegmentedPill<T> extends StatelessWidget {
+  final List<(T, String)> options;
+  final T value;
+  final ValueChanged<T>? onChanged;
+  const SegmentedPill({
+    super.key,
+    required this.options,
+    required this.value,
+    this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: P.tonal,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        children: [
+          for (final (v, label) in options)
+            Expanded(
+              child: InkWell(
+                onTap: onChanged == null ? null : () => onChanged!(v),
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: value == v ? P.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: value == v
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.12),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: PT.label.copyWith(
+                      color: value == v ? P.ink : P.inkSecondary,
+                      fontWeight:
+                          value == v ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

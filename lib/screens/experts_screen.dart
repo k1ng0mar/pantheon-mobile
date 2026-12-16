@@ -19,29 +19,32 @@ import 'session_detail_screen.dart';
 /// session and opens it with a removable chip above the composer.
 class ExpertsScreen extends StatelessWidget {
   final PantheonApi api;
+  final bool embedded;
 
-  const ExpertsScreen({super.key, required this.api});
+  const ExpertsScreen({super.key, required this.api, this.embedded = false});
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Experts'),
-          bottom: TabBar(
-            tabs: const [
-              Tab(text: 'Teams'),
-              Tab(text: 'Experts'),
-            ],
-            labelColor: P.ink,
-            unselectedLabelColor: P.inkMuted,
-            labelStyle: PT.label,
-            indicatorColor: P.accent,
-            indicatorWeight: 2.5,
-            dividerColor: P.divider,
-          ),
-        ),
+        appBar: embedded
+            ? null
+            : AppBar(
+                title: const Text('Experts'),
+                bottom: TabBar(
+                  tabs: const [
+                    Tab(text: 'Teams'),
+                    Tab(text: 'Experts'),
+                  ],
+                  labelColor: P.ink,
+                  unselectedLabelColor: P.inkMuted,
+                  labelStyle: PT.label,
+                  indicatorColor: P.accent,
+                  indicatorWeight: 2.5,
+                  dividerColor: P.divider,
+                ),
+              ),
         body: TabBarView(
           children: [
             _TeamsTab(api: api),

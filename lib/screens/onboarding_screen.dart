@@ -7,7 +7,6 @@ import '../theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/new_chat_sheet.dart';
 import '../widgets/pantheon_card.dart';
-import '../widgets/temple_mark.dart';
 import 'activity_screen.dart';
 import 'mobile_surfaces_screen.dart';
 import 'privacy_screen.dart';
@@ -63,34 +62,28 @@ const _categories = <_Category>[
     key: 'notifications',
     icon: Icons.notifications_outlined,
     title: 'Notifications',
-    why: 'So an approval parked on your server can reach you. '
-        'Local notifications while the app polls. This build '
-        'registers no push token, so push stays registered only.',
+    why: 'Approvals reach you without opening the app',
     permission: Permission.notification,
   ),
   _Category(
     key: 'microphone',
     icon: Icons.mic_outlined,
     title: 'Microphone',
-    why: 'For voice notes and voice calls with your agent. '
-        'Nothing records until you tap the mic.',
+    why: 'Voice calls and voice notes with your agents',
     permission: Permission.microphone,
   ),
   _Category(
     key: 'photos',
     icon: Icons.photo_library_outlined,
-    title: 'Photos',
-    why: 'So you can attach a photo to a chat or pick an agent '
-        'avatar. Nothing is sent unless you attach it.',
+    title: 'Photos and files',
+    why: 'Share screenshots and documents into chats',
     permission: Permission.photos,
   ),
   _Category(
     key: 'calendar',
     icon: Icons.calendar_month_outlined,
-    title: 'Calendar',
-    why: 'So the agent could plan around your day. The app cannot '
-        'read your calendar yet: Allow records your consent on the '
-        'server and sends nothing.',
+    title: 'Calendar and contacts',
+    why: 'Briefs know your day, memories know your people',
     permission: Permission.calendarFullAccess,
     sharingCategory: 'calendar',
   ),
@@ -98,18 +91,14 @@ const _categories = <_Category>[
     key: 'health',
     icon: Icons.favorite_outline_rounded,
     title: 'Health',
-    why: 'So the agent could see activity and sleep. The app has '
-        'no health reader yet: Allow records your consent on the '
-        'server and sends nothing.',
+    why: 'Optional. Sleep and steps, read on this phone',
     sharingCategory: 'health',
   ),
   _Category(
     key: 'location',
     icon: Icons.location_on_outlined,
     title: 'Location',
-    why: 'So answers can use where you are, area level by default. '
-        'Allow records your consent on the server; your area is '
-        'sent only while location sharing is on.',
+    why: 'Area only by default, never precise unless you say so',
     permission: Permission.locationWhenInUse,
     sharingCategory: 'location',
   ),
@@ -134,6 +123,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     await AppPreferences.instance.setOnboardingChoice(
         category.key, choice == _Choice.allowed ? 'allowed' : 'skipped');
     final sharing = category.sharingCategory;
+    if (category.key == 'calendar') {
+      try {
+        await widget.api
+            .setDeviceSharing('contacts', enabled: choice == _Choice.allowed);
+      } catch (_) {}
+    }
     if (sharing != null) {
       // Consent lives on the server; a failure here (older dashboard)
       // must not trap onboarding. Reading happens on sync, from Privacy.
@@ -171,9 +166,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
           children: [
-            const Align(
+            Align(
               alignment: Alignment.centerLeft,
-              child: TempleMark(size: 64),
+              child: Container(
+                width: 56,
+                height: 56,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: P.accent,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Text('P',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800)),
+              ),
             ),
             const SizedBox(height: 20),
             Text(_summary ? 'All set.' : 'A few permissions',
@@ -183,55 +191,45 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               _summary
                   ? 'Here is what you chose. Change any of it below, '
                       'or later in Privacy and this device.'
-                  : 'Approvals should not wait for you to open the app. '
-                      'Each permission says why, and Not now is fine.',
+                  : 'For this phone only. Say no to any and Pantheon '
+                      'still works, it just does less. Nothing goes '
+                      'to a cloud.',
               style: PT.small.copyWith(height: 1.5),
             ),
             const SizedBox(height: 24),
             if (!_summary) ...[
               Row(
                 children: [
-                  Expanded(
-                    child: LinearProgressIndicator(
-                      value: _categories.isEmpty
-                          ? 0
-                          : _decided / _categories.length,
-                      minHeight: 4,
-                      color: P.accent,
-                      backgroundColor: P.tonal,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
                   Text('$_decided of ${_categories.length} decided',
-                      style: PT.meta),
+                      style: PT.label.copyWith(fontWeight: FontWeight.w800)),
+                  const Spacer(),
+                  Text('Change any of these later in Settings', style: PT.meta),
                 ],
               ),
-              const SizedBox(height: 12),
-              for (final category in _categories) ...[
-                _row(category),
-                const SizedBox(height: 12),
-              ],
-              PCard(
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => PrivacyScreen(api: widget.api))),
-                child: Row(
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value:
+                      _categories.isEmpty ? 0 : _decided / _categories.length,
+                  minHeight: 6,
+                  color: P.accent,
+                  backgroundColor: P.tonal,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: BoxDecoration(
+                  border: Border.all(color: P.border),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Column(
                   children: [
-                    Icon(Icons.lock_outline_rounded, color: P.accent, size: 22),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Device data in detail', style: PT.rowTitle),
-                          Text(
-                            'Calendar, contacts, health, location. '
-                            'Consent only for now, nothing is sent yet.',
-                            style: PT.small,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right_rounded, color: P.inkFaint),
+                    for (var i = 0; i < _categories.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      _row(_categories[i]),
+                    ],
                   ],
                 ),
               ),
@@ -240,8 +238,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 label: 'Continue',
                 onTap: () => setState(() => _summary = true),
               ),
-              const SizedBox(height: 12),
-              TonalButton(label: 'Skip for now', onTap: _finish),
+              const SizedBox(height: 8),
+              Center(
+                child: TextButton(
+                  onPressed: _finish,
+                  child: Text('Skip for now',
+                      style: PT.label.copyWith(color: P.inkSecondary)),
+                ),
+              ),
             ] else ...[
               PRowCard(rows: [
                 for (final category in _categories)
@@ -318,42 +322,54 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _row(_Category category) {
     final choice = _choices[category.key]!;
-    return PCard(
-      child: Column(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(category.icon, color: P.accent, size: 22),
-              const SizedBox(width: 12),
-              Expanded(child: Text(category.title, style: PT.rowTitle)),
-              if (choice != _Choice.undecided)
-                Text(_label(choice),
-                    style: PT.meta.copyWith(
-                        color: choice == _Choice.allowed ? P.ok : P.inkMuted)),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(category.title,
+                    style: PT.rowTitle.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(category.why,
+                    style:
+                        PT.small.copyWith(color: P.inkSecondary, height: 1.4)),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-          Text(category.why, style: PT.small.copyWith(height: 1.5)),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              PillButton(
-                label: choice == _Choice.allowed ? 'Allowed' : 'Allow',
-                onTap:
-                    choice == _Choice.allowed ? null : () => _allow(category),
-              ),
-              const SizedBox(width: 12),
-              PillButton(
-                label: 'Not now',
-                filled: false,
-                color: P.inkMuted,
-                onTap: choice == _Choice.skipped
-                    ? null
-                    : () => _decide(category, _Choice.skipped),
-              ),
-            ],
-          ),
+          const SizedBox(width: 16),
+          if (choice == _Choice.allowed)
+            Text('Allowed',
+                style:
+                    PT.label.copyWith(color: P.ok, fontWeight: FontWeight.w700))
+          else if (choice == _Choice.skipped)
+            GestureDetector(
+              onTap: () => _allow(category),
+              child: Text('Not now',
+                  style: PT.label.copyWith(
+                      color: P.inkSecondary, fontWeight: FontWeight.w700)),
+            )
+          else
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GestureDetector(
+                  onTap: () => _decide(category, _Choice.skipped),
+                  child: Text('Not now',
+                      style: PT.label.copyWith(color: P.inkFaint)),
+                ),
+                const SizedBox(width: 14),
+                GestureDetector(
+                  onTap: () => _allow(category),
+                  child: Text('Allow',
+                      style: PT.label.copyWith(
+                          color: P.accent, fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
         ],
       ),
     );

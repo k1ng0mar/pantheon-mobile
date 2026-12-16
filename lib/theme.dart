@@ -355,7 +355,7 @@ ThemeData pantheonTheme(Brightness brightness, {bool compact = false}) {
     snackBarTheme: SnackBarThemeData(
       backgroundColor: const Color(0xFF111111),
       contentTextStyle: PT.small.copyWith(color: Colors.white),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(P.r4)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       behavior: SnackBarBehavior.floating,
     ),
     textTheme: TextTheme(

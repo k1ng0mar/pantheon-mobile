@@ -25,34 +25,38 @@ class LoadOlderPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Center(
-        child: Semantics(
-          button: true,
-          label: 'Load older messages, $hidden hidden',
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                border: Border.all(color: P.border),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.history_rounded, size: 15, color: P.inkSecondary),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Load older messages ($hidden)',
-                    style: PT.small.copyWith(color: P.inkSecondary),
+      child: Column(
+        children: [
+          Center(
+            child: Semantics(
+              button: true,
+              label: 'Load older messages, $hidden hidden',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: P.tonal,
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                ],
+                  child: Text(
+                    'Load older messages, $hidden above',
+                    style: PT.label.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
+          const SizedBox(height: 8),
+          Text(
+            'Only the recent window is rendered, so long chats stay fast.',
+            style: PT.meta,
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }

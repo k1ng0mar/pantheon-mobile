@@ -16,7 +16,11 @@ import '../theme.dart';
 class LiveClockRow extends StatefulWidget {
   final int sinceMs;
 
-  const LiveClockRow({super.key, required this.sinceMs});
+  /// Current activity, e.g. the in-progress plan step. Design 31:
+  /// purple dot + bold "Working, activity".
+  final String? activity;
+
+  const LiveClockRow({super.key, required this.sinceMs, this.activity});
 
   /// "Working for 5s" / "Working for 1m 5s". Pure so the format is
   /// testable without a running clock.
@@ -54,14 +58,22 @@ class _LiveClockRowState extends State<LiveClockRow> {
       padding: const EdgeInsets.only(bottom: 12, top: 2),
       child: Row(
         children: [
-          const SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2),
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: P.accent, shape: BoxShape.circle),
           ),
           const SizedBox(width: 10),
-          Text(LiveClockRow.label(s),
-              style: PT.small.copyWith(color: P.inkSecondary)),
+          Expanded(
+            child: Text(
+              widget.activity == null || widget.activity!.isEmpty
+                  ? LiveClockRow.label(s)
+                  : 'Working, ${widget.activity}',
+              style: PT.body.copyWith(fontWeight: FontWeight.w700),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );

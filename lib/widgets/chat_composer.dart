@@ -40,6 +40,8 @@ class ChatComposer extends StatelessWidget {
 
   /// Compact `Mode · provider · model` label; null hides the button.
   final String? modelModeLabel;
+  final bool planMode;
+  final VoidCallback? onExitPlanMode;
   final double? contextFraction;
 
   /// Fraction of the context window used, 0..1. Draws a purple
@@ -87,6 +89,8 @@ class ChatComposer extends StatelessWidget {
     required this.onModelTap,
     this.onModelLongPress,
     this.modelModeLabel,
+    this.planMode = false,
+    this.onExitPlanMode,
     this.contextFraction,
     this.above,
     this.replacing,
@@ -112,11 +116,18 @@ class ChatComposer extends StatelessWidget {
               ? null
               : 'Context ${(contextFraction!.clamp(0.0, 1.0) * 100).round()}% full',
           child: Container(
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 0),
             decoration: BoxDecoration(
-              color: P.tonal,
+              color: P.surface,
               borderRadius: BorderRadius.circular(26),
               border: Border.all(color: P.border),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
             child: CustomPaint(
               foregroundPainter: contextFraction == null
@@ -147,7 +158,7 @@ class ChatComposer extends StatelessWidget {
           textInputAction:
               returnSends ? TextInputAction.send : TextInputAction.newline,
           onSubmitted: returnSends ? (_) => onSend() : null,
-          style: PT.body.copyWith(fontSize: 14),
+          style: PT.body.copyWith(fontSize: 16),
           decoration: _pillDecoration(context),
         ),
         Padding(
@@ -189,7 +200,7 @@ class ChatComposer extends StatelessWidget {
   InputDecoration _pillDecoration(BuildContext context) {
     final themeHint = Theme.of(context).inputDecorationTheme.hintStyle;
     return InputDecoration(
-      hintText: 'Message $agentName...',
+      hintText: planMode ? 'Ask about the plan…' : 'Message $agentName…',
       hintMaxLines: 1,
       hintStyle: (themeHint ?? const TextStyle())
           .copyWith(overflow: TextOverflow.ellipsis),
@@ -212,27 +223,22 @@ class ChatComposer extends StatelessWidget {
       child: GestureDetector(
         onTap: onModelTap,
         onLongPress: onModelLongPress,
-        child: Container(
-          constraints:
-              BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.66),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(
-            border: Border.all(color: P.border),
-            borderRadius: BorderRadius.circular(999),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
                 child: Text(
                   modelModeLabel!,
-                  style: PT.small.copyWith(color: P.inkSecondary),
+                  style: PT.label
+                      .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: 2),
-              Icon(Icons.expand_more_rounded, size: 14, color: P.inkMuted),
+              Icon(Icons.expand_more_rounded, size: 16, color: P.inkMuted),
             ],
           ),
         ),
@@ -277,11 +283,9 @@ class ChatComposer extends StatelessWidget {
           width: _buttonSize,
           height: _buttonSize,
           decoration: stopLive
-              ? BoxDecoration(
-                  color: P.err.withValues(alpha: 0.14),
+              ? const BoxDecoration(
+                  color: Colors.black,
                   shape: BoxShape.circle,
-                  border: Border.all(
-                      color: P.err.withValues(alpha: 0.5), width: 1.5),
                 )
               : const BoxDecoration(
                   gradient: P.gradient,
@@ -296,7 +300,7 @@ class ChatComposer extends StatelessWidget {
                 )
               : stopLive
                   ? Icon(Icons.stop_rounded,
-                      color: P.err, size: 22, semanticLabel: 'Stop')
+                      color: Colors.white, size: 20, semanticLabel: 'Stop')
                   : Icon(Icons.arrow_upward_rounded,
                       color: Colors.white, size: 22, semanticLabel: 'Send'),
         ),

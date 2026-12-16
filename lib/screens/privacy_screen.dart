@@ -7,7 +7,6 @@ import '../theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/forms.dart';
-import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
 
 /// Privacy and this device: per-category sharing consent with
@@ -34,11 +33,17 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
   bool _syncing = false;
 
   static const _retentions = <(String, String)>[
-    ('until_deleted', 'Until deleted'),
+    ('7_days', '7 days'),
     ('30_days', '30 days'),
-    ('90_days', '90 days'),
-    ('session_only', 'Session only'),
+    ('until_deleted', 'Until deleted'),
   ];
+
+  static const _subtitles = <String, String>{
+    'calendar': 'Event titles and times, next 14 days',
+    'contacts': 'Names only, for people memories',
+    'health': 'Sleep and steps, daily totals',
+    'location': 'Area only, checked when a brief runs',
+  };
 
   @override
   void initState() {
@@ -100,15 +105,6 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
     }
   }
 
-  /// Precision choices per category. Off is a real precision the
-  /// backend accepts; picking it also turns the category off (with
-  /// the same delete confirm), because "enabled but off" would be a
-  /// lie in both directions.
-  List<(String, String)> _precisionsFor(SharingCategory c) =>
-      c.name == 'location'
-          ? const [('off', 'Off'), ('area', 'Area'), ('precise', 'Precise')]
-          : const [('off', 'Off'), ('full', 'Full')];
-
   Future<void> _precision(SharingCategory c, String precision) async {
     if (precision == 'off') {
       await _toggle(c, false);
@@ -122,17 +118,19 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
     );
   }
 
-  String _retentionLabel(String value) {
-    for (final (v, label) in _retentions) {
-      if (v == value) return label;
-    }
-    return value.replaceAll('_', ' ');
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Privacy and this device')),
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('On this device'),
+            Text('What this phone shares with your server',
+                style: PT.meta.copyWith(color: P.inkSecondary)),
+          ],
+        ),
+      ),
       body: FutureBuilder<DeviceSharing>(
         future: _future,
         builder: (context, snap) {
@@ -143,17 +141,115 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             return ErrorState(message: snap.error.toString(), onRetry: _load);
           }
           final sharing = snap.data!;
+          final location =
+              sharing.categories.where((c) => c.name == 'location').firstOrNull;
+          final retention = sharing.categories.isEmpty
+              ? '30_days'
+              : sharing.categories.first.retention;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             children: [
               Text(
-                'A category that is on is read on this phone and '
-                'sent to your server when you sync. Health has no '
-                'reader in this build yet. Off deletes anything '
-                'stored for that category.',
-                style: PT.small.copyWith(height: 1.45),
+                'Each category names exactly what it sends. Nothing '
+                'leaves the phone without its toggle on.',
+                style: PT.body.copyWith(color: P.inkSecondary, height: 1.5),
               ),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: BoxDecoration(
+                  border: Border.all(color: P.border),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < sharing.categories.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(sharing.categories[i].label,
+                                      style: PT.rowTitle.copyWith(
+                                          fontWeight: FontWeight.w800)),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _subtitles[sharing.categories[i].name] ??
+                                        sharing.categories[i].label,
+                                    style: PT.small
+                                        .copyWith(color: P.inkSecondary),
+                                  ),
+                                  if (sharing.categories[i].name == 'health')
+                                    Text('No reader in this build yet',
+                                        style: PT.meta
+                                            .copyWith(color: P.inkFaint)),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: sharing.categories[i].enabled,
+                              activeTrackColor: P.accent,
+                              onChanged: (v) =>
+                                  _toggle(sharing.categories[i], v),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (location != null) ...[
+                const SizedBox(height: 28),
+                Text('Location precision',
+                    style: PT.label.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 12),
+                SegmentedPill<String>(
+                  options: const [
+                    ('precise', 'Precise'),
+                    ('area', 'Area'),
+                    ('off', 'Off'),
+                  ],
+                  value: location.enabled ? location.precision : 'off',
+                  onChanged: (v) => _precision(location, v),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Area means city level, enough for weather and travel '
+                  'time. Precise is there if you ever want it, off '
+                  'until you pick it.',
+                  style: PT.body.copyWith(color: P.inkSecondary, height: 1.5),
+                ),
+              ],
+              const SizedBox(height: 28),
+              Text('Keep shared data for',
+                  style: PT.label.copyWith(fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
+              SegmentedPill<String>(
+                options: _retentions,
+                value: _retentions.any((r) => r.$1 == retention)
+                    ? retention
+                    : 'until_deleted',
+                onChanged: (v) async {
+                  for (final c in sharing.categories) {
+                    await widget.api
+                        .setDeviceSharing(c.name, retention: v)
+                        .catchError((_) => sharing);
+                  }
+                  _load();
+                },
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Sharing goes to your server and stops there. Turning '
+                'a category off deletes what it already sent.',
+                style: PT.body.copyWith(color: P.inkSecondary, height: 1.5),
+              ),
+              const SizedBox(height: 16),
               TonalButton(
                 label: _syncing ? 'Syncing…' : 'Sync now',
                 onTap: _syncing ? null : _sync,
@@ -164,73 +260,10 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
                   child: Text('${r.label}: ${r.detail}',
                       style: PT.meta.copyWith(height: 1.4)),
                 ),
-              for (final c in sharing.categories) ...[
-                Overline(c.label),
-                PRowCard(rows: [
-                  PRow(
-                    title: c.label,
-                    subtitle: c.enabled
-                        ? c.name == 'health'
-                            ? 'consent on, no reader yet, nothing sent'
-                            : 'on, ${c.precision}, '
-                                'kept ${_retentionLabel(c.retention).toLowerCase()}'
-                        : 'off, nothing sent',
-                    dotColor: c.enabled ? P.ok : P.inkFaint,
-                    dotHollow: !c.enabled,
-                    onTap: () => _toggle(c, !c.enabled),
-                    trailing: Switch(
-                      value: c.enabled,
-                      activeThumbColor: P.accent,
-                      onChanged: (v) => _toggle(c, v),
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 10),
-                Text('Precision', style: PT.meta),
-                const SizedBox(height: 6),
-                SegmentedButton<String>(
-                  segments: [
-                    for (final (value, label) in _precisionsFor(c))
-                      ButtonSegment(value: value, label: Text(label)),
-                  ],
-                  selected: {
-                    c.enabled
-                        ? (c.precision == 'off'
-                            ? _precisionsFor(c).last.$1
-                            : c.precision)
-                        : 'off',
-                  },
-                  onSelectionChanged: (s) => _precision(c, s.first),
-                  showSelectedIcon: false,
-                ),
-                const SizedBox(height: 10),
-                Text('Keep for', style: PT.meta),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (value, label) in _retentions)
-                      SegTab(
-                        label: label,
-                        selected: c.retention == value,
-                        onTap: () => _apply(
-                          c,
-                          () => widget.api
-                              .setDeviceSharing(c.name, retention: value),
-                          receipt: '${c.label} kept ${label.toLowerCase()}.',
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 20),
-              Text(
-                'The server expires stored device data on its '
-                'daily retention pass, per the choice above. '
-                'Session only expires a day after it arrives. '
-                'Turning a category off deletes it immediately.',
-                style: PT.faint.copyWith(height: 1.45),
+              const SizedBox(height: 28),
+              GradientButton(
+                label: 'Save and continue',
+                onTap: () => Navigator.of(context).maybePop(),
               ),
             ],
           );

@@ -12,8 +12,9 @@ import '../widgets/states.dart';
 /// Plugins: tool plugins and hook extensions, approve or disable.
 class PluginsScreen extends StatefulWidget {
   final PantheonApi api;
+  final bool embedded;
 
-  const PluginsScreen({super.key, required this.api});
+  const PluginsScreen({super.key, required this.api, this.embedded = false});
 
   @override
   State<PluginsScreen> createState() => _PluginsScreenState();
@@ -486,22 +487,24 @@ class _PluginsScreenState extends State<PluginsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Plugins'),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.download_rounded,
-                color: P.inkSecondary, weight: 1.6),
-            tooltip: 'Import plugin',
-            onPressed: _import,
-          ),
-          IconButton(
-            icon:
-                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
-            onPressed: _load,
-          ),
-        ],
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Plugins'),
+              actions: [
+                IconButton(
+                  icon: Icon(Icons.download_rounded,
+                      color: P.inkSecondary, weight: 1.6),
+                  tooltip: 'Import plugin',
+                  onPressed: _import,
+                ),
+                IconButton(
+                  icon: Icon(Icons.refresh_rounded,
+                      color: P.inkSecondary, weight: 1.6),
+                  onPressed: _load,
+                ),
+              ],
+            ),
       body: FutureBuilder<List<Plugin>>(
         future: _future,
         builder: (context, snap) {
