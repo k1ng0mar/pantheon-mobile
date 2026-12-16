@@ -601,27 +601,18 @@ class _PluginsScreenState extends State<PluginsScreen> {
                         child: CircularProgressIndicator(
                             strokeWidth: 2.5, color: P.accent))),
               )
-            else
-              Row(
-                children: [
-                  if (!p.approved)
-                    Expanded(
-                      child: PillButton(
-                        label: 'Approve',
-                        color: P.ok,
-                        onTap: () => _approve(p),
-                      ),
-                    ),
-                  if (!p.approved) const SizedBox(width: 8),
-                  Expanded(
-                    child: PillButton(
-                      label: 'Disable',
-                      color: P.err,
-                      filled: false,
-                      onTap: p.enabled ? () => _disable(p) : null,
-                    ),
-                  ),
-                ],
+            else if (!p.approved)
+              PillButton(
+                label: 'Approve',
+                color: P.ok,
+                onTap: () => _approve(p),
+              )
+            else if (p.enabled)
+              PillButton(
+                label: 'Disable',
+                color: P.err,
+                filled: false,
+                onTap: () => _disable(p),
               ),
           ],
         ),

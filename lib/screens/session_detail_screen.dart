@@ -2100,7 +2100,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   String _configLabel() {
     final m = _modelLine;
     if (m == null || m.isEmpty) return 'Choose model';
-    return m;
+    // Model name only, plain and bold in the composer; the provider
+    // prefix truncated the name that matters.
+    final parts = m.split('·');
+    return parts.length > 1 ? parts.sublist(1).join('·').trim() : m;
   }
 
   /// Session details: metadata, execution stats and the Timeline task
@@ -2307,47 +2310,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           ),
         ],
       ),
-    );
-  }
-
-  /// Context meter chip above the composer: reported tokens, percent
-  /// when the model limit is known, tap for the breakdown sheet.
-  Widget _contextChip() {
-    final run = _run!;
-    final used = run.contextTokens.total;
-    final limit = _contextLimit;
-    final pct = (limit != null && limit > 0)
-        ? ' · ${(used / limit * 100).clamp(0, 999).round()}%'
-        : '';
-    return Row(
-      children: [
-        GestureDetector(
-          onTap: _openContextSheet,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              color: P.tonal,
-              border: Border.all(color: P.border),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.data_usage_rounded, size: 14, color: P.accent),
-                const SizedBox(width: 6),
-                Text(
-                  limit != null
-                      ? '${fmtTokens(used)} / ${fmtTokens(limit)}$pct'
-                      : '${fmtTokens(used)} tokens',
-                  style: PT.meta.copyWith(color: P.inkSecondary),
-                ),
-                const SizedBox(width: 4),
-                Icon(Icons.expand_more_rounded, size: 15, color: P.inkFaint),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -4496,7 +4458,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   Widget? _composerAbove() {
     final rows = <Widget>[
       if (_composerPastedLines > 0) _pastedComposerChip(),
-      if (_run != null) _contextChip(),
       if (_attachedName != null) _attachedChip(),
       if (_compressing) _compressingRow(),
       if (_attachments.isNotEmpty) _attachmentChips(),
@@ -4841,32 +4802,80 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 Text(
                   [
                     _agentName,
-                    '${_messages.length} messages',
+                    '${_messages.length} message${_messages.length == 1 ? '' : 's'}',
                     if (cost > 0) '\$${cost.toStringAsFixed(2)} so far',
                   ].join(', '),
                   style: PT.small.copyWith(color: P.inkMuted),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(Icons.keyboard_arrow_down_rounded,
+                        size: 16, color: P.inkFaint),
+                    const SizedBox(width: 4),
+                    Text('Scroll for more',
+                        style: PT.faint.copyWith(color: P.inkFaint)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _menuGroup('Session'),
                 _menuRow(
                   run?.pinned == true ? 'Unpin session' : 'Pin session',
                   () => _togglePin(),
+                  icon: Icons.push_pin_outlined,
                 ),
-                _menuRow('Rename', () => _slashTitle('')),
-                _menuRow('Fork from here', () => _slashFork(''),
+                _menuRow(
+                    'Rename', icon: Icons.edit_outlined, () => _slashTitle('')),
+                _menuRow(
+                    'Fork from here',
+                    icon: Icons.call_split_rounded,
+                    () => _slashFork(''),
                     trailing: 'Keeps this thread intact'),
-                _menuRow('Export as markdown', () => _shareSession()),
-                _menuRow('Compact context', () => _slashCompress(),
+                _menuRow(
+                    'Export as markdown',
+                    icon: Icons.ios_share_rounded,
+                    () => _shareSession()),
+                _menuGroup('Context and tools'),
+                _menuRow('Context breakdown', _openContextSheet,
+                    icon: Icons.data_usage_rounded, trailing: contextPct),
+                _menuRow(
+                    'Compact context',
+                    icon: Icons.compress_rounded,
+                    () => _slashCompress(),
                     trailing: contextPct),
-                _menuRow('Session info', _openTimeline),
-                _menuRow('Find in chat', _openFind),
-                _menuRow('Search and commands', _openPalette),
-                _menuRow('Session media', _sessionMedia),
-                _menuRow('Review and commit', _openCommitSheet),
-                _menuRow('Checkpoints', _openCheckpoints),
-                _menuRow('Background work', _openBackground),
-                _menuRow('Scheduled tasks', _openScheduled),
+                _menuRow(
+                    'Session info',
+                    icon: Icons.info_outline_rounded,
+                    _openTimeline),
+                _menuRow('Find in chat', icon: Icons.search_rounded, _openFind),
+                _menuRow(
+                    'Search and commands',
+                    icon: Icons.terminal_rounded,
+                    _openPalette),
+                _menuRow(
+                    'Session media',
+                    icon: Icons.perm_media_outlined,
+                    _sessionMedia),
+                _menuGroup('Work'),
+                _menuRow(
+                    'Review and commit',
+                    icon: Icons.rate_review_outlined,
+                    _openCommitSheet),
+                _menuRow(
+                    'Checkpoints',
+                    icon: Icons.history_rounded,
+                    _openCheckpoints),
+                _menuRow(
+                    'Background work',
+                    icon: Icons.work_outline_rounded,
+                    _openBackground),
+                _menuRow(
+                    'Scheduled tasks',
+                    icon: Icons.schedule_rounded,
+                    _openScheduled),
                 _menuRow(
                   'Browser',
+                  icon: Icons.language_rounded,
                   () => Navigator.of(context).push(
                     MaterialPageRoute(
                         builder: (_) => BrowserScreen(api: widget.api)),
@@ -4874,6 +4883,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 ),
                 _menuRow(
                   'MCP servers',
+                  icon: Icons.dns_outlined,
                   () => Navigator.of(context).push(
                     MaterialPageRoute(
                         builder: (_) => McpScreen(api: widget.api)),
@@ -4881,6 +4891,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 ),
                 _menuRow(
                   'Catch up',
+                  icon: Icons.update_rounded,
                   () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => ActivityScreen(
@@ -4891,11 +4902,21 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                     ),
                   ),
                 ),
-                _menuRow('Add to project', () => _projectPicker()),
-                if (widget.swarmId != null) _menuRow('Team', _openTeam),
+                _menuRow(
+                    'Add to project',
+                    icon: Icons.folder_outlined,
+                    () => _projectPicker()),
+                if (widget.swarmId != null)
+                  _menuRow('Team', icon: Icons.group_outlined, _openTeam),
                 if (run?.status == 'failed')
-                  _menuRow('Retry turn', () => _retryTurn()),
-                _menuRow('Archive', () => _archiveSession()),
+                  _menuRow(
+                      'Retry turn',
+                      icon: Icons.replay_rounded,
+                      () => _retryTurn()),
+                _menuRow(
+                    'Archive',
+                    icon: Icons.archive_outlined,
+                    () => _archiveSession()),
                 const SizedBox(height: 16),
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -4937,8 +4958,14 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
+  Widget _menuGroup(String label) => Padding(
+        padding: const EdgeInsets.fromLTRB(0, 16, 0, 2),
+        child: Text(label.toUpperCase(), style: PT.overline),
+      );
+
   /// One plain divided menu row (design 48), optional trailing context.
-  Widget _menuRow(String label, VoidCallback action, {String? trailing}) {
+  Widget _menuRow(String label, VoidCallback action,
+      {String? trailing, IconData? icon}) {
     return InkWell(
       onTap: () {
         Navigator.pop(context);
@@ -4951,6 +4978,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         ),
         child: Row(
           children: [
+            if (icon != null) ...[
+              Icon(icon, size: 20, color: P.inkSecondary, weight: 1.6),
+              const SizedBox(width: 14),
+            ],
             Expanded(
               child: Text(label,
                   style: PT.label
@@ -6689,11 +6720,14 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             ],
           ),
         ),
-        Shimmer(width: double.infinity, height: 120, radius: 16),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Shimmer(width: 200, height: 44, radius: 20),
+        ),
+        SizedBox(height: 16),
+        SkeletonCard(avatar: false, lines: 3),
         SizedBox(height: 12),
-        Shimmer(width: double.infinity, height: 80, radius: 14),
-        SizedBox(height: 10),
-        Shimmer(width: 240, height: 80, radius: 14),
+        SkeletonCard(avatar: false),
       ],
     );
   }

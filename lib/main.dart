@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'models/models.dart';
 import 'screens/activity_screen.dart';
@@ -54,6 +55,7 @@ import 'theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   runApp(const PantheonApp());
 }
 
@@ -552,9 +554,8 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    // Design destinations: Today, Chats, Ask, Agents, Settings.
-    // Tasks and the full More hub stay reachable from Today and
-    // Settings; nothing that lived in the old Tasks/More tabs is lost.
+    // Tabs: Today, Chats, Tasks, Settings, plus the separate Ask
+    // circle. Agents (profiles) stay reachable from Today and More.
     final pages = [
       HomeScreen(
         api: _api,
@@ -570,7 +571,7 @@ class _MainShellState extends State<MainShell> {
       // Ask is an action, not a page: the centre tab opens the new
       // chat sheet and never becomes the selected tab.
       const SizedBox.shrink(),
-      ProfilesScreen(api: _api),
+      ScheduleScreen(api: _api),
       SettingsScreen(
         api: _api,
         settings: widget.settings,
@@ -606,14 +607,13 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-/// Floating pill tab bar, from the design: one white pill (dark
-/// surface in dark mode) holding Today and Chats on the left of the
-/// centre Ask button and Agents and Settings on the right. The
-/// active tab is a horizontal black pill, icon beside label (purple
-/// fill in dark); inactive tabs are a grey icon over an 11sp label.
-/// Ask is the design's 62dp purple squircle, raised over the pill's
-/// centre. The badge means approvals waiting, nothing else, and it
-/// sits on Today, where the needs-you queue lives.
+/// Floating light pill bar with a separate purple circular Ask
+/// button beside it, per Umar's nav reference: the pill holds
+/// Today, Chats, Tasks, Settings; the active tab is a black pill
+/// with icon and label, inactive tabs are grey icon over label.
+/// Ask sits outside the pill in its own reserved space, so it can
+/// never cover a tab. The badge means approvals waiting and sits
+/// on Today, where the needs-you queue lives.
 class _NyxTabBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -627,75 +627,62 @@ class _NyxTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const left = [
+    const tabs = [
       (0, _TabDef(Icons.home_outlined, Icons.home_rounded, 'Today')),
       (
         1,
         _TabDef(Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded,
             'Chats')
       ),
-    ];
-    const right = [
-      (3, _TabDef(Icons.hub_outlined, Icons.hub_rounded, 'Agents')),
+      (3, _TabDef(Icons.schedule_outlined, Icons.schedule_rounded, 'Tasks')),
       (4, _TabDef(Icons.settings_outlined, Icons.settings_rounded, 'Settings')),
     ];
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              height: 66,
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: P.tabBar,
-                borderRadius: BorderRadius.circular(P.tabBarRadius),
-                border: Border.all(color: P.border),
-                boxShadow: [
-                  BoxShadow(
-                    color:
-                        Colors.black.withValues(alpha: P.isDark ? 0.45 : 0.10),
-                    blurRadius: 32,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
-              ),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  // Inactive tabs keep a fixed 50dp so the active
-                  // pill gets every remaining point; equal flex
-                  // squeezed Settings to an ellipsis beside Ask.
-                  const inactiveWidth = 50.0;
-                  const askGap = 64.0;
-                  final activeWidth =
-                      constraints.maxWidth - inactiveWidth * 3 - askGap;
-                  Widget tab((int, _TabDef) entry) {
-                    final (i, def) = entry;
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      width: i == index ? activeWidth : inactiveWidth,
-                      child: _tabButton(def, i),
+            Expanded(
+              child: Container(
+                height: 66,
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: P.tabBar,
+                  borderRadius: BorderRadius.circular(P.tabBarRadius),
+                  border: Border.all(color: P.border),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black
+                          .withValues(alpha: P.isDark ? 0.45 : 0.10),
+                      blurRadius: 32,
+                      offset: const Offset(0, 12),
+                    ),
+                  ],
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    const inactiveWidth = 48.0;
+                    final activeWidth =
+                        constraints.maxWidth - inactiveWidth * 3;
+                    return Row(
+                      children: [
+                        for (final (i, def) in tabs)
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            width: i == index ? activeWidth : inactiveWidth,
+                            child: _tabButton(def, i),
+                          ),
+                      ],
                     );
-                  }
-
-                  return Row(
-                    children: [
-                      for (final entry in left) tab(entry),
-                      const SizedBox(width: askGap),
-                      for (final entry in right) tab(entry),
-                    ],
-                  );
-                },
+                  },
+                ),
               ),
             ),
-            Positioned(
-              top: -16,
-              child: _askButton(),
-            ),
+            const SizedBox(width: 12),
+            _askButton(),
           ],
         ),
       ),
@@ -710,11 +697,11 @@ class _NyxTabBar extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: () => onTap(2),
         child: Container(
-          width: 62,
-          height: 62,
+          width: 60,
+          height: 60,
           decoration: BoxDecoration(
             color: P.accentFill,
-            borderRadius: BorderRadius.circular(30),
+            shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
                 color: P.accentFill.withValues(alpha: 0.32),
@@ -757,7 +744,7 @@ class _NyxTabBar extends StatelessWidget {
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
               height: active ? 44 : 52,
-              padding: EdgeInsets.symmetric(horizontal: active ? 15 : 2),
+              padding: EdgeInsets.symmetric(horizontal: active ? 10 : 1),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
                 color: active ? P.handled : Colors.transparent,

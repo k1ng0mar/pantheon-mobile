@@ -77,6 +77,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        title: const Text('Agents'),
         actions: [
           IconButton(
             icon: Icon(Icons.add_rounded, color: P.accent, weight: 1.6),

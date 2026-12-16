@@ -333,7 +333,6 @@ class _ContextRingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (fraction <= 0) return;
     const inset = 1.0;
     final rect = Rect.fromLTWH(
         inset, inset, size.width - inset * 2, size.height - inset * 2);
@@ -346,7 +345,13 @@ class _ContextRingPainter extends CustomPainter {
     // to top centre by extracting from that offset and wrapping.
     final start = size.width / 2;
     final total = metric.length;
-    final want = total * fraction;
+    // Track first, then the filled arc with a visible minimum.
+    final track = Paint()
+      ..color = color.withValues(alpha: 0.18)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4;
+    canvas.drawPath(path, track);
+    final want = total * fraction.clamp(0.015, 1.0);
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke

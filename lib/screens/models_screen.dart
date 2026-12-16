@@ -432,7 +432,8 @@ class _ModelsScreenState extends State<ModelsScreen> {
                     child: Row(
                       children: [
                         Expanded(
-                            child: Text(pool.previews[i], style: PT.monoSm)),
+                            child:
+                                Text('Key ${i + 1} · saved', style: PT.monoSm)),
                         IconButton(
                           icon:
                               Icon(Icons.close_rounded, size: 16, color: P.err),
@@ -459,6 +460,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
                     ),
                   ),
                   DropdownButton<String>(
+                    style: PT.label.copyWith(fontSize: 14, color: P.ink),
                     value: const ['fill_first', 'round_robin', 'random']
                             .contains(rotation)
                         ? rotation

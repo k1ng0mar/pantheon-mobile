@@ -233,16 +233,30 @@ class TurnErrorCard extends StatelessWidget {
     final hint = message.trim().isEmpty
         ? 'Retry it, or continue from the partial reply.'
         : '${described.cause} ${described.action}';
-    Widget action(String label, VoidCallback? onTap) => GestureDetector(
+    Widget action(String label, VoidCallback? onTap, {bool primary = false}) =>
+        GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 44),
+            constraints: const BoxConstraints(minHeight: 42),
+            padding: const EdgeInsets.symmetric(horizontal: 18),
             alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              color: primary && onTap != null ? P.accentFill : P.surface,
+              border: Border.all(
+                  color:
+                      primary && onTap != null ? P.accentFill : P.borderStrong),
+            ),
             child: Text(label,
                 style: PT.label.copyWith(
-                    color: onTap == null ? P.inkFaint : P.accent,
-                    fontSize: 14)),
+                    color: onTap == null
+                        ? P.inkFaint
+                        : primary
+                            ? Colors.white
+                            : P.ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700)),
           ),
         );
     return Container(
@@ -287,8 +301,10 @@ class TurnErrorCard extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 14),
           Wrap(
-            spacing: 16,
+            spacing: 10,
+            runSpacing: 10,
             children: [
               if (kind == TurnErrorKind.providerKey && onFixKeys != null)
                 action('Open Keys', onFixKeys),
@@ -296,7 +312,8 @@ class TurnErrorCard extends StatelessWidget {
                 action('Pick model', onPickModel),
               if (onRetry != null)
                 action(retrying ? 'Retrying...' : 'Retry turn',
-                    retrying ? null : onRetry),
+                    retrying ? null : onRetry,
+                    primary: true),
               if (onContinue != null) action('Continue', onContinue),
             ],
           ),
@@ -375,6 +392,49 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
             borderRadius: BorderRadius.circular(widget.radius),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Structured skeleton card: avatar/title/subtitle lines inside a
+/// card outline, so loading reads as content shape, not blank slabs.
+class SkeletonCard extends StatelessWidget {
+  final bool avatar;
+  final int lines;
+  const SkeletonCard({super.key, this.avatar = true, this.lines = 2});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: P.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: P.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (avatar) ...[
+                const Shimmer(width: 44, height: 44, radius: 14),
+                const SizedBox(width: 12),
+              ],
+              const Expanded(child: Shimmer(width: 160, height: 16, radius: 6)),
+              const SizedBox(width: 12),
+              const Shimmer(width: 48, height: 14, radius: 6),
+            ],
+          ),
+          for (var i = 0; i < lines; i++) ...[
+            const SizedBox(height: 12),
+            Shimmer(
+                width: i == lines - 1 ? 180 : double.infinity,
+                height: 13,
+                radius: 6),
+          ],
+        ],
       ),
     );
   }

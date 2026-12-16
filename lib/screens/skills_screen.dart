@@ -23,6 +23,7 @@ class SkillsScreen extends StatefulWidget {
 class _SkillsScreenState extends State<SkillsScreen> {
   Future<List<Skill>>? _future;
   final Set<String> _busy = {};
+  String _query = '';
 
   @override
   void initState() {
@@ -149,15 +150,46 @@ class _SkillsScreenState extends State<SkillsScreen> {
               body: 'Import one with the button below.',
             );
           }
-          final pantheon = skills.where((s) => s.scope == 'pantheon').toList();
-          final external = skills.where((s) => s.scope != 'pantheon').toList();
+          final q = _query.trim().toLowerCase();
+          bool matches(Skill s) =>
+              q.isEmpty ||
+              s.name.toLowerCase().contains(q) ||
+              (s.description ?? '').toLowerCase().contains(q);
+          final pantheon =
+              skills.where((s) => s.scope == 'pantheon' && matches(s)).toList();
+          final external =
+              skills.where((s) => s.scope != 'pantheon' && matches(s)).toList();
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
             backgroundColor: P.surface,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 140),
               children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 4),
+                  child: TextField(
+                    onChanged: (v) => setState(() => _query = v),
+                    decoration: InputDecoration(
+                      hintText: 'Search skills...',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      filled: true,
+                      fillColor: P.tonal,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
+                    ),
+                  ),
+                ),
+                if (pantheon.isEmpty && external.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 40),
+                    child: Text('No skills match "$_query".',
+                        textAlign: TextAlign.center, style: PT.small),
+                  ),
                 if (pantheon.isNotEmpty) ...[
                   const Overline('Pantheon'),
                   for (var i = 0; i < pantheon.length; i++)

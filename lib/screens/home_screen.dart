@@ -19,6 +19,7 @@ import 'library_screen.dart';
 import 'approvals_screen.dart';
 import 'experts_screen.dart';
 import 'nightly_screen.dart';
+import 'profiles_screen.dart';
 import 'schedule_screen.dart';
 import 'session_detail_screen.dart';
 
@@ -281,11 +282,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 12),
                 PRowCard(rows: [
                   PRow(
-                    title: 'Tasks',
-                    subtitle: 'Scheduled jobs, triggers, templates',
+                    title: 'Agents',
+                    subtitle: 'Profiles, everyone working for you',
                     dotColor: P.accent,
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => ScheduleScreen(api: widget.api))),
+                        builder: (_) => ProfilesScreen(api: widget.api))),
                   ),
                   if (widget.onOpenMore != null)
                     PRow(
@@ -583,11 +584,13 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(
           P.pagePadding, 24, P.pagePadding, P.tabBarClearance),
       children: const [
-        Shimmer(width: double.infinity, height: 160, radius: 24),
+        Shimmer(width: 220, height: 20, radius: 8),
+        SizedBox(height: 16),
+        SkeletonCard(lines: 3),
         SizedBox(height: 12),
-        Shimmer(width: double.infinity, height: 96, radius: 24),
+        SkeletonCard(),
         SizedBox(height: 12),
-        Shimmer(width: double.infinity, height: 140, radius: 24),
+        SkeletonCard(),
       ],
     );
   }

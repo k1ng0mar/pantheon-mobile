@@ -44,9 +44,7 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tail = settings.token.length > 4
-        ? settings.token.substring(settings.token.length - 4)
-        : '';
+    final host = Uri.tryParse(settings.baseUrl)?.host ?? settings.baseUrl;
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -60,13 +58,13 @@ class SettingsScreen extends StatelessWidget {
               _row(
                 context,
                 title: 'Dashboard',
-                subtitle: settings.baseUrl,
+                subtitle: host,
                 onTap: () => _editConnection(context),
               ),
               _row(
                 context,
                 title: 'Token',
-                subtitle: '••••••••$tail',
+                subtitle: 'Saved on this phone',
                 onTap: () => _editConnection(context),
               ),
             ]),

@@ -55,14 +55,14 @@ class MemberAvatar extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: c.withValues(alpha: 0.20),
+        color: Color.alphaBlend(c.withValues(alpha: 0.20), P.surface),
         border: Border.all(color: c.withValues(alpha: 0.65), width: 1.5),
       ),
       child: Text(
         initialsOf(name),
         style: PT.label.copyWith(
           color: c,
-          fontSize: size * 0.38,
+          fontSize: size * 0.32,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -82,7 +82,7 @@ class AvatarStack extends StatelessWidget {
   Widget build(BuildContext context) {
     final shown = members.take(5).toList();
     final extra = members.length - shown.length;
-    final step = size * 0.62;
+    final step = size * 0.80;
     return SizedBox(
       width: (shown.length + (extra > 0 ? 1 : 0) - 1) * step + size,
       height: size,
