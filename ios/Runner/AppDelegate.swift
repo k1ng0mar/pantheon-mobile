@@ -23,7 +23,8 @@ import UIKit
   /// iOS share extension yet, so getInitialShare answers nil and
   /// onShare never fires here.
   private func registerNativeChannel(_ engineBridge: FlutterImplicitEngineBridge) {
-    let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PantheonNative")
+    guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PantheonNative")
+    else { return }
     let channel = FlutterMethodChannel(
       name: "dev.pantheon/native", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { call, result in
@@ -81,7 +82,13 @@ import UIKit
     case "calendar":
       let store = EKEventStore()
       let status = EKEventStore.authorizationStatus(for: .event)
-      guard status == .fullAccess || status == .authorized else {
+      let granted: Bool
+      if #available(iOS 17.0, *) {
+        granted = status == .fullAccess || status == .authorized
+      } else {
+        granted = status == .authorized
+      }
+      guard granted else {
         result(["error": "permission_denied"])
         return
       }
