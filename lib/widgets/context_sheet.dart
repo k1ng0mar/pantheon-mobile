@@ -72,9 +72,7 @@ class _ContextSheetState extends State<_ContextSheet> {
     // conversation and tool share, floored at the reasoning estimate.
     final system = math.max(
       breakdown.reasoning,
-      breakdown.reportedInput -
-          breakdown.conversation -
-          breakdown.toolResults,
+      breakdown.reportedInput - breakdown.conversation - breakdown.toolResults,
     );
     return SafeArea(
       child: SingleChildScrollView(
@@ -150,9 +148,8 @@ class _ContextSheetState extends State<_ContextSheet> {
             ),
             const SizedBox(height: 16),
             GradientButton(
-              label: (_busy || widget.compacting)
-                  ? 'Compacting…'
-                  : 'Compact now',
+              label:
+                  (_busy || widget.compacting) ? 'Compacting…' : 'Compact now',
               onTap: (_busy || widget.compacting)
                   ? null
                   : () async {
@@ -178,8 +175,8 @@ class _ContextSheetState extends State<_ContextSheet> {
       child: Row(
         children: [
           Expanded(
-              child: Text(label,
-                  style: PT.body.copyWith(color: P.inkSecondary))),
+              child:
+                  Text(label, style: PT.body.copyWith(color: P.inkSecondary))),
           Text(fmtTokens(tokens),
               style: PT.label.copyWith(fontWeight: FontWeight.w800)),
         ],
