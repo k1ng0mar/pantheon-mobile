@@ -171,11 +171,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
   /// the default `[model]` slot. No terminal needed.
   Future<void> _setupDefault() async {
     if (_busy.contains('model')) return;
-    final picked = await showModelPickerSheet(
-      context,
-      widget.api,
-      title: 'Add a provider',
-    );
+    final picked = await showAddProviderFlow(context, widget.api);
     if (picked == null || !mounted) return;
     setState(() => _busy.add('model'));
     try {
@@ -1246,10 +1242,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                       label: 'Add a provider',
                       onTap: () async {
                         final picked =
-                            await showPSheet<({String provider, String model})>(
-                          context,
-                          _CustomProviderSheet(api: widget.api),
-                        );
+                            await showAddProviderFlow(context, widget.api);
                         if (picked != null && context.mounted) {
                           Navigator.pop(context, picked);
                         }
@@ -1798,5 +1791,600 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
         ),
       ),
     );
+  }
+}
+
+/// Add-a-provider flow matching the design: three steps, Provider,
+/// Endpoint, Models. Provider list is Pantheon's own catalog from
+/// `GET /api/models`; Popular pins Nous Portal first, then the other
+/// shortlist providers the catalog actually carries.
+Future<({String provider, String model})?> showAddProviderFlow(
+  BuildContext context,
+  PantheonApi api,
+) {
+  return showPSheet<({String provider, String model})>(
+    context,
+    _AddProviderFlow(api: api),
+  );
+}
+
+const _popularIds = [
+  'nous',
+  'openrouter',
+  'anthropic',
+  'openai',
+  'google',
+  'local'
+];
+
+String _providerBlurb(CatalogProvider p) {
+  if (p.tag.isNotEmpty) return p.tag;
+  return switch (p.id) {
+    'nous' => 'Hosted models and agent-ready inference',
+    'openrouter' => 'Hundreds of models, one key',
+    'anthropic' => 'Claude Sonnet, Opus, Haiku',
+    'openai' => 'GPT models, API key or sign-in',
+    'google' => 'Gemini models',
+    'local' => 'Ollama or LM Studio on your network',
+    _ => '${p.models.length} models',
+  };
+}
+
+class _AddProviderFlow extends StatefulWidget {
+  final PantheonApi api;
+  const _AddProviderFlow({required this.api});
+
+  @override
+  State<_AddProviderFlow> createState() => _AddProviderFlowState();
+}
+
+class _AddProviderFlowState extends State<_AddProviderFlow> {
+  int _step = 1;
+  List<CatalogProvider> _providers = const [];
+  bool _loading = true;
+  String? _error;
+  String _query = '';
+  CatalogProvider? _picked;
+  final _key = TextEditingController();
+  bool _busy = false;
+  String _modelQuery = '';
+  String? _selectedModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _key.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = await widget.api.modelsCatalog();
+      if (!mounted) return;
+      setState(() {
+        _providers = list;
+        _loading = false;
+        if (_picked != null) {
+          for (final p in list) {
+            if (p.id == _picked!.id) _picked = p;
+          }
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = e.toString();
+        });
+      }
+    }
+  }
+
+  List<CatalogProvider> get _popular => [
+        for (final id in _popularIds)
+          for (final p in _providers)
+            if (p.id == id) p,
+      ];
+
+  List<CatalogProvider> get _rest => [
+        for (final p in _providers)
+          if (!_popularIds.contains(p.id)) p,
+      ];
+
+  bool _matches(CatalogProvider p) =>
+      _query.isEmpty ||
+      p.label.toLowerCase().contains(_query) ||
+      p.id.toLowerCase().contains(_query);
+
+  @override
+  Widget build(BuildContext context) {
+    final maxH = MediaQuery.sizeOf(context).height * 0.92;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxH),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 8, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHandle(),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      switch (_step) {
+                        1 => 'Add a provider',
+                        2 => 'Add model provider',
+                        _ => 'Pick a default model',
+                      },
+                      style: PT.sectionTitle,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              Text(
+                switch (_step) {
+                  1 => 'Step 1 of 3, pick who runs your models',
+                  2 => 'Step 2 of 3, endpoint and authentication',
+                  _ =>
+                    'Step 3 of 3, ${_picked?.models.length ?? 0} models fetched from ${_picked?.label ?? ''}',
+                },
+                style: PT.meta,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  for (final (n, label) in [
+                    (1, '1. Provider'),
+                    (2, '2. Endpoint'),
+                    (3, '3. Models'),
+                  ]) ...[
+                    Expanded(child: _stepChip(n, label)),
+                    if (n < 3) const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+              Flexible(child: _body()),
+              const SizedBox(height: 14),
+              _footer(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _stepChip(int n, String label) {
+    final active = _step == n;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: active ? P.accentSoft : P.tonal,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        label,
+        style: PT.label.copyWith(color: active ? P.accent : P.inkSecondary),
+      ),
+    );
+  }
+
+  Widget _body() {
+    if (_loading) {
+      return const SizedBox(
+        height: 200,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_error != null) {
+      return SizedBox(
+        height: 200,
+        child: EmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: "Couldn't load providers",
+          body: _error!,
+          ctaLabel: 'Retry',
+          onCta: _load,
+        ),
+      );
+    }
+    return switch (_step) {
+      1 => _providerStep(),
+      2 => _endpointStep(),
+      _ => _modelsStep(),
+    };
+  }
+
+  Widget _providerStep() {
+    final popular = _popular.where(_matches).toList();
+    final rest = _rest.where(_matches).toList();
+    return ListView(
+      shrinkWrap: true,
+      children: [
+        TextField(
+          style: PT.body.copyWith(fontSize: 14),
+          decoration: const InputDecoration(
+            hintText: 'Search providers',
+            prefixIcon: Icon(Icons.search_rounded, size: 19),
+            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          ),
+          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+        ),
+        if (popular.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Text('Popular', style: PT.sectionTitle),
+          const SizedBox(height: 10),
+          _providerCard(popular),
+        ],
+        if (rest.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Text('All providers', style: PT.sectionTitle),
+          const SizedBox(height: 10),
+          _providerCard(rest),
+        ],
+        if (popular.isEmpty && rest.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: Center(
+              child: Text('Nothing matches "$_query".', style: PT.small),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _providerCard(List<CatalogProvider> list) {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: P.border),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < list.length; i++) ...[
+            if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+            InkWell(
+              onTap: () => setState(() {
+                _picked = list[i];
+                _step = 2;
+              }),
+              borderRadius: BorderRadius.circular(20),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: list[i].recommended ? P.handled : P.tonal,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        list[i].label.substring(0, 1).toUpperCase(),
+                        style: PT.sectionTitle.copyWith(
+                          color: list[i].recommended ? P.onHandled : P.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(list[i].label, style: PT.rowTitle),
+                          Text(_providerBlurb(list[i]), style: PT.meta),
+                        ],
+                      ),
+                    ),
+                    if (list[i].recommended)
+                      Text('Recommended',
+                          style: PT.label.copyWith(color: P.accent))
+                    else
+                      Icon(Icons.chevron_right_rounded,
+                          size: 20, color: P.inkFaint),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _endpointStep() {
+    final p = _picked!;
+    final needsKey = p.id != 'local' && p.id != 'lmstudio';
+    final https = p.baseUrl.startsWith('https://');
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Base URL', style: PT.label),
+          const SizedBox(height: 8),
+          TextField(
+            controller: TextEditingController(text: p.baseUrl),
+            readOnly: true,
+            style: PT.body.copyWith(fontSize: 14),
+            decoration: const InputDecoration(
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            https ? '✓ Valid HTTPS endpoint' : '✓ Local endpoint',
+            style: PT.meta.copyWith(color: P.ok),
+          ),
+          const SizedBox(height: 20),
+          Text('Protocol / link type', style: PT.label),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _protocolChip('openai', 'OpenAI-compat')),
+              const SizedBox(width: 10),
+              Expanded(child: _protocolChip('anthropic', 'Anthropic')),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _protocolChip('gemini', 'Gemini')),
+              const SizedBox(width: 10),
+              Expanded(child: _protocolChip('custom', 'Custom path')),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(child: Text('API key', style: PT.label)),
+              if (p.hasKey)
+                Text('Key already saved', style: PT.meta.copyWith(color: P.ok)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _key,
+                  obscureText: true,
+                  style: PT.body.copyWith(fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: needsKey
+                        ? (p.keyEnv.isEmpty ? 'Paste your key' : p.keyEnv)
+                        : 'No key needed',
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 14),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              TonalButton(
+                label: 'Paste',
+                onTap: () async {
+                  final data = await Clipboard.getData('text/plain');
+                  if (data?.text != null) {
+                    setState(() => _key.text = data!.text!.trim());
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            p.id == 'nous'
+                ? 'Nous Portal primarily uses OAuth. NOUS_API_KEY covers '
+                    'the inference API / evaluation tier. Stored encrypted '
+                    'on your Pantheon server, never in cloud.'
+                : 'Stored encrypted on your Pantheon server, never in '
+                    'cloud. We verify it against the provider before '
+                    'saving anything.',
+            style: PT.meta,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _protocolChip(String value, String label) {
+    final active = _picked!.apiMode == value;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: active ? P.accentSoft : P.surface,
+        border: Border.all(color: active ? P.accent : P.border),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        label,
+        style: PT.label.copyWith(color: active ? P.accent : P.ink),
+      ),
+    );
+  }
+
+  Widget _modelsStep() {
+    final p = _picked!;
+    final models = p.models
+        .where((m) =>
+            _modelQuery.isEmpty || m.id.toLowerCase().contains(_modelQuery))
+        .toList();
+    return ListView(
+      shrinkWrap: true,
+      children: [
+        TextField(
+          style: PT.body.copyWith(fontSize: 14),
+          decoration: const InputDecoration(
+            hintText: 'Search models',
+            prefixIcon: Icon(Icons.search_rounded, size: 19),
+            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          ),
+          onChanged: (v) =>
+              setState(() => _modelQuery = v.trim().toLowerCase()),
+        ),
+        const SizedBox(height: 16),
+        if (models.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: Center(
+              child: Text(
+                p.models.isEmpty
+                    ? 'No models listed for ${p.label} yet. Go back and '
+                        'check the key, or add it as a custom provider.'
+                    : 'Nothing matches "$_modelQuery".',
+                style: PT.small,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: P.border),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              children: [
+                for (var i = 0; i < models.length; i++) ...[
+                  if (i > 0)
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                  InkWell(
+                    onTap: () => setState(() => _selectedModel = models[i].id),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(models[i].id, style: PT.rowTitle),
+                                Text(
+                                  [
+                                    models[i].id,
+                                    if (models[i].contextLimit != null)
+                                      '${fmtTokens(models[i].contextLimit!)} context',
+                                    if (models[i].reasoning) 'reasoning',
+                                    if (models[i].vision) 'vision',
+                                  ].join(', '),
+                                  style: PT.meta,
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (i == 0 && _modelQuery.isEmpty)
+                            Text('Recommended',
+                                style: PT.label.copyWith(color: P.accent))
+                          else if (_selectedModel == models[i].id)
+                            Icon(Icons.check_rounded,
+                                size: 20, color: P.accent),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        const SizedBox(height: 14),
+        Text(
+          'You can switch models per chat, per agent, or mid-run. '
+          'This is only the starting point.',
+          style: PT.meta,
+        ),
+      ],
+    );
+  }
+
+  Widget _footer() {
+    return Row(
+      children: [
+        if (_step > 1) ...[
+          TonalButton(
+            label: 'Back',
+            onTap: _busy ? null : () => setState(() => _step -= 1),
+          ),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: switch (_step) {
+            1 => GradientButton(
+                label: '+ Custom provider',
+                onTap: () async {
+                  final picked =
+                      await showPSheet<({String provider, String model})>(
+                    context,
+                    _CustomProviderSheet(api: widget.api),
+                  );
+                  if (picked != null && mounted) {
+                    Navigator.pop(context, picked);
+                  }
+                },
+              ),
+            2 => GradientButton(
+                label: _busy ? 'Fetching models...' : 'Fetch models',
+                onTap: _busy ? null : _fetchModels,
+              ),
+            _ => GradientButton(
+                label: _selectedModel == null
+                    ? 'Pick a model'
+                    : 'Use $_selectedModel',
+                onTap: _selectedModel == null
+                    ? null
+                    : () => Navigator.pop(context,
+                        (provider: _picked!.id, model: _selectedModel!)),
+              ),
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _fetchModels() async {
+    final p = _picked!;
+    final key = _key.text.trim();
+    final needsKey = p.id != 'local' && p.id != 'lmstudio';
+    if (needsKey && key.isEmpty && !p.hasKey) {
+      toast(context, 'Paste an API key for ${p.label} first.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      if (key.isNotEmpty) {
+        await widget.api.authAddKey(p.id, key);
+      }
+      await _load();
+      if (!mounted) return;
+      setState(() {
+        _step = 3;
+        _selectedModel = _picked!.models.firstOrNull?.id;
+      });
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 }

@@ -12,9 +12,9 @@ import 'pantheon_api.dart';
 /// message-level run routes (`edit-resubmit`, `continue`, `pin-message`).
 ///
 /// Honesty notes, from the backend source:
-/// - `/api/models` does not expose the catalog's `recommended` flag, so
-///   [CatalogProvider.recommended] is only ever true when a future
-///   backend sends it. Nothing here invents a recommendation.
+/// - `/api/models` exposes the catalog's `recommended` and `prominent`
+///   flags plus base URL, wire protocol and tag, so the add-provider
+///   flow renders Pantheon's own provider list, nothing invented.
 /// - Transcript items carry no message id, so [messagePinId] derives a
 ///   stable client id for `pin-message`; the backend stores it as-is.
 /// - Edit-resubmit needs a real turn id, which the run timeline carries
@@ -54,6 +54,10 @@ class CatalogProvider {
   final int keyCount;
   final String source; // live | catalog
   final bool recommended;
+  final bool prominent;
+  final String baseUrl;
+  final String apiMode; // openai | anthropic | gemini
+  final String tag;
   final List<CatalogModel> models;
 
   const CatalogProvider({
@@ -64,6 +68,10 @@ class CatalogProvider {
     this.keyCount = 0,
     this.source = 'catalog',
     this.recommended = false,
+    this.prominent = false,
+    this.baseUrl = '',
+    this.apiMode = 'openai',
+    this.tag = '',
     this.models = const [],
   });
 
@@ -78,7 +86,11 @@ class CatalogProvider {
       hasKey: j['has_key'] == true,
       keyCount: (j['key_count'] as num?)?.toInt() ?? 0,
       source: j['source']?.toString() ?? 'catalog',
-      recommended: j['recommended'] == true || j['prominent'] == true,
+      recommended: j['recommended'] == true,
+      prominent: j['prominent'] == true,
+      baseUrl: j['base_url']?.toString() ?? '',
+      apiMode: j['api_mode']?.toString() ?? 'openai',
+      tag: j['tag']?.toString() ?? '',
       models: [
         if (raw is List)
           for (final m in raw)
