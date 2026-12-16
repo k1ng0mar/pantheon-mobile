@@ -419,8 +419,14 @@ class _ModelsScreenState extends State<ModelsScreen> {
                       ? null
                       : () async {
                           final picked = await showModelPickerSheet(
-                              context, widget.api,
-                              title: 'Add a fallback');
+                            context,
+                            widget.api,
+                            title: 'Add a fallback',
+                            markedPairs: {
+                              for (final f in list)
+                                '${f['provider']}/${f['model']}',
+                            },
+                          );
                           if (picked == null || !mounted) return;
                           mutate((d) => d.add({
                                 'provider': picked.provider,
@@ -1114,19 +1120,37 @@ extension on String {
   String ifEmpty(String fallback) => isEmpty ? fallback : this;
 }
 
-/// Provider/model picker over `GET /api/models`: search across
-/// providers and models, context sizes and capability tags from the
-/// catalog, key presence per provider, manual entry, and custom
-/// provider creation. Returns the picked pair, or null on cancel.
-///
-/// The backend does not expose a recommended flag today; the chip
-/// renders only when a provider row actually carries one.
+/// Provider/model picker over `GET /api/models`. Only providers with
+/// a saved key show their models, plus the current selection; unset
+/// providers never expose a catalog model list (it goes stale). They
+/// appear as provider rows in the Add a provider flow, where models
+/// are fetched live after key entry. Returns the picked pair, or
+/// null on cancel.
+/// Models the picker may show for [provider]: all of them when a key
+/// is saved, only the current selection when it is the running
+/// provider without a key, and nothing for unset providers. Catalog
+/// lists for unset providers go stale, so they never render.
+List<CatalogModel> pickerModelsFor(
+  CatalogProvider provider, {
+  String currentProvider = '',
+  String currentModel = '',
+}) {
+  if (provider.hasKey) return provider.models;
+  if (provider.id == currentProvider && currentModel.isNotEmpty) {
+    return [
+      provider.modelById(currentModel) ?? CatalogModel(id: currentModel),
+    ];
+  }
+  return const [];
+}
+
 Future<({String provider, String model})?> showModelPickerSheet(
   BuildContext context,
   PantheonApi api, {
   String title = 'Choose a model',
   String currentProvider = '',
   String currentModel = '',
+  Set<String> markedPairs = const {},
 }) {
   return showPSheet<({String provider, String model})>(
     context,
@@ -1135,6 +1159,7 @@ Future<({String provider, String model})?> showModelPickerSheet(
       title: title,
       currentProvider: currentProvider,
       currentModel: currentModel,
+      markedPairs: markedPairs,
     ),
   );
 }
@@ -1145,11 +1170,16 @@ class _ModelPickerSheet extends StatefulWidget {
   final String currentProvider;
   final String currentModel;
 
+  /// `provider/model` pairs already chosen elsewhere (fallbacks);
+  /// rendered with an Added state and not pickable again.
+  final Set<String> markedPairs;
+
   const _ModelPickerSheet({
     required this.api,
     required this.title,
     required this.currentProvider,
     required this.currentModel,
+    this.markedPairs = const {},
   });
 
   @override
@@ -1210,7 +1240,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                   IconButton(
                     icon: Icon(Icons.refresh_rounded,
                         color: P.inkSecondary, size: 20),
-                    tooltip: 'Reload catalog',
+                    tooltip: 'Reload providers',
                     onPressed: _load,
                   ),
                 ],
@@ -1224,7 +1254,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                 controller: _search,
                 style: PT.body.copyWith(fontSize: 14),
                 decoration: const InputDecoration(
-                  hintText: 'Search providers and models',
+                  hintText: 'Search models',
                   prefixIcon: Icon(Icons.search_rounded, size: 19),
                   contentPadding:
                       EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1310,7 +1340,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
             height: 160,
             child: EmptyState(
               icon: Icons.cloud_off_outlined,
-              title: "Couldn't load the model catalog",
+              title: "Couldn't load providers",
               body: snap.error.toString(),
               ctaLabel: 'Retry',
               onCta: _load,
@@ -1344,7 +1374,8 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
             child: Center(
               child: Text(
                 _query.isEmpty
-                    ? 'The server listed no providers.'
+                    ? 'No provider is set up yet. Add one below and its '
+                        'models are fetched live.'
                     : 'Nothing matches "$_query".',
                 style: PT.small,
               ),
@@ -1361,7 +1392,9 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
 
   List<CatalogModel> _visibleModels(CatalogProvider provider) {
     final q = _query;
-    var models = provider.models;
+    var models = pickerModelsFor(provider,
+        currentProvider: widget.currentProvider,
+        currentModel: widget.currentModel);
     if (q.isNotEmpty) {
       final providerHit = provider.label.toLowerCase().contains(q) ||
           provider.id.toLowerCase().contains(q);
@@ -1376,7 +1409,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   }
 
   int _hiddenCount(CatalogProvider provider, int shown) {
-    if (_expanded.contains(provider.id)) return 0;
+    if (!provider.hasKey || _expanded.contains(provider.id)) return 0;
     final q = _query;
     var total = provider.models.length;
     if (q.isNotEmpty &&
@@ -1427,10 +1460,9 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                 ),
                 Text(
                   provider.hasKey
-                      ? '${provider.keyCount} key${provider.keyCount == 1 ? '' : 's'} saved · ${provider.source} list'
-                      : 'No key saved · ${provider.source} list',
-                  style: PT.meta
-                      .copyWith(color: provider.hasKey ? P.inkFaint : P.warn),
+                      ? '${provider.keyCount} key${provider.keyCount == 1 ? '' : 's'} saved'
+                      : 'Current selection',
+                  style: PT.meta.copyWith(color: P.inkFaint),
                 ),
               ],
             ),
@@ -1476,6 +1508,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   Widget _modelRow(CatalogProvider provider, CatalogModel model) {
     final selected = provider.id == widget.currentProvider &&
         model.id == widget.currentModel;
+    final marked = widget.markedPairs.contains('${provider.id}/${model.id}');
     final tags = [
       if (model.contextLimit != null)
         '${fmtTokens(model.contextLimit!)} context',
@@ -1484,7 +1517,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
       if (model.video) 'video',
     ];
     return InkWell(
-      onTap: () => _pick(provider.id, model.id),
+      onTap: marked ? null : () => _pick(provider.id, model.id),
       borderRadius: BorderRadius.circular(P.r8),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
@@ -1504,12 +1537,12 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                 ],
               ),
             ),
-            if (!provider.hasKey)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: _tag('needs key', P.warn),
-              ),
-            if (selected) Icon(Icons.check_rounded, size: 19, color: P.accent),
+            if (marked) ...[
+              _tag('Added', P.accent),
+              const SizedBox(width: 6),
+              Icon(Icons.check_rounded, size: 19, color: P.accent),
+            ] else if (selected)
+              Icon(Icons.check_rounded, size: 19, color: P.accent),
           ],
         ),
       ),
@@ -1826,7 +1859,7 @@ String _providerBlurb(CatalogProvider p) {
     'openai' => 'GPT models, API key or sign-in',
     'google' => 'Gemini models',
     'local' => 'Ollama or LM Studio on your network',
-    _ => '${p.models.length} models',
+    _ => 'Bring your own API key',
   };
 }
 

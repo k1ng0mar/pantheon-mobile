@@ -353,6 +353,31 @@ void main() {
     expect(find.text('Add a provider'), findsOneWidget);
   });
 
+  test('model picker hides unset provider catalog lists', () {
+    const keyed = CatalogProvider(
+      id: 'tokenrouter',
+      label: 'TokenRouter',
+      hasKey: true,
+      keyCount: 1,
+      models: [CatalogModel(id: 'deepseek-free')],
+    );
+    const unset = CatalogProvider(
+      id: 'nous',
+      label: 'Nous Research',
+      recommended: true,
+      models: [CatalogModel(id: 'Hermes-4-70B')],
+    );
+    expect(pickerModelsFor(keyed).map((m) => m.id), ['deepseek-free']);
+    expect(pickerModelsFor(unset), isEmpty);
+    expect(
+      pickerModelsFor(unset,
+              currentProvider: 'nous', currentModel: 'Hermes-4-70B')
+          .map((m) => m.id),
+      ['Hermes-4-70B'],
+      reason: 'current selection stays visible, nothing else does',
+    );
+  });
+
   testWidgets('command palette searches every section', (tester) async {
     final api = FakeApi();
     await tester.pumpWidget(MaterialApp(
