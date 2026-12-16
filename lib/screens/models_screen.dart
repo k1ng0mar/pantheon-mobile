@@ -166,6 +166,34 @@ class _ModelsScreenState extends State<ModelsScreen> {
     }
   }
 
+  /// First-run setup: pick a provider/model from the catalog (the
+  /// sheet also adds the API key or a custom provider), then write
+  /// the default `[model]` slot. No terminal needed.
+  Future<void> _setupDefault() async {
+    if (_busy.contains('model')) return;
+    final picked = await showModelPickerSheet(
+      context,
+      widget.api,
+      title: 'Add a provider',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _busy.add('model'));
+    try {
+      await widget.api.putConfig({
+        'model.provider': picked.provider,
+        'model.model': picked.model,
+      });
+      if (mounted) {
+        toast(context, 'Default model set to ${picked.model}.');
+        _load();
+      }
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy.remove('model'));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -196,10 +224,13 @@ class _ModelsScreenState extends State<ModelsScreen> {
           }
           final slots = _slots(snap.data!);
           if (slots.isEmpty) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.smart_toy_outlined,
-              title: 'No model slots found',
-              body: 'Run `pantheon setup` on the runtime to configure a model.',
+              title: 'No model yet',
+              body: 'Add a provider and pick a model. Your API key is '
+                  'saved on your server, not on this phone.',
+              ctaLabel: 'Add a provider',
+              onCta: _setupDefault,
             );
           }
           return RefreshIndicator(
@@ -210,6 +241,29 @@ class _ModelsScreenState extends State<ModelsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
               children: [
                 const Overline('Default'),
+                if (!slots.any((s) => s.section == 'model'))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: PCard(
+                      onTap: _setupDefault,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('No default model', style: PT.rowTitle),
+                                const SizedBox(height: 3),
+                                Text('Add a provider and pick a model.',
+                                    style: PT.small),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.add_rounded, color: P.accent, size: 22),
+                        ],
+                      ),
+                    ),
+                  ),
                 for (final s in slots.where((s) => s.section == 'model'))
                   _slotCard(s, snap.data!),
                 const Overline('Auxiliary'),
