@@ -20,7 +20,9 @@ import '../widgets/states.dart';
 /// path, delivery is local notifications only, so events are
 /// observed while the app polls: the run poller in a session, and
 /// the shell watcher for approvals, scheduled results, the morning
-/// brief and nightly reports.
+/// brief and nightly reports. The server push relay state is shown
+/// from `/api/push/status`; this build registers no push token, so
+/// delivery stays local until that changes.
 class NotificationsScreen extends StatelessWidget {
   final PantheonApi api;
 
@@ -38,10 +40,23 @@ class NotificationsScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
             child: Text(
               'Choose what the app may tell you about. '
-              'Delivery is local notifications while the app runs '
-              '(no push yet): the app checks these preferences '
-              'before showing anything.',
+              'The app checks these preferences before showing '
+              'anything.',
               style: PT.meta.copyWith(height: 1.4),
+            ),
+          ),
+          FutureBuilder<PushStatus>(
+            future: api.pushStatus(),
+            builder: (_, snap) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              child: Text(
+                snap.hasData
+                    ? snap.data!.summary
+                    : snap.hasError
+                        ? 'Push status unavailable from this server.'
+                        : 'Checking push status…',
+                style: PT.meta.copyWith(height: 1.4),
+              ),
             ),
           ),
           ValueListenableBuilder<bool>(

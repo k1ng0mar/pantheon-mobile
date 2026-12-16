@@ -4,6 +4,11 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.Manifest
+import android.content.pm.PackageManager as Pm
+import android.location.LocationManager
+import android.provider.CalendarContract
+import android.provider.ContactsContract
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -71,6 +76,9 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(setAppIcon(name))
                 }
                 "getAppIcon" -> result.success(currentAppIcon())
+                "readDeviceData" -> result.success(
+                    readDeviceData(call.argument<String>("category") ?: "")
+                )
                 else -> result.notImplemented()
             }
         }
@@ -132,6 +140,112 @@ class MainActivity : FlutterFragmentActivity() {
             mapOf("path" to out.absolutePath, "name" to name, "mime" to mime)
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /// Device-data readers for the consented sharing categories.
+    /// Dart gates on server consent and asks the OS permission first;
+    /// the permission is re-checked here so a stale grant cannot read.
+    /// Health has no reader (no Health Connect SDK in this build) and
+    /// answers unsupported by returning null.
+    private fun readDeviceData(category: String): Map<String, Any?>? {
+        fun granted(permission: String) =
+            checkSelfPermission(permission) == Pm.PERMISSION_GRANTED
+        return try {
+            when (category) {
+                "calendar" -> {
+                    if (!granted(Manifest.permission.READ_CALENDAR)) {
+                        return mapOf("error" to "permission_denied")
+                    }
+                    val now = System.currentTimeMillis()
+                    val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+                        .appendPath(now.toString())
+                        .appendPath((now + 30L * 86_400_000).toString())
+                        .build()
+                    val items = mutableListOf<Map<String, Any?>>()
+                    contentResolver.query(
+                        uri,
+                        arrayOf(
+                            CalendarContract.Instances.TITLE,
+                            CalendarContract.Instances.BEGIN,
+                            CalendarContract.Instances.END,
+                            CalendarContract.Instances.EVENT_LOCATION,
+                            CalendarContract.Instances.ALL_DAY,
+                        ),
+                        null, null, CalendarContract.Instances.BEGIN + " ASC",
+                    )?.use { c ->
+                        while (c.moveToNext() && items.size < 200) {
+                            items.add(
+                                mapOf(
+                                    "title" to (c.getString(0) ?: ""),
+                                    "begin_ms" to c.getLong(1),
+                                    "end_ms" to c.getLong(2),
+                                    "location" to (c.getString(3) ?: ""),
+                                    "all_day" to (c.getInt(4) != 0),
+                                )
+                            )
+                        }
+                    }
+                    mapOf("items" to items)
+                }
+                "contacts" -> {
+                    if (!granted(Manifest.permission.READ_CONTACTS)) {
+                        return mapOf("error" to "permission_denied")
+                    }
+                    val items = mutableListOf<Map<String, Any?>>()
+                    contentResolver.query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        arrayOf(
+                            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                            ContactsContract.CommonDataKinds.Phone.NUMBER,
+                        ),
+                        null, null,
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC",
+                    )?.use { c ->
+                        while (c.moveToNext() && items.size < 500) {
+                            items.add(
+                                mapOf(
+                                    "name" to (c.getString(0) ?: ""),
+                                    "phone" to (c.getString(1) ?: ""),
+                                )
+                            )
+                        }
+                    }
+                    mapOf("items" to items)
+                }
+                "location" -> {
+                    if (!granted(Manifest.permission.ACCESS_COARSE_LOCATION) &&
+                        !granted(Manifest.permission.ACCESS_FINE_LOCATION)
+                    ) {
+                        return mapOf("error" to "permission_denied")
+                    }
+                    val manager = getSystemService(LocationManager::class.java)
+                    val fix = listOf(
+                        LocationManager.GPS_PROVIDER,
+                        LocationManager.NETWORK_PROVIDER,
+                        LocationManager.PASSIVE_PROVIDER,
+                    ).mapNotNull { provider ->
+                        try {
+                            manager?.getLastKnownLocation(provider)
+                        } catch (e: SecurityException) {
+                            null
+                        }
+                    }.maxByOrNull { it.time }
+                    if (fix == null) {
+                        mapOf("error" to "no_fix")
+                    } else {
+                        mapOf(
+                            "latitude" to fix.latitude,
+                            "longitude" to fix.longitude,
+                            "accuracy_m" to fix.accuracy.toDouble(),
+                            "fix_ms" to fix.time,
+                        )
+                    }
+                }
+                else -> null
+            }
+        } catch (e: Exception) {
+            mapOf("error" to "read_failed")
         }
     }
 

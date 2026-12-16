@@ -1,3 +1,6 @@
+import Contacts
+import CoreLocation
+import EventKit
 import Flutter
 import UIKit
 
@@ -54,6 +57,9 @@ import UIKit
         UIApplication.shared.setAlternateIconName(iconName) { error in
           result(error == nil)
         }
+      case "readDeviceData":
+        self.readDeviceData(
+          category: args["category"] as? String ?? "", result: result)
       case "getAppIcon":
         switch UIApplication.shared.alternateIconName {
         case "AppIconBlack": result("black")
@@ -63,6 +69,82 @@ import UIKit
       default:
         result(FlutterMethodNotImplemented)
       }
+    }
+  }
+
+  /// Device-data readers for the consented sharing categories.
+  /// Dart gates on server consent and asks the OS permission first;
+  /// authorization is re-checked here. Health has no reader (no
+  /// HealthKit entitlement in this build) and answers nil.
+  private func readDeviceData(category: String, result: @escaping FlutterResult) {
+    switch category {
+    case "calendar":
+      let store = EKEventStore()
+      let status = EKEventStore.authorizationStatus(for: .event)
+      guard status == .fullAccess || status == .authorized else {
+        result(["error": "permission_denied"])
+        return
+      }
+      let now = Date()
+      let predicate = store.predicateForEvents(
+        withStart: now, end: now.addingTimeInterval(30 * 86_400), calendars: nil)
+      let items = store.events(matching: predicate).prefix(200).map { event in
+        [
+          "title": event.title ?? "",
+          "begin_ms": Int(event.startDate.timeIntervalSince1970 * 1000),
+          "end_ms": Int(event.endDate.timeIntervalSince1970 * 1000),
+          "location": event.location ?? "",
+          "all_day": event.isAllDay,
+        ] as [String: Any]
+      }
+      result(["items": Array(items)])
+    case "contacts":
+      guard CNContactStore.authorizationStatus(for: .contacts) == .authorized
+      else {
+        result(["error": "permission_denied"])
+        return
+      }
+      let store = CNContactStore()
+      let request = CNContactFetchRequest(keysToFetch: [
+        CNContactGivenNameKey as CNKeyDescriptor,
+        CNContactFamilyNameKey as CNKeyDescriptor,
+        CNContactPhoneNumbersKey as CNKeyDescriptor,
+      ])
+      var items: [[String: Any]] = []
+      do {
+        try store.enumerateContacts(with: request) { contact, stop in
+          let name = [contact.givenName, contact.familyName]
+            .filter { !$0.isEmpty }.joined(separator: " ")
+          for phone in contact.phoneNumbers {
+            items.append(["name": name, "phone": phone.value.stringValue])
+            if items.count >= 500 { stop.pointee = true; return }
+          }
+        }
+        result(["items": items])
+      } catch {
+        result(["error": "read_failed"])
+      }
+    case "location":
+      let manager = CLLocationManager()
+      let status = manager.authorizationStatus
+      guard status == .authorizedWhenInUse || status == .authorizedAlways
+      else {
+        result(["error": "permission_denied"])
+        return
+      }
+      // Last known fix only; no background tracking is started here.
+      guard let fix = manager.location else {
+        result(["error": "no_fix"])
+        return
+      }
+      result([
+        "latitude": fix.coordinate.latitude,
+        "longitude": fix.coordinate.longitude,
+        "accuracy_m": fix.horizontalAccuracy,
+        "fix_ms": Int(fix.timestamp.timeIntervalSince1970 * 1000),
+      ])
+    default:
+      result(nil)
     }
   }
 

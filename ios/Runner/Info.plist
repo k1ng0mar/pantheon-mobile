@@ -17,11 +17,13 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Live voice mode streams your voice to the Pantheon agent.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Only with your consent, so Pantheon can plan around your day. Nothing is sent yet.</string>
+	<string>Only with your consent, so Pantheon can plan around your day. Sent to your server only when calendar sharing is on.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Only with your consent, so Pantheon can plan around your day. Nothing is sent yet.</string>
+	<string>Only with your consent, so Pantheon can plan around your day. Sent to your server only when calendar sharing is on.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Only with your consent. Sent to your server only when contacts sharing is on.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Only with your consent, so answers can use your area. Nothing is sent yet.</string>
+	<string>Only with your consent, so answers can use your area. Sent to your server only when location sharing is on.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

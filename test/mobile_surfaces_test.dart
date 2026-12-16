@@ -73,6 +73,18 @@ class _FakeApi extends PantheonApi {
       ];
 
   @override
+  Future<PushStatus> pushStatus() async => PushStatus.fromJson({
+        'fcm': {
+          'configured': false,
+          'missing': ['PANTHEON_FCM_SERVICE_ACCOUNT is not set'],
+        },
+        'apns': {'configured': false, 'missing': <String>[]},
+        'devices_registered': 1,
+        'devices_reachable': 0,
+        'delivery': 'registered_only',
+      });
+
+  @override
   Future<List<Room>> rooms() async => [
         Room.fromJson({
           'id': 'room_1',

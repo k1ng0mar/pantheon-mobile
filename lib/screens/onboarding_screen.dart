@@ -18,10 +18,10 @@ import 'privacy_screen.dart';
 /// back to the rows. Nothing is requested before its row is tapped,
 /// decisions persist, and skipping changes nothing else.
 ///
-/// Calendar, health and location are device-sharing categories. The
-/// app has no reader for them yet, so Allow records consent on the
-/// server (and asks the OS where a permission exists) and sends
-/// nothing. The rows say that instead of implying data flows.
+/// Calendar, health and location are device-sharing categories.
+/// Allow records consent on the server and asks the OS where a
+/// permission exists; calendar and location are then read and sent
+/// on sync, health has no reader yet.
 class OnboardingScreen extends StatefulWidget {
   final PantheonApi api;
   final VoidCallback onDone;
@@ -64,8 +64,8 @@ const _categories = <_Category>[
     icon: Icons.notifications_outlined,
     title: 'Notifications',
     why: 'So an approval parked on your server can reach you. '
-        'Local notifications while the app polls; push delivery is '
-        'registered only for now.',
+        'Local notifications while the app polls. This build '
+        'registers no push token, so push stays registered only.',
     permission: Permission.notification,
   ),
   _Category(
@@ -108,8 +108,8 @@ const _categories = <_Category>[
     icon: Icons.location_on_outlined,
     title: 'Location',
     why: 'So answers can use where you are, area level by default. '
-        'The app does not read location yet: Allow records your '
-        'consent on the server and sends nothing.',
+        'Allow records your consent on the server; your area is '
+        'sent only while location sharing is on.',
     permission: Permission.locationWhenInUse,
     sharingCategory: 'location',
   ),
@@ -136,7 +136,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final sharing = category.sharingCategory;
     if (sharing != null) {
       // Consent lives on the server; a failure here (older dashboard)
-      // must not trap onboarding. Nothing is sent either way yet.
+      // must not trap onboarding. Reading happens on sync, from Privacy.
       try {
         await widget.api
             .setDeviceSharing(sharing, enabled: choice == _Choice.allowed);

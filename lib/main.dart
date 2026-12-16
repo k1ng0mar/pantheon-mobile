@@ -128,16 +128,19 @@ class _PantheonAppState extends State<PantheonApp> with WidgetsBindingObserver {
   }
 
   /// Register this install with the server on start, connect and
-  /// reconnect. There is no push token yet, so the token slot carries
-  /// a stable local install id, clearly prefixed, and the record
-  /// stays 'registered only'. Silent on failure: an older dashboard
-  /// without the endpoint must not block using the app.
+  /// reconnect. This build has no FCM/APNs token source (no Firebase
+  /// project config, no APNs entitlement), so the token slot carries
+  /// a stable local install id, kind `local`, and the server record
+  /// stays 'registered only' even when its relay is configured.
+  /// Silent on failure: an older dashboard without the endpoint must
+  /// not block using the app.
   Future<void> _registerDevice(ConnectionSettings settings) async {
     try {
       final id = await _prefs.deviceInstallId();
       await PantheonApi(baseUrl: settings.baseUrl, token: settings.token)
           .registerDevice(
         pushToken: 'local:$id',
+        tokenKind: 'local',
         name: 'phone',
         platform: defaultTargetPlatform.name,
         preferences: {

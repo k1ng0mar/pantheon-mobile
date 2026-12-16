@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
+import '../services/device_data_sync.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
+import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
@@ -12,12 +14,12 @@ import '../widgets/states.dart';
 /// editable precision (including Off) and retention, over
 /// `/api/device-sharing`.
 ///
-/// Honest scope: the app has no calendar/contacts/health/location
-/// reader yet, so a switch records consent on the server and nothing
-/// is sent. Turning a category off deletes anything stored for it
-/// server-side. Retention is recorded as the standing instruction;
-/// the server does not expire stored device data on a timer yet, and
-/// the screen says so instead of implying it does.
+/// Consent lives on the server. Calendar, contacts and location are
+/// read on this phone and uploaded only when their switch is on and
+/// the user taps Sync now (or turns the switch on); health has no
+/// reader in this build and says so. Turning a category off deletes
+/// anything stored for it server-side. The server expires stored
+/// data on its daily retention pass, per the retention picked here.
 class PrivacyScreen extends StatefulWidget {
   final PantheonApi api;
   const PrivacyScreen({super.key, required this.api});
@@ -28,6 +30,8 @@ class PrivacyScreen extends StatefulWidget {
 
 class _PrivacyScreenState extends State<PrivacyScreen> {
   Future<DeviceSharing>? _future;
+  List<DeviceSyncResult> _syncResults = const [];
+  bool _syncing = false;
 
   static const _retentions = <(String, String)>[
     ('until_deleted', 'Until deleted'),
@@ -77,9 +81,23 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
       c,
       () => widget.api.setDeviceSharing(c.name, enabled: enabled),
       receipt: enabled
-          ? '${c.label} consent saved. Nothing is sent yet.'
+          ? '${c.label} consent saved.'
           : '${c.label} sharing off, stored data deleted.',
     );
+    if (enabled && mounted) await _sync();
+  }
+
+  Future<void> _sync() async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    try {
+      final results = await DeviceDataSync(widget.api).sync();
+      if (mounted) setState(() => _syncResults = results);
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
   }
 
   /// Precision choices per category. Off is a real precision the
@@ -129,21 +147,33 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
               Text(
-                'Consent only for now: this app cannot read your '
-                'calendar, contacts, health or location yet, so '
-                'turning a category on records your choice on the '
-                'server and sends nothing. Off deletes anything '
+                'A category that is on is read on this phone and '
+                'sent to your server when you sync. Health has no '
+                'reader in this build yet. Off deletes anything '
                 'stored for that category.',
                 style: PT.small.copyWith(height: 1.45),
               ),
+              const SizedBox(height: 12),
+              TonalButton(
+                label: _syncing ? 'Syncing…' : 'Sync now',
+                onTap: _syncing ? null : _sync,
+              ),
+              for (final r in _syncResults)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('${r.label}: ${r.detail}',
+                      style: PT.meta.copyWith(height: 1.4)),
+                ),
               for (final c in sharing.categories) ...[
                 Overline(c.label),
                 PRowCard(rows: [
                   PRow(
                     title: c.label,
                     subtitle: c.enabled
-                        ? 'consent on, not sending yet, ${c.precision}, '
-                            'kept ${_retentionLabel(c.retention).toLowerCase()}'
+                        ? c.name == 'health'
+                            ? 'consent on, no reader yet, nothing sent'
+                            : 'on, ${c.precision}, '
+                                'kept ${_retentionLabel(c.retention).toLowerCase()}'
                         : 'off, nothing sent',
                     dotColor: c.enabled ? P.ok : P.inkFaint,
                     dotHollow: !c.enabled,
@@ -196,10 +226,10 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
               ],
               const SizedBox(height: 20),
               Text(
-                'Retention is recorded as your standing instruction. '
-                'The server does not expire stored device data on a '
-                'timer yet; turning a category off is what deletes '
-                'it today.',
+                'The server expires stored device data on its '
+                'daily retention pass, per the choice above. '
+                'Session only expires a day after it arrives. '
+                'Turning a category off deletes it immediately.',
                 style: PT.faint.copyWith(height: 1.45),
               ),
             ],

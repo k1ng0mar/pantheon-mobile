@@ -265,6 +265,9 @@ class RegisteredDevice {
   final String name;
   final String platform;
   final String delivery;
+
+  /// fcm | apns | local (a local install id, not a push token).
+  final String tokenKind;
   final Map<String, dynamic> preferences;
   final int createdMs;
   final int updatedMs;
@@ -274,6 +277,7 @@ class RegisteredDevice {
     required this.name,
     required this.platform,
     required this.delivery,
+    this.tokenKind = 'local',
     required this.preferences,
     required this.createdMs,
     required this.updatedMs,
@@ -284,12 +288,65 @@ class RegisteredDevice {
         name: j['name']?.toString() ?? 'phone',
         platform: j['platform']?.toString() ?? '',
         delivery: j['delivery']?.toString() ?? 'registered_only',
+        tokenKind: j['token_kind']?.toString() ?? 'local',
         preferences: _map(j['preferences']),
         createdMs: _int(j['created_ms']),
         updatedMs: _int(j['updated_ms']),
       );
 
   bool get registeredOnly => delivery == 'registered_only';
+}
+
+/// `GET /api/push/status`: whether the server can actually deliver a
+/// push today, and what credential is missing when it cannot.
+class PushStatus {
+  final bool fcmConfigured;
+  final List<String> fcmMissing;
+  final bool apnsConfigured;
+  final List<String> apnsMissing;
+  final int devicesRegistered;
+  final int devicesReachable;
+  final String delivery;
+
+  const PushStatus({
+    required this.fcmConfigured,
+    required this.fcmMissing,
+    required this.apnsConfigured,
+    required this.apnsMissing,
+    required this.devicesRegistered,
+    required this.devicesReachable,
+    required this.delivery,
+  });
+
+  factory PushStatus.fromJson(Map<String, dynamic> j) {
+    List<String> missing(String key) => [
+          for (final v in (_map(j[key])['missing'] as List?) ?? [])
+            v.toString(),
+        ];
+    return PushStatus(
+      fcmConfigured: _map(j['fcm'])['configured'] == true,
+      fcmMissing: missing('fcm'),
+      apnsConfigured: _map(j['apns'])['configured'] == true,
+      apnsMissing: missing('apns'),
+      devicesRegistered: _int(j['devices_registered']),
+      devicesReachable: _int(j['devices_reachable']),
+      delivery: j['delivery']?.toString() ?? 'registered_only',
+    );
+  }
+
+  bool get ready => delivery == 'ready';
+
+  /// One honest line for screens: what works, what is missing.
+  String get summary {
+    if (ready) {
+      return 'Push is ready: $devicesReachable of $devicesRegistered '
+          'registered devices can receive one.';
+    }
+    final missing = [...fcmMissing, ...apnsMissing];
+    return 'Push is registered only. '
+        '${missing.isEmpty ? 'No registered device has a push token yet.' : 'Missing on the server: ${missing.join('; ')}.'} '
+        'Alerts here are local notifications while the app polls.';
+  }
 }
 
 /// One sharing category from `/api/device-sharing`.

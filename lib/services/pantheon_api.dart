@@ -381,6 +381,7 @@ class PantheonApi {
         path.startsWith('/api/devices') ||
         path.startsWith('/api/device-sharing') ||
         path.startsWith('/api/device-data/') ||
+        path.startsWith('/api/push/') ||
         path.startsWith('/api/checkpoints');
   }
 
@@ -2184,8 +2185,9 @@ class PantheonApi {
           '/api/rooms/${Uri.encodeComponent(id)}/messages',
           {'text': text, 'from': from}));
 
-  /// `GET /api/devices`: registered devices. Delivery is
-  /// `registered_only` until a push relay exists.
+  /// `GET /api/devices`: registered devices, each with the delivery
+  /// it can honestly claim (`registered_only`, `fcm_ready`,
+  /// `apns_ready`).
   Future<List<RegisteredDevice>> devices() async {
     final j = await _get('/api/devices');
     final list = (j['devices'] as List?) ?? [];
@@ -2199,14 +2201,26 @@ class PantheonApi {
     required String pushToken,
     String name = 'phone',
     String platform = '',
+    String tokenKind = 'local',
     Map<String, dynamic>? preferences,
   }) async =>
       RegisteredDevice.fromJson(await _post('/api/devices', {
         'push_token': pushToken,
         'name': name,
         'platform': platform,
+        'token_kind': tokenKind,
         'preferences': preferences ?? {},
       }));
+
+  /// `GET /api/push/status`: relay configuration and reachability.
+  Future<PushStatus> pushStatus() async =>
+      PushStatus.fromJson(await _get('/api/push/status'));
+
+  /// `POST /api/device-data/<category>`: upload one consented
+  /// category. The server refuses (403) when sharing is off.
+  Future<Map<String, dynamic>> uploadDeviceData(
+          String category, Map<String, dynamic> payload) =>
+      _post('/api/device-data/${Uri.encodeComponent(category)}', payload);
 
   Future<void> deleteDevice(String id) async {
     await _delete('/api/devices/${Uri.encodeComponent(id)}');

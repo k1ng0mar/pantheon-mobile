@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
+import '../services/device_data_sync.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
@@ -709,9 +710,9 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   }
 }
 
-/// Registered devices from `/api/devices`. There is no push relay yet,
-/// so every record is labelled registered only. This screen never
-/// claims a notification was delivered.
+/// Registered devices from `/api/devices`, with the relay state from
+/// `/api/push/status`. A record is labelled by what it can actually
+/// receive; this screen never claims a notification was delivered.
 class DevicesScreen extends StatefulWidget {
   final PantheonApi api;
   const DevicesScreen({super.key, required this.api});
@@ -722,6 +723,7 @@ class DevicesScreen extends StatefulWidget {
 
 class _DevicesScreenState extends State<DevicesScreen> {
   Future<List<RegisteredDevice>>? _future;
+  Future<PushStatus>? _push;
 
   @override
   void initState() {
@@ -732,6 +734,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   void _load() {
     setState(() {
       _future = widget.api.devices();
+      _push = widget.api.pushStatus();
     });
   }
 
@@ -775,16 +778,30 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Push is registered only', style: PT.rowTitle),
-                    const SizedBox(height: 4),
-                    Text(
-                      'This phone registers itself on connect and on '
-                      'start, with a local install id where a push '
-                      'token will go. Registration is stored on your '
-                      'server. There is no push relay yet, so nothing '
-                      'here claims delivery. Alerts in this app are '
-                      'local notifications while it polls.',
-                      style: PT.small,
+                    FutureBuilder<PushStatus>(
+                      future: _push,
+                      builder: (_, snap) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            snap.hasData && snap.data!.ready
+                                ? 'Push relay ready'
+                                : 'Push is registered only',
+                            style: PT.rowTitle,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            snap.hasData
+                                ? snap.data!.summary
+                                : snap.hasError
+                                    ? 'This server does not report push '
+                                        'status (older dashboard). '
+                                        'Nothing here claims delivery.'
+                                    : 'Checking the server relay…',
+                            style: PT.small,
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 12),
                     PillButton(
@@ -829,11 +846,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
 }
 
 /// What this device may share with the server, from
-/// `/api/device-sharing`. The app has no calendar, contacts, health
-/// or location reader yet, so a switch records consent on the server
-/// and nothing is sent. The screen says that plainly instead of
-/// implying data is flowing. Turning a category off deletes
-/// anything stored for it, and the screen says so first.
+/// `/api/device-sharing`. Calendar, contacts and location are read
+/// and uploaded when their switch is on; health has no reader yet.
+/// Turning a category off deletes anything stored for it, and the
+/// screen says so first.
 class DeviceSharingScreen extends StatefulWidget {
   final PantheonApi api;
   const DeviceSharingScreen({super.key, required this.api});
@@ -878,8 +894,17 @@ class _DeviceSharingScreenState extends State<DeviceSharingScreen> {
         toast(
             context,
             enabled
-                ? '${c.label} consent saved. Nothing is sent yet.'
+                ? '${c.label} consent saved.'
                 : '${c.label} sharing off, stored data deleted.');
+        if (enabled) {
+          final results = await DeviceDataSync(widget.api).sync();
+          if (mounted) {
+            final mine = results.where((r) => r.category == c.name);
+            if (mine.isNotEmpty) {
+              toast(context, '${c.label}: ${mine.first.detail}');
+            }
+          }
+        }
       }
     } catch (e) {
       if (mounted) toastError(context, e);
@@ -918,11 +943,10 @@ class _DeviceSharingScreenState extends State<DeviceSharingScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             children: [
               Text(
-                'Consent only for now: this app cannot read your '
-                'calendar, contacts, health or location yet, so '
-                'turning a category on records your choice on the '
-                'server and sends nothing. Each category is off '
-                'until you turn it on.',
+                'A category that is on is read on this phone and '
+                'sent to your server. Health has no reader in this '
+                'build yet. Each category is off until you turn '
+                'it on.',
                 style: PT.small,
               ),
               const Overline('Categories'),
@@ -931,7 +955,9 @@ class _DeviceSharingScreenState extends State<DeviceSharingScreen> {
                   PRow(
                     title: c.label,
                     subtitle: c.enabled
-                        ? 'consent on, not sending yet, ${c.precision}, kept ${c.retention.replaceAll('_', ' ')}'
+                        ? c.name == 'health'
+                            ? 'consent on, no reader yet, nothing sent'
+                            : 'on, ${c.precision}, kept ${c.retention.replaceAll('_', ' ')}'
                         : 'off, nothing sent',
                     dotColor: c.enabled ? P.ok : P.inkFaint,
                     dotHollow: !c.enabled,

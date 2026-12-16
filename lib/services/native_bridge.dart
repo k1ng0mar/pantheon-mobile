@@ -108,6 +108,24 @@ class NativeBridge {
     }
   }
 
+  /// Read one device-data category (calendar / contacts / location)
+  /// through the native channel. Returns the payload map, a map with
+  /// an `error` key (`no_fix`, `permission_denied`, ...), or null
+  /// when this platform has no reader for the category. Callers gate
+  /// on server consent and the OS permission first.
+  Future<Map<String, dynamic>?> readDeviceData(String category) async {
+    try {
+      final raw = await _channel
+          .invokeMethod<dynamic>('readDeviceData', {'category': category});
+      if (raw is Map) return raw.cast<String, dynamic>();
+      return null;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (e) {
+      return {'error': e.code};
+    }
+  }
+
   /// Alternate icon names: default (purple), black, white.
   static const iconNames = ['default', 'black', 'white'];
 
