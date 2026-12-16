@@ -16,8 +16,11 @@ import '../widgets/states.dart';
 /// human takeover for auth walls (login, 2FA, CAPTCHA).
 ///
 /// Backend: `GET /api/desktop/status`, `GET /api/desktop/stream` (WS),
-/// `POST /api/desktop/{takeover,heartbeat,input,release}`
-/// (see `pantheon-dashboard/src/desktop.rs`).
+/// `POST /api/desktop/{approve,takeover,heartbeat,input,release}`
+/// (see `pantheon-dashboard/src/desktop.rs`). The status `state` rung
+/// (disabled / not installed / unapproved / approved / streaming)
+/// decides what this screen offers; nothing here guesses a rung the
+/// backend did not report.
 ///
 /// While a lease is held, the agent's computer-use tools are parked
 /// server-side; frames go to this viewer only and never enter model
@@ -37,6 +40,11 @@ class _DesktopScreenState extends State<DesktopScreen> {
   DesktopStreamClient? _client;
   StreamSubscription<Uint8List>? _frameSub;
   StreamSubscription<DesktopStreamState>? _stateSub;
+  StreamSubscription<String>? _errorSub;
+
+  /// Last capture failure the server reported on the open stream.
+  String? _captureError;
+  bool _approving = false;
 
   Uint8List? _frame;
   int? _imgW;
@@ -86,8 +94,10 @@ class _DesktopScreenState extends State<DesktopScreen> {
     _streaming = false;
     await _frameSub?.cancel();
     await _stateSub?.cancel();
+    await _errorSub?.cancel();
     _frameSub = null;
     _stateSub = null;
+    _errorSub = null;
     final c = _client;
     _client = null;
     if (c != null) await c.dispose();
@@ -114,7 +124,10 @@ class _DesktopScreenState extends State<DesktopScreen> {
     _client = client;
     _frameSub = client.frames.listen((bytes) {
       if (!mounted) return;
-      setState(() => _frame = bytes);
+      setState(() {
+        _frame = bytes;
+        _captureError = null;
+      });
       if ((_imgW == null || _imgH == null) && !_decoding) {
         _decoding = true;
         decodeImageFromList(bytes).then((img) {
@@ -135,24 +148,72 @@ class _DesktopScreenState extends State<DesktopScreen> {
       if (!mounted) return;
       setState(() => _streamState = s);
     });
+    _errorSub = client.errors.listen((message) {
+      if (!mounted) return;
+      setState(() => _captureError = message);
+    });
     setState(() => _streaming = true);
     try {
       await client.connect();
     } catch (e) {
       if (!mounted) return;
       // The raw WebSocketException carries a misleading :0 port and no
-      // server reason. Name the likely gate instead.
+      // server reason, so ask status what rung the driver is on now
+      // instead of guessing approval was the gate.
       final code = RegExp(r'HTTP status code: (\d+)').firstMatch('$e');
-      toastError(
-        context,
-        code == null
-            ? 'Couldn\'t reach the desktop stream. Check the connection and retry.'
-            : 'Desktop stream refused (HTTP ${code.group(1)}). '
-                'The driver may need approval on the host: '
-                'pantheon mcp approve cua-driver',
-      );
+      var message =
+          'Couldn\'t reach the desktop stream. Check the connection and retry.';
+      if (code != null) {
+        message = 'Desktop stream refused (HTTP ${code.group(1)}).';
+        try {
+          final st = await widget.api.desktopStatus();
+          if (!mounted) return;
+          final why = [st.detail, st.nextStep]
+              .whereType<String>()
+              .where((t) => t.isNotEmpty)
+              .join(' ');
+          if (why.isNotEmpty) message = '$message $why';
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      toastError(context, message);
       await _disconnect();
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        _reloadStatus();
+      }
+    }
+  }
+
+  /// Approval card action: show exactly what will launch, get an
+  /// explicit confirm, then let the backend record consent for its
+  /// configured driver. The card and the sheet carry the same launch
+  /// line status reported; this screen invents no command.
+  Future<void> _approve(DesktopStatus st) async {
+    final launch = st.launch ?? st.driver;
+    final ok = await confirmAction(
+      context,
+      title: 'Approve ${st.driver}?',
+      body: 'Pantheon will launch:\n$launch\n\n'
+          'Approving lets Pantheon launch this third-party driver and '
+          'hand it desktop control: screenshots, clicks, and typing on '
+          'the host. Only approve a driver you trust. The approval '
+          'binds the exact binary; if it changes, you will be asked '
+          'again.',
+      confirmLabel: 'Approve driver',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _approving = true);
+    try {
+      await widget.api.desktopApprove();
+      if (!mounted) return;
+      toast(context, '${st.driver} approved. You can watch live now.');
+      _reloadStatus();
+    } catch (e) {
+      if (mounted) toastError(context, e);
+      if (mounted) _reloadStatus();
+    } finally {
+      if (mounted) setState(() => _approving = false);
     }
   }
 
@@ -307,17 +368,62 @@ class _DesktopScreenState extends State<DesktopScreen> {
               onCta: _reloadStatus,
             );
           }
-          final st = snap.data!;
-          if (!st.enabled) {
-            return const EmptyState(
-              icon: Icons.desktop_access_disabled_outlined,
-              title: 'Desktop control is off',
-              body: 'Enable the CUA driver on the host to watch and '
-                  'take over its desktop.',
-            );
-          }
-          return _buildBody(st);
+          return _buildBody(snap.data!);
         },
+      ),
+    );
+  }
+
+  String _stateHeadline(DesktopStatus st) => switch (st.state) {
+        'disabled' => 'Desktop control is off',
+        'unavailable' => 'Desktop status unavailable',
+        'not_installed' => '${st.driver} is not installed',
+        'unapproved' => '${st.driver} needs approval',
+        'approved' => '${st.driver} is approved',
+        'streaming' => '${st.driver} is streaming',
+        _ => 'Driver state unknown',
+      };
+
+  Widget _buildStateCard(DesktopStatus st) {
+    final detail = st.detail;
+    final next = st.nextStep;
+    return PCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_stateHeadline(st),
+              style:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          if (detail != null && detail.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(detail,
+                style: TextStyle(fontSize: 13, color: P.inkSecondary)),
+          ],
+          if (next != null && next.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(next, style: const TextStyle(fontSize: 13)),
+          ],
+          if (st.state == 'unapproved') ...[
+            if (st.launch != null) ...[
+              const SizedBox(height: 8),
+              Text('Will launch: ${st.launch}',
+                  style:
+                      const TextStyle(fontSize: 12, fontFamily: 'monospace')),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              'Approving lets Pantheon launch this third-party driver '
+              'and hand it desktop control. Only approve a driver you '
+              'trust; a changed binary asks again.',
+              style: TextStyle(fontSize: 12, color: P.inkSecondary),
+            ),
+            const SizedBox(height: 12),
+            PillButton(
+              label: _approving ? 'Approving...' : 'Approve driver',
+              onTap: _approving ? null : () => _approve(st),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -328,7 +434,10 @@ class _DesktopScreenState extends State<DesktopScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        PCard(
+        _buildStateCard(st),
+        const SizedBox(height: 12),
+        if (st.canTakeOver || controlling || heldElsewhere)
+          PCard(
           child: Row(
             children: [
               Expanded(
@@ -358,7 +467,9 @@ class _DesktopScreenState extends State<DesktopScreen> {
               else
                 PillButton(
                   label: _takingOver ? 'Taking over...' : 'Take over',
-                  onTap: (_takingOver || heldElsewhere) ? null : _takeOver,
+                  onTap: (_takingOver || heldElsewhere || !st.canTakeOver)
+                      ? null
+                      : _takeOver,
                 ),
             ],
           ),
@@ -381,15 +492,15 @@ class _DesktopScreenState extends State<DesktopScreen> {
           ),
         ],
         const SizedBox(height: 12),
-        if (!_streaming)
+        if (_streaming)
+          _buildViewer(controlling)
+        else if (st.canWatch)
           Center(
             child: PillButton(
               label: 'Watch live',
               onTap: _connect,
             ),
-          )
-        else
-          _buildViewer(controlling),
+          ),
         if (controlling) ...[
           const SizedBox(height: 12),
           _buildInputRow(),
@@ -415,10 +526,25 @@ class _DesktopScreenState extends State<DesktopScreen> {
             ),
             child: frame == null
                 ? Center(
-                    child: live
-                        ? CircularProgressIndicator(color: P.accent)
-                        : Text('Connecting...',
-                            style: TextStyle(color: P.inkSecondary)),
+                    child: _captureError != null
+                        ? Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(
+                              'No frame yet. Capture is failing: '
+                              '$_captureError',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: P.inkSecondary),
+                            ),
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircularProgressIndicator(color: P.accent),
+                              const SizedBox(height: 8),
+                              Text('Waiting for the first frame...',
+                                  style: TextStyle(color: P.inkSecondary)),
+                            ],
+                          ),
                   )
                 : LayoutBuilder(
                     builder: (context, box) => GestureDetector(
@@ -438,7 +564,11 @@ class _DesktopScreenState extends State<DesktopScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              live ? 'Live' : 'Connecting...',
+              live && frame != null
+                  ? 'Live'
+                  : _captureError != null
+                      ? 'Capture failing'
+                      : 'Connecting...',
               style: TextStyle(fontSize: 12, color: P.inkSecondary),
             ),
             const SizedBox(width: 12),
@@ -474,6 +604,11 @@ class _DesktopScreenState extends State<DesktopScreen> {
             ),
           ],
         ),
+        if (_captureError != null && frame != null)
+          Text(
+            'Last capture failed: $_captureError',
+            style: TextStyle(fontSize: 12, color: P.warn),
+          ),
         if (controlling)
           Text(
             'Tap the screen to click while controlling.',

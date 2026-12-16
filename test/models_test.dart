@@ -429,21 +429,71 @@ void scheduledJobTests() {
     final d = DesktopStatus.fromJson({
       'enabled': true,
       'driver': 'cua-driver',
+      'state': 'streaming',
+      'installed': true,
+      'approved': true,
+      'streaming': true,
+      'detail': 'cua-driver is approved and streaming to 2 viewer(s).',
+      'next_step': 'Watch live, or take over when you need control.',
+      'launch': '/home/u/.local/bin/cua-driver mcp',
       'controller': null,
       'viewers': 2,
       'taken_since': null,
     });
     expect(d.enabled, isTrue);
     expect(d.driver, 'cua-driver');
+    expect(d.state, 'streaming');
+    expect(d.approved, isTrue);
+    expect(d.canWatch, isTrue);
+    expect(d.canTakeOver, isTrue);
+    expect(d.launch, endsWith('cua-driver mcp'));
     expect(d.taken, isFalse);
     expect(d.viewers, 2);
     expect(d.takenSince, isNull);
+  });
+
+  test('DesktopStatus gates watch and takeover on the approval rung', () {
+    DesktopStatus rung(String state) => DesktopStatus.fromJson({
+          'enabled': state != 'disabled',
+          'driver': 'cua-driver',
+          'state': state,
+          'installed': state != 'not_installed' && state != 'disabled',
+          'approved': state == 'approved' || state == 'streaming',
+          'viewers': 0,
+        });
+    for (final state in [
+      'disabled',
+      'unavailable',
+      'not_installed',
+      'unapproved'
+    ]) {
+      expect(rung(state).canWatch, isFalse, reason: state);
+      expect(rung(state).canTakeOver, isFalse, reason: state);
+    }
+    expect(rung('approved').canWatch, isTrue);
+    expect(rung('approved').canTakeOver, isTrue);
+  });
+
+  test('DesktopStatus from an older backend does not guess a rung', () {
+    final d = DesktopStatus.fromJson({
+      'enabled': true,
+      'driver': 'cua-driver',
+      'controller': null,
+      'viewers': 0,
+      'taken_since': null,
+    });
+    expect(d.state, 'unknown');
+    // Watching may be tried (a refusal reloads status); takeover is
+    // not offered on a guess.
+    expect(d.canWatch, isTrue);
+    expect(d.canTakeOver, isFalse);
   });
 
   test('DesktopStatus reports a held lease', () {
     final d = DesktopStatus.fromJson({
       'enabled': true,
       'driver': 'cua-driver',
+      'state': 'approved',
       'controller': 'phone-1',
       'viewers': 1,
       'taken_since': '2026-10-14T20:00:00Z',
@@ -456,9 +506,9 @@ void scheduledJobTests() {
   test('DesktopTakeover parses lease shape', () {
     final t = DesktopTakeover.fromJson({
       'lease_id': 'abc123',
-      'expires_in': 300,
+      'expires_in_ms': 300000,
     });
     expect(t.leaseId, 'abc123');
-    expect(t.expiresIn, 300);
+    expect(t.expiresIn, 300000);
   });
 }

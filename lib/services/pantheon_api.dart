@@ -1964,10 +1964,21 @@ class PantheonApi {
   // ------------------------------------------------------------------
 
   /// Bot Screen desktop status (`GET /api/desktop/status` →
-  /// `{enabled, driver, controller, viewers, taken_since}`).
+  /// `{enabled, driver, state, installed, approved, streaming, detail,
+  /// next_step, launch, controller, viewers, taken_since}`).
   Future<DesktopStatus> desktopStatus() async {
     final j = await _get('/api/desktop/status');
     return DesktopStatus.fromJson(j);
+  }
+
+  /// Approve the configured desktop driver (`POST /api/desktop/approve`
+  /// `{confirm: true}`). The backend approves only the driver from its
+  /// own config; this sends no name and no command. Call only after
+  /// the approval card showed the status `launch` line and the user
+  /// confirmed. A driver that cannot start on the host fails the
+  /// handshake server-side and records nothing.
+  Future<void> desktopApprove() async {
+    await _post('/api/desktop/approve', {'confirm': true});
   }
 
   /// Take over the desktop (`POST /api/desktop/takeover` →
