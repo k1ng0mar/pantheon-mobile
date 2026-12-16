@@ -60,7 +60,6 @@ class _FakeApi extends PantheonApi {
             'forge': {
               'display_name': 'Forge',
               'model': 'claude-opus',
-              'policy': 'coder',
               'memory_namespace': 'agent:forge',
             },
           },

@@ -14,6 +14,7 @@ import '../widgets/pantheon_card.dart';
 import '../widgets/profile_picture.dart';
 import '../widgets/states.dart';
 import 'mobile_surfaces_screen.dart';
+import 'models_screen.dart' show showModelPickerSheet;
 
 /// Agent profiles: the `[agents]` table of the runtime config.
 ///
@@ -233,7 +234,6 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       {List<PantheonRun> runs = const [], List<ScheduledJob> jobs = const []}) {
     final display = p['display_name'] as String?;
     final inherits = p['inherits'] as String?;
-    final policy = p['policy'] as String?;
     final model = p['model'] as String?;
     final memoryNs = p['memory_namespace'] as String?;
     return Padding(
@@ -270,7 +270,6 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                   const SizedBox(height: 3),
                   Text(
                     [
-                      if (policy != null) 'policy · $policy',
                       if (model != null) 'model · $model',
                       if (inherits != null) 'inherits · $inherits',
                     ].join('   ').ifEmpty('agent profile'),
@@ -571,7 +570,6 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
             const SizedBox(height: 16),
             KvRow('display name', p['display_name']?.toString() ?? '—'),
             KvRow('inherits', p['inherits']?.toString() ?? '—'),
-            KvRow('policy', p['policy']?.toString() ?? '—'),
             KvRow('model', p['model']?.toString() ?? 'runtime default'),
             KvRow('provider', p['provider']?.toString() ?? 'runtime default'),
             KvRow('memory namespace', p['memory_namespace']?.toString() ?? '—',
@@ -611,7 +609,7 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
                 p['memory_namespace']?.toString() ??
                     'agent:${widget.name} (default)',
                 mono: true),
-            KvRow('approvals', p['policy']?.toString() ?? 'runtime default'),
+            KvRow('approvals', 'runtime default'),
             KvRow(
                 'sandbox',
                 p['sandbox']?.toString() ??
@@ -621,7 +619,7 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
                 p['tools'] is List
                     ? (p['tools'] as List).join(', ')
                     : p['tools']?.toString() ??
-                        'not listed on this profile, policy decides'),
+                        'not listed on this profile, runtime decides'),
             const SizedBox(height: 12),
             Text('Scheduled jobs', style: PT.meta),
             const SizedBox(height: 6),
@@ -923,14 +921,13 @@ class _CreateProfileSheet extends StatefulWidget {
 class _CreateProfileSheetState extends State<_CreateProfileSheet> {
   final _name = TextEditingController();
   final _display = TextEditingController();
-  final _model = TextEditingController();
-  final _provider = TextEditingController();
+  String? _provider;
+  String? _model;
   final _namespace = TextEditingController();
   final _soul = TextEditingController();
   final _agentsFile = TextEditingController();
   final _userFile = TextEditingController();
   String? _inherits;
-  String? _policy;
   String? _avatar;
   bool _saving = false;
 
@@ -947,8 +944,7 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
   void dispose() {
     _name.dispose();
     _display.dispose();
-    _model.dispose();
-    _provider.dispose();
+
     _namespace.dispose();
     _soul.dispose();
     _agentsFile.dispose();
@@ -990,9 +986,8 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
       }
 
       put('inherits', _inherits ?? '');
-      put('policy', _policy ?? '');
-      put('model', _model.text);
-      put('provider', _provider.text);
+      put('model', _model ?? '');
+      put('provider', _provider ?? '');
       put('memory_namespace', _namespace.text);
       put('soul_file', _soul.text);
       put('agents_file', _agentsFile.text);
@@ -1024,7 +1019,8 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
   }
 
   Widget _dropdown(String label, String? value, List<String> options,
-      ValueChanged<String?> onChanged) {
+      ValueChanged<String?> onChanged,
+      {String emptyLabel = 'None (default)'}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -1037,7 +1033,7 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
             items: options
                 .map((o) => DropdownMenuItem(
                     value: o.isEmpty ? null : o,
-                    child: Text(o.isEmpty ? '—' : o)))
+                    child: Text(o.isEmpty ? emptyLabel : o)))
                 .toList(),
             onChanged: onChanged,
             style: PT.body.copyWith(fontSize: 14),
@@ -1091,25 +1087,67 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
             _field(_name, 'Name', 'e.g. assistant, the [agents.<name>] key'),
             _field(_display, 'Display name', 'e.g. Assistant'),
             _dropdown('Inherits', _inherits, inheritsOptions,
-                (v) => setState(() => _inherits = v)),
-            _dropdown(
-                'Policy',
-                _policy,
-                const ['', 'reader', 'coder', 'coder_memory'],
-                (v) => setState(() => _policy = v)),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+                (v) => setState(() => _inherits = v),
+                emptyLabel: 'None'),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Model', style: PT.meta),
+                  const SizedBox(height: 6),
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showModelPickerSheet(
+                        context,
+                        widget.api,
+                        title: 'Profile model',
+                        currentProvider: _provider ?? '',
+                        currentModel: _model ?? '',
+                      );
+                      if (picked != null && mounted) {
+                        setState(() {
+                          _provider = picked.provider;
+                          _model = picked.model;
+                        });
+                      }
+                    },
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 14),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: P.borderStrong),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _model == null
+                            ? 'Default model (tap to pick)'
+                            : '$_provider · $_model',
+                        style: PT.body.copyWith(fontSize: 14),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text('Advanced', style: PT.meta),
+              subtitle: Text(
+                'Memory namespace and persona files. Defaults are fine '
+                'for most profiles.',
+                style: PT.faint,
+              ),
               children: [
-                Expanded(child: _field(_provider, 'Provider', 'optional')),
-                const SizedBox(width: 12),
-                Expanded(child: _field(_model, 'Model', 'optional')),
+                _field(
+                    _namespace, 'Memory namespace', 'defaults to agent:<name>'),
+                _field(_soul, 'Persona file', 'path to SOUL.md equivalent'),
+                _field(_userFile, 'User file', 'path to USER.md equivalent'),
+                _field(_agentsFile, 'Instructions file',
+                    'path to AGENTS.md equivalent'),
               ],
             ),
-            _field(_namespace, 'Memory namespace', 'defaults to agent:<name>'),
-            _field(_soul, 'Persona file', 'path to SOUL.md equivalent'),
-            _field(_userFile, 'User file', 'path to USER.md equivalent'),
-            _field(_agentsFile, 'Instructions file',
-                'path to AGENTS.md equivalent'),
             const SizedBox(height: 4),
             GradientButton(
               label: _saving ? 'Creating...' : 'Create profile',

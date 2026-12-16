@@ -294,12 +294,12 @@ void scheduledJobTests() {
       'values': {
         'model': {'provider': 'anthropic', 'model': 'opus'},
         'agents': {
-          'atlas': {'display_name': 'Atlas', 'policy': 'coder'}
+          'atlas': {'display_name': 'Atlas', 'model': 'opus'}
         },
       },
       'raw': '...',
     });
-    expect(d.agents['atlas']!['policy'], 'coder');
+    expect(d.agents['atlas']!['model'], 'opus');
   });
 
   test('EnvKey parses redacted shape', () {
