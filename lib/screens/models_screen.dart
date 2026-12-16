@@ -166,12 +166,18 @@ class _ModelsScreenState extends State<ModelsScreen> {
     }
   }
 
-  /// First-run setup: pick a provider/model from the catalog (the
-  /// sheet also adds the API key or a custom provider), then write
-  /// the default `[model]` slot. No terminal needed.
+  /// First-run setup: add a provider first, then pick the default
+  /// model in the model picker. Two separate steps, no terminal.
   Future<void> _setupDefault() async {
     if (_busy.contains('model')) return;
-    final picked = await showAddProviderFlow(context, widget.api);
+    final provider = await showAddProviderFlow(context, widget.api);
+    if (provider == null || !mounted) return;
+    final picked = await showModelPickerSheet(
+      context,
+      widget.api,
+      title: 'Pick a default model',
+      currentProvider: provider,
+    );
     if (picked == null || !mounted) return;
     setState(() => _busy.add('model'));
     try {
@@ -1123,8 +1129,8 @@ extension on String {
 /// Provider/model picker over `GET /api/models`. Only providers with
 /// a saved key show their models, plus the current selection; unset
 /// providers never expose a catalog model list (it goes stale). They
-/// appear as provider rows in the Add a provider flow, where models
-/// are fetched live after key entry. Returns the picked pair, or
+/// appear as provider rows in the Add a provider flow. Adding a
+/// provider and picking a model are separate steps. Returns the picked pair, or
 /// null on cancel.
 /// Models the picker may show for [provider]: all of them when a key
 /// is saved, only the current selection when it is the running
@@ -1271,11 +1277,9 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                     child: TonalButton(
                       label: 'Add a provider',
                       onTap: () async {
-                        final picked =
+                        final provider =
                             await showAddProviderFlow(context, widget.api);
-                        if (picked != null && context.mounted) {
-                          Navigator.pop(context, picked);
-                        }
+                        if (provider != null && mounted) _load();
                       },
                     ),
                   ),
@@ -1374,8 +1378,8 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
             child: Center(
               child: Text(
                 _query.isEmpty
-                    ? 'No provider is set up yet. Add one below and its '
-                        'models are fetched live.'
+                    ? 'No provider is set up yet. Add one below, then '
+                        'pick a model here.'
                     : 'Nothing matches "$_query".',
                 style: PT.small,
               ),
@@ -1550,11 +1554,75 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   }
 }
 
-/// Custom provider: id, base URL, wire protocol, optional key, fetch
-/// the endpoint's own model list, then save to
-/// `[custom_providers.<id>]` in config (key via `/api/auth/add`).
-/// Fetching goes phone-to-endpoint because the backend has no route
-/// for probing an arbitrary URL; manual model entry always works.
+/// Segmented pill link-type selector: grey track, selected segment
+/// white and raised with bold label.
+class _LinkTypeSelector extends StatelessWidget {
+  final String value;
+  final ValueChanged<String>? onChanged;
+  const _LinkTypeSelector({required this.value, this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    const options = [
+      ('openai', 'OpenAI'),
+      ('anthropic', 'Anthropic'),
+      ('gemini', 'Gemini'),
+      ('custom', 'Custom path'),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: P.tonal,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        children: [
+          for (final (v, label) in options)
+            Expanded(
+              child: InkWell(
+                onTap: onChanged == null ? null : () => onChanged!(v),
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: value == v ? P.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: value == v
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.12),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: PT.label.copyWith(
+                      color: value == v ? P.ink : P.inkSecondary,
+                      fontWeight:
+                          value == v ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Custom provider: id, base URL, wire protocol, optional key, saved
+/// to `[custom_providers.<id>]` in config (key via `/api/auth/add`).
+/// Adding a provider only adds the provider; model selection lives
+/// in the model picker. The endpoint's model list is registered
+/// silently on save so the picker can show it later.
 class _CustomProviderSheet extends StatefulWidget {
   final PantheonApi api;
   const _CustomProviderSheet({required this.api});
@@ -1568,13 +1636,8 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
   final _label = TextEditingController();
   final _baseUrl = TextEditingController();
   final _key = TextEditingController();
-  final _manualModel = TextEditingController();
   String _protocol = 'openai';
-  bool _fetching = false;
   bool _saving = false;
-  String? _fetchError;
-  List<CatalogModel> _fetched = const [];
-  String? _selectedModel;
 
   @override
   void dispose() {
@@ -1582,7 +1645,6 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
     _label.dispose();
     _baseUrl.dispose();
     _key.dispose();
-    _manualModel.dispose();
     super.dispose();
   }
 
@@ -1596,39 +1658,6 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
         uri.host.isNotEmpty;
   }
 
-  String get _model => (_selectedModel ?? _manualModel.text.trim()).trim();
-
-  Future<void> _fetch() async {
-    if (!_urlOk) {
-      setState(() => _fetchError = 'Enter a valid http(s) base URL first.');
-      return;
-    }
-    setState(() {
-      _fetching = true;
-      _fetchError = null;
-    });
-    try {
-      final models = await widget.api.fetchCustomModels(
-        baseUrl: _baseUrl.text.trim(),
-        protocol: _protocol,
-        apiKey: _key.text.trim(),
-      );
-      if (!mounted) return;
-      setState(() {
-        _fetched = models;
-        _selectedModel = models.first.id;
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() => _fetchError =
-            '${e.toString().replaceFirst('FormatException: ', '')} '
-                'You can still type a model id below.');
-      }
-    } finally {
-      if (mounted) setState(() => _fetching = false);
-    }
-  }
-
   Future<void> _save() async {
     if (!_idOk) {
       toast(context, 'Provider id: lowercase letters, numbers, - and _.');
@@ -1638,33 +1667,39 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
       toast(context, 'Enter a valid http(s) base URL.');
       return;
     }
-    if (_model.isEmpty) {
-      toast(context, 'Pick or type a model first.');
-      return;
-    }
     setState(() => _saving = true);
     try {
       final id = _providerId;
+      // Best effort: register the endpoint's models so the model
+      // picker can list them later. No selection happens here, and
+      // a failed probe never blocks adding the provider.
+      var models = const <CatalogModel>[];
+      try {
+        models = await widget.api.fetchCustomModels(
+          baseUrl: _baseUrl.text.trim(),
+          protocol: _protocol,
+          apiKey: _key.text.trim(),
+        );
+      } catch (_) {}
       await widget.api.putConfig({
         'custom_providers.$id.base_url': _baseUrl.text.trim(),
-        'custom_providers.$id.api_mode': _protocol,
+        'custom_providers.$id.api_mode':
+            _protocol == 'anthropic' ? 'anthropic' : 'openai',
         if (_label.text.trim().isNotEmpty)
           'custom_providers.$id.label': _label.text.trim(),
-        'custom_providers.$id.models': [
-          for (final m in _fetched)
-            {
-              'id': m.id,
-              if (m.contextLimit != null) 'context_limit': m.contextLimit,
-            },
-          if (!_fetched.any((m) => m.id == _model)) {'id': _model},
-        ],
+        if (models.isNotEmpty)
+          'custom_providers.$id.models': [
+            for (final m in models)
+              {
+                'id': m.id,
+                if (m.contextLimit != null) 'context_limit': m.contextLimit,
+              },
+          ],
       });
       if (_key.text.trim().isNotEmpty) {
         await widget.api.authAddKey(id, _key.text.trim());
       }
-      if (mounted) {
-        Navigator.pop(context, (provider: id, model: _model));
-      }
+      if (mounted) Navigator.pop(context, id);
     } catch (e) {
       if (mounted) toastError(context, e);
     } finally {
@@ -1717,33 +1752,14 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
                 decoration: const InputDecoration(
                     labelText: 'Base URL', hintText: 'https://example.com/v1'),
               ),
+              const SizedBox(height: 16),
+              Text('Link type', style: PT.label),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Protocol', style: PT.rowTitle),
-                        Text('Wire format the endpoint speaks.',
-                            style: PT.meta.copyWith(color: P.inkFaint)),
-                      ],
-                    ),
-                  ),
-                  DropdownButton<String>(
-                    value: _protocol,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'openai', child: Text('OpenAI-compatible')),
-                      DropdownMenuItem(
-                          value: 'anthropic', child: Text('Anthropic')),
-                    ],
-                    onChanged: (v) => setState(() => _protocol = v ?? 'openai'),
-                  ),
-                ],
+              _LinkTypeSelector(
+                value: _protocol,
+                onChanged: (v) => setState(() => _protocol = v),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
               TextField(
                 controller: _key,
                 obscureText: true,
@@ -1752,71 +1768,9 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
                     labelText: 'API key (optional)',
                     hintText: 'Sent to your server and this endpoint only'),
               ),
-              const SizedBox(height: 14),
-              TonalButton(
-                label: _fetching ? 'Fetching models...' : 'Fetch models',
-                onTap: _fetching ? null : _fetch,
-              ),
-              if (_fetchError != null) ...[
-                const SizedBox(height: 8),
-                Text(_fetchError!, style: PT.small.copyWith(color: P.warn)),
-              ],
-              if (_fetched.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text('${_fetched.length} models from the endpoint',
-                    style: PT.label),
-                const SizedBox(height: 6),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 220),
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final m in _fetched)
-                        InkWell(
-                          onTap: () => setState(() => _selectedModel = m.id),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  _selectedModel == m.id
-                                      ? Icons.radio_button_checked_rounded
-                                      : Icons.radio_button_unchecked_rounded,
-                                  size: 19,
-                                  color: _selectedModel == m.id
-                                      ? P.accent
-                                      : P.inkFaint,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(m.id,
-                                      style: PT.body.copyWith(fontSize: 14),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis),
-                                ),
-                                if (m.contextLimit != null)
-                                  Text('${fmtTokens(m.contextLimit!)} context',
-                                      style: PT.meta),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              TextField(
-                controller: _manualModel,
-                style: PT.body.copyWith(fontSize: 14),
-                decoration: const InputDecoration(
-                    labelText: 'Model id (manual)',
-                    hintText: 'Used when nothing above is picked'),
-                onChanged: (_) => setState(() => _selectedModel = null),
-              ),
               const SizedBox(height: 16),
               GradientButton(
-                label: _saving ? 'Saving...' : 'Save provider and use model',
+                label: _saving ? 'Saving...' : 'Save provider',
                 onTap: _saving ? null : _save,
               ),
             ],
@@ -1827,15 +1781,17 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
   }
 }
 
-/// Add-a-provider flow matching the design: three steps, Provider,
-/// Endpoint, Models. Provider list is Pantheon's own catalog from
-/// `GET /api/models`; Popular pins Nous Portal first, then the other
-/// shortlist providers the catalog actually carries.
-Future<({String provider, String model})?> showAddProviderFlow(
+/// Add-a-provider flow: two steps, Provider then Endpoint. Adding a
+/// provider only adds the provider (and its key); picking a model
+/// is a separate step in the model picker. Provider list is
+/// Pantheon's own catalog from `GET /api/models`; Popular pins Nous
+/// Portal first, then the other shortlist providers it carries.
+/// Returns the added provider id, or null on cancel.
+Future<String?> showAddProviderFlow(
   BuildContext context,
   PantheonApi api,
 ) {
-  return showPSheet<({String provider, String model})>(
+  return showPSheet<String>(
     context,
     _AddProviderFlow(api: api),
   );
@@ -1880,8 +1836,6 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
   CatalogProvider? _picked;
   final _key = TextEditingController();
   bool _busy = false;
-  String _modelQuery = '';
-  String? _selectedModel;
 
   @override
   void initState() {
@@ -1957,11 +1911,7 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
                 children: [
                   Expanded(
                     child: Text(
-                      switch (_step) {
-                        1 => 'Add a provider',
-                        2 => 'Add model provider',
-                        _ => 'Pick a default model',
-                      },
+                      _step == 1 ? 'Add a provider' : 'Endpoint and key',
                       style: PT.sectionTitle,
                     ),
                   ),
@@ -1972,12 +1922,9 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
                 ],
               ),
               Text(
-                switch (_step) {
-                  1 => 'Step 1 of 3, pick who runs your models',
-                  2 => 'Step 2 of 3, endpoint and authentication',
-                  _ =>
-                    'Step 3 of 3, ${_picked?.models.length ?? 0} models fetched from ${_picked?.label ?? ''}',
-                },
+                _step == 1
+                    ? 'Step 1 of 2, pick who runs your models'
+                    : 'Step 2 of 2, endpoint and authentication',
                 style: PT.meta,
               ),
               const SizedBox(height: 14),
@@ -1986,10 +1933,9 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
                   for (final (n, label) in [
                     (1, '1. Provider'),
                     (2, '2. Endpoint'),
-                    (3, '3. Models'),
                   ]) ...[
                     Expanded(child: _stepChip(n, label)),
-                    if (n < 3) const SizedBox(width: 8),
+                    if (n < 2) const SizedBox(width: 8),
                   ],
                 ],
               ),
@@ -2039,11 +1985,7 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
         ),
       );
     }
-    return switch (_step) {
-      1 => _providerStep(),
-      2 => _endpointStep(),
-      _ => _modelsStep(),
-    };
+    return _step == 1 ? _providerStep() : _endpointStep();
   }
 
   Widget _providerStep() {
@@ -2170,23 +2112,9 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
             style: PT.meta.copyWith(color: P.ok),
           ),
           const SizedBox(height: 20),
-          Text('Protocol / link type', style: PT.label),
+          Text('Link type', style: PT.label),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(child: _protocolChip('openai', 'OpenAI-compat')),
-              const SizedBox(width: 10),
-              Expanded(child: _protocolChip('anthropic', 'Anthropic')),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(child: _protocolChip('gemini', 'Gemini')),
-              const SizedBox(width: 10),
-              Expanded(child: _protocolChip('custom', 'Custom path')),
-            ],
-          ),
+          _LinkTypeSelector(value: p.apiMode),
           const SizedBox(height: 20),
           Row(
             children: [
@@ -2240,117 +2168,6 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
     );
   }
 
-  Widget _protocolChip(String value, String label) {
-    final active = _picked!.apiMode == value;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: active ? P.accentSoft : P.surface,
-        border: Border.all(color: active ? P.accent : P.border),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Text(
-        label,
-        style: PT.label.copyWith(color: active ? P.accent : P.ink),
-      ),
-    );
-  }
-
-  Widget _modelsStep() {
-    final p = _picked!;
-    final models = p.models
-        .where((m) =>
-            _modelQuery.isEmpty || m.id.toLowerCase().contains(_modelQuery))
-        .toList();
-    return ListView(
-      shrinkWrap: true,
-      children: [
-        TextField(
-          style: PT.body.copyWith(fontSize: 14),
-          decoration: const InputDecoration(
-            hintText: 'Search models',
-            prefixIcon: Icon(Icons.search_rounded, size: 19),
-            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          ),
-          onChanged: (v) =>
-              setState(() => _modelQuery = v.trim().toLowerCase()),
-        ),
-        const SizedBox(height: 16),
-        if (models.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: Text(
-                p.models.isEmpty
-                    ? 'No models listed for ${p.label} yet. Go back and '
-                        'check the key, or add it as a custom provider.'
-                    : 'Nothing matches "$_modelQuery".',
-                style: PT.small,
-                textAlign: TextAlign.center,
-              ),
-            ),
-          )
-        else
-          Container(
-            decoration: BoxDecoration(
-              border: Border.all(color: P.border),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              children: [
-                for (var i = 0; i < models.length; i++) ...[
-                  if (i > 0)
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                  InkWell(
-                    onTap: () => setState(() => _selectedModel = models[i].id),
-                    borderRadius: BorderRadius.circular(20),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(models[i].id, style: PT.rowTitle),
-                                Text(
-                                  [
-                                    models[i].id,
-                                    if (models[i].contextLimit != null)
-                                      '${fmtTokens(models[i].contextLimit!)} context',
-                                    if (models[i].reasoning) 'reasoning',
-                                    if (models[i].vision) 'vision',
-                                  ].join(', '),
-                                  style: PT.meta,
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (i == 0 && _modelQuery.isEmpty)
-                            Text('Recommended',
-                                style: PT.label.copyWith(color: P.accent))
-                          else if (_selectedModel == models[i].id)
-                            Icon(Icons.check_rounded,
-                                size: 20, color: P.accent),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        const SizedBox(height: 14),
-        Text(
-          'You can switch models per chat, per agent, or mid-run. '
-          'This is only the starting point.',
-          style: PT.meta,
-        ),
-      ],
-    );
-  }
-
   Widget _footer() {
     return Row(
       children: [
@@ -2362,40 +2179,29 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
           const SizedBox(width: 12),
         ],
         Expanded(
-          child: switch (_step) {
-            1 => GradientButton(
-                label: '+ Custom provider',
-                onTap: () async {
-                  final picked =
-                      await showPSheet<({String provider, String model})>(
-                    context,
-                    _CustomProviderSheet(api: widget.api),
-                  );
-                  if (picked != null && mounted) {
-                    Navigator.pop(context, picked);
-                  }
-                },
-              ),
-            2 => GradientButton(
-                label: _busy ? 'Fetching models...' : 'Fetch models',
-                onTap: _busy ? null : _fetchModels,
-              ),
-            _ => GradientButton(
-                label: _selectedModel == null
-                    ? 'Pick a model'
-                    : 'Use $_selectedModel',
-                onTap: _selectedModel == null
-                    ? null
-                    : () => Navigator.pop(context,
-                        (provider: _picked!.id, model: _selectedModel!)),
-              ),
-          },
+          child: _step == 1
+              ? GradientButton(
+                  label: '+ Custom provider',
+                  onTap: () async {
+                    final provider = await showPSheet<String>(
+                      context,
+                      _CustomProviderSheet(api: widget.api),
+                    );
+                    if (provider != null && mounted) {
+                      Navigator.pop(context, provider);
+                    }
+                  },
+                )
+              : GradientButton(
+                  label: _busy ? 'Saving...' : 'Save provider',
+                  onTap: _busy ? null : _saveProvider,
+                ),
         ),
       ],
     );
   }
 
-  Future<void> _fetchModels() async {
+  Future<void> _saveProvider() async {
     final p = _picked!;
     final key = _key.text.trim();
     final needsKey = p.id != 'local' && p.id != 'lmstudio';
@@ -2408,12 +2214,7 @@ class _AddProviderFlowState extends State<_AddProviderFlow> {
       if (key.isNotEmpty) {
         await widget.api.authAddKey(p.id, key);
       }
-      await _load();
-      if (!mounted) return;
-      setState(() {
-        _step = 3;
-        _selectedModel = _picked!.models.firstOrNull?.id;
-      });
+      if (mounted) Navigator.pop(context, p.id);
     } catch (e) {
       if (mounted) toastError(context, e);
     } finally {
