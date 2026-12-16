@@ -43,7 +43,6 @@ class FakeApi extends PantheonApi {
     return changes.keys.toList();
   }
 
-
   @override
   Future<List<PantheonRun>> runs(
           {String? q, String? status, int limit = 100}) async =>
@@ -341,9 +340,11 @@ void main() {
     expect(find.text('Full access'), findsOneWidget);
   });
 
-  testWidgets('models empty state sets up a provider in app',
-      (tester) async {
-    final api = FakeApi()..configValues = {'nightly': {'enabled': false}};
+  testWidgets('models empty state sets up a provider in app', (tester) async {
+    final api = FakeApi()
+      ..configValues = {
+        'nightly': {'enabled': false}
+      };
     await tester.pumpWidget(MaterialApp(home: ModelsScreen(api: api)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
