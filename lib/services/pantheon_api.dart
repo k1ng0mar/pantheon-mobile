@@ -360,6 +360,7 @@ class PantheonApi {
         path.contains('/api/approvals/grants') ||
         path.contains('/api/commands') ||
         path.contains('/api/health') ||
+        path.contains('/api/voice/') ||
         RegExp(r'/api/runs/[^/]+/queue/\d+').hasMatch(path);
   }
 
@@ -1490,6 +1491,23 @@ class PantheonApi {
   Future<void> deleteProfile(String name) async {
     await _delete('/api/profiles/${Uri.encodeComponent(name)}');
   }
+
+  // ------------------------------------------------------------------
+  // Voice providers / voices
+  // ------------------------------------------------------------------
+
+  /// What voice setup this install already has (the Server option)
+  /// plus the STT/TTS provider catalogs with key presence by name.
+  Future<VoiceProviders> voiceProviders() async =>
+      VoiceProviders.fromJson(await _get('/api/voice/providers'));
+
+  /// A TTS provider's pickable voices: fetched live server-side with
+  /// the stored key where the provider has a list API, the fixed set
+  /// where it does not. Throws with the server's message (e.g. the
+  /// env var to set) when no key is configured yet.
+  Future<ProviderVoiceList> providerVoices(String provider) async =>
+      ProviderVoiceList.fromJson(
+          await _get('/api/voice/voices/${Uri.encodeComponent(provider)}'));
 
   // ------------------------------------------------------------------
   // Env / keys

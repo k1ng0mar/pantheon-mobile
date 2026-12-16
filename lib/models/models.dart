@@ -33,3 +33,4 @@ export 'team.dart';
 export 'ui_protocol.dart';
 export 'upload_record.dart';
 export 'usage_stats.dart';
+export 'voice_providers.dart';
