@@ -7,43 +7,35 @@ import 'buttons.dart';
 import 'chips.dart';
 import 'states.dart';
 
-/// Current-scope indicator and switcher. Shows "All agents" or the
-/// profile name; tap opens the picker, All is always one tap back.
-class ProfileScopeChip extends StatelessWidget {
+/// Home title as the scope switcher. "Pantheon" means everything,
+/// all agents together. Picking a profile replaces the title with
+/// that profile's name and scopes Home, Sessions, Tasks and
+/// approvals to it. Picking Pantheon restores the joint view.
+class ProfileScopeTitle extends StatelessWidget {
   final PantheonApi api;
-  const ProfileScopeChip({super.key, required this.api});
+  const ProfileScopeTitle({super.key, required this.api});
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String?>(
       valueListenable: ProfileScope.instance.scope,
       builder: (context, scope, _) {
-        final active = scope != null;
-        return GestureDetector(
-          onTap: () => _open(context),
-          child: Container(
-            margin: const EdgeInsets.only(right: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: active ? P.accentSoft : P.tonal,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: active ? P.accent : P.border),
-            ),
+        final title = scope == null ? 'Pantheon' : ProfileScope.instance.label;
+        return Semantics(
+          button: true,
+          label: '$title, switch agent profile',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _open(context),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.person_outline_rounded,
-                    size: 15,
-                    color: active ? P.accent : P.inkSecondary,
-                    weight: 1.6),
-                const SizedBox(width: 5),
-                Text(ProfileScope.instance.label,
-                    style: PT.label.copyWith(
-                        fontSize: 12.5,
-                        height: 1.25,
-                        color: active ? P.accent : P.inkSecondary)),
+                Flexible(
+                  child:
+                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
                 const SizedBox(width: 2),
-                Icon(Icons.expand_more_rounded, size: 14, color: P.inkMuted),
+                Icon(Icons.expand_more_rounded, size: 22, color: P.inkMuted),
               ],
             ),
           ),
@@ -75,14 +67,14 @@ class ProfileScopeChip extends StatelessWidget {
                 Text('Viewing', style: PT.sectionTitle),
                 const SizedBox(height: 4),
                 Text(
-                  'All agents together, or one profile at a time. '
-                  'Applies to Home, Sessions, Tasks and approvals.',
+                  'Pantheon is everything, all agents together. '
+                  'Pick a profile to see only theirs.',
                   style: PT.meta,
                 ),
                 const SizedBox(height: 16),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   PillChip(
-                    label: 'All agents',
+                    label: 'Pantheon',
                     selected: scope == null,
                     onTap: () => ProfileScope.instance.set(null),
                   ),

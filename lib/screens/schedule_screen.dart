@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/pantheon_api.dart';
 import '../services/profile_scope.dart';
-import '../widgets/profile_scope_chip.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
@@ -139,7 +138,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       appBar: AppBar(
         title: const Text('Tasks'),
         actions: [
-          ProfileScopeChip(api: widget.api),
           IconButton(
             icon:
                 Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),

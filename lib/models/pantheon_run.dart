@@ -1,4 +1,5 @@
 import 'pending_input.dart';
+import 'session_title.dart';
 import 'ui_protocol.dart';
 
 /// Tolerant int coercion for backend JSON scalars: numbers pass
@@ -338,12 +339,5 @@ class PantheonRun {
 
   int get totalTokens => inputTokens + outputTokens;
 
-  String get displayTitle {
-    final t = title.trim();
-    if (t.isEmpty || t.startsWith('session_') || t == id) {
-      return id.startsWith('sw_') ? 'Team session' : 'New session';
-    }
-    if (t.startsWith('sw_')) return 'Team session';
-    return t;
-  }
+  String get displayTitle => readableSessionTitle(title, id: id);
 }

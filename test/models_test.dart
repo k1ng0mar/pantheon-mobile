@@ -122,6 +122,16 @@ void main() {
     expect(r.displayTitle, 'New session');
   });
 
+  test('swarm titles never show the raw sw id', () {
+    final r = PantheonRun.fromJson({
+      'id': 'sw_1795124352551_2652',
+      'status': 'failed',
+      'created_ms': 0,
+      'title': 'swarm sw_1795124352551_2652 · Code Reviewer',
+    });
+    expect(r.displayTitle, 'Team session · Code Reviewer');
+  });
+
   test('PantheonRun detects the pinned home session', () {
     final byFlag = PantheonRun.fromJson({
       'id': 'abc123',

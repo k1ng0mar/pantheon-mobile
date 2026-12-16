@@ -598,7 +598,7 @@ class _NyxTabBar extends StatelessWidget {
             Expanded(
               child: Container(
                 height: 64,
-                padding: const EdgeInsets.all(5),
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
                   color: P.tabBar,
                   borderRadius: BorderRadius.circular(999),
@@ -613,8 +613,15 @@ class _NyxTabBar extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    for (final (i, def) in tabs)
-                      Expanded(child: _tabButton(def, i)),
+                    for (final (index, (i, def)) in tabs.indexed) ...[
+                      if (index > 0) const SizedBox(width: 4),
+                      // Active tab gets the wider share so its black
+                      // pill and label are never squeezed.
+                      Expanded(
+                        flex: i == this.index ? 5 : 4,
+                        child: _tabButton(def, i),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -679,6 +686,7 @@ class _NyxTabBar extends StatelessWidget {
             AnimatedContainer(
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
+              width: double.infinity,
               height: 54,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),

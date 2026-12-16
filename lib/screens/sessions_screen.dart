@@ -4,7 +4,6 @@ import '../models/models.dart';
 import '../services/pantheon_api.dart';
 import '../services/error_messages.dart';
 import '../services/profile_scope.dart';
-import '../widgets/profile_scope_chip.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
@@ -103,7 +102,6 @@ class _SessionsScreenState extends State<SessionsScreen> {
       appBar: AppBar(
         title: const Text('Sessions'),
         actions: [
-          ProfileScopeChip(api: widget.api),
           IconButton(
             icon: Icon(
                 _sort != 'newest'

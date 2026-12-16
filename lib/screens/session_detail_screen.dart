@@ -718,7 +718,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         // quiet hours, per-session mute) before showing anything.
         final settled = run.status;
         if (settled == 'completed' || settled == 'failed') {
-          final label = run.title.isNotEmpty ? run.title : 'A run';
+          final label = run.displayTitle;
           final failed = settled == 'failed';
           unawaited(NotificationService.instance.notify(
             event: failed
@@ -747,7 +747,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       // so the poller fires it once per parking, not once per tick.
       final parked = run.status == 'awaiting_approval';
       if (parked && !_wasParked) {
-        final label = run.title.isNotEmpty ? run.title : 'A run';
+        final label = run.displayTitle;
         unawaited(NotificationService.instance.notify(
           event: NotificationService.eventApprovalParked,
           sessionId: widget.runId,

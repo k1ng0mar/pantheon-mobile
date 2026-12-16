@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/pantheon_api.dart';
 import '../services/profile_scope.dart';
-import '../widgets/profile_scope_chip.dart';
+import '../widgets/profile_scope_title.dart';
 import '../theme.dart';
 import '../widgets/chips.dart';
 import '../widgets/pantheon_card.dart';
@@ -82,6 +82,14 @@ class _HomeScreenState extends State<HomeScreen> {
         } catch (_) {
           nightly = null;
         }
+        // Scope filters the whole home feed, not just recent runs.
+        bool inScope(String? agent) => ProfileScope.instance.includes(agent);
+        feed = ActivityFeed(
+          needsYou: feed.needsYou.where((r) => inScope(r.agent)).toList(),
+          running: feed.running.where((r) => inScope(r.agent)).toList(),
+          finished: feed.finished.where((r) => inScope(r.agent)).toList(),
+          upcoming: feed.upcoming.where((j) => inScope(j.agent)).toList(),
+        );
         final recent = await widget.api
             .runs(limit: 6, agent: ProfileScope.instance.scope.value);
         return _HomeData(overview, feed, nightly, recent);
@@ -141,14 +149,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pantheon'),
+        title: ProfileScopeTitle(api: widget.api),
         actions: [
-          IconButton(
-            icon: Icon(Icons.search_rounded, color: P.ink, weight: 1.6),
-            tooltip: 'Search',
-            onPressed: _openSearch,
-          ),
-          ProfileScopeChip(api: widget.api),
           IconButton(
             icon: Icon(Icons.refresh_rounded, color: P.inkSecondary),
             onPressed: _load,
@@ -172,6 +174,14 @@ class _HomeScreenState extends State<HomeScreen> {
           }
           final data = snap.data!;
           final feed = data.feed;
+          // Needs you is for this week. Older failures group into
+          // one stale row instead of posing as fresh work.
+          final weekAgo = DateTime.now().millisecondsSinceEpoch -
+              const Duration(days: 7).inMilliseconds;
+          final recentNeeds =
+              feed.needsYou.where((r) => r.createdMs >= weekAgo).toList();
+          final staleNeeds =
+              feed.needsYou.where((r) => r.createdMs < weekAgo).toList();
           return RefreshIndicator(
             onRefresh: () async => _load(),
             color: P.accent,
@@ -236,7 +246,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (widget.pendingApprovals.value > 0 ||
                     feed.needsYou.isNotEmpty) ...[
                   Overline(
-                      'Needs you, ${widget.pendingApprovals.value > 0 ? widget.pendingApprovals.value : feed.needsYou.length}'),
+                      'Needs you, ${widget.pendingApprovals.value + recentNeeds.length}'),
                   if (widget.pendingApprovals.value > 0)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -273,9 +283,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ),
-                  if (feed.needsYou.isNotEmpty)
+                  if (recentNeeds.isNotEmpty)
                     PRowCard(rows: [
-                      for (final r in feed.needsYou.take(5))
+                      for (final r in recentNeeds.take(5))
                         PRow(
                           title: r.displayTitle,
                           subtitle: runStatusLabel(r.status),
@@ -284,6 +294,40 @@ class _HomeScreenState extends State<HomeScreen> {
                           onTap: () => _openRun(r.id),
                         ),
                     ]),
+                  if (staleNeeds.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: PCard(
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ActivityScreen(
+                                api: widget.api,
+                                pendingApprovals: widget.pendingApprovals),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${staleNeeds.length} older '
+                                    '${staleNeeds.length == 1 ? 'failure' : 'failures'}',
+                                    style: PT.rowTitle,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text('Over a week old, grouped in Activity.',
+                                      style: PT.small),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.chevron_right_rounded,
+                                color: P.inkFaint),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
                 if (feed.running.isNotEmpty) ...[
                   const Overline('Now'),

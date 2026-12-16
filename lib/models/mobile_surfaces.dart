@@ -7,6 +7,8 @@
 /// does not exist yet (push), the record says so and so does the UI.
 library;
 
+import 'session_title.dart';
+
 Map<String, dynamic> _map(Object? v) =>
     v is Map ? v.cast<String, dynamic>() : const {};
 
@@ -33,6 +35,7 @@ class ActivityRun {
   final int createdMs;
   final String title;
   final String link;
+  final String? agent;
 
   const ActivityRun({
     required this.id,
@@ -40,6 +43,7 @@ class ActivityRun {
     required this.createdMs,
     required this.title,
     required this.link,
+    this.agent,
   });
 
   factory ActivityRun.fromJson(Map<String, dynamic> j) => ActivityRun(
@@ -48,9 +52,10 @@ class ActivityRun {
         createdMs: _int(j['created_ms']),
         title: j['title']?.toString() ?? '',
         link: j['link']?.toString() ?? '',
+        agent: j['agent']?.toString(),
       );
 
-  String get displayTitle => title.isEmpty ? 'Untitled session' : title;
+  String get displayTitle => readableSessionTitle(title, id: id);
 }
 
 /// One scheduled job row in the activity and background feeds.

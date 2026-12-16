@@ -20,7 +20,14 @@ class ProfileScope {
     try {
       final prefs = await SharedPreferences.getInstance();
       final v = prefs.getString(_key);
-      if (v != null && v.isNotEmpty) scope.value = v;
+      // Joint view is the default. A persisted Default scope from
+      // earlier builds must not masquerade as the unscoped state;
+      // Default stays selectable for the session.
+      if (v == '__default__') {
+        await prefs.remove(_key);
+      } else if (v != null && v.isNotEmpty) {
+        scope.value = v;
+      }
     } catch (_) {}
   }
 
