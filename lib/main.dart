@@ -566,9 +566,11 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-/// Tab bar from the design: equal tabs, the active tab a labelled
-/// black pill (purple in dark), Ask a docked purple circle, and a
-/// badge that means approvals waiting, nothing else.
+/// Floating pill tab bar: Home, Sessions, Tasks and More inside one
+/// white pill (dark surface in dark mode), the active tab a black
+/// pill with icon and label, inactive tabs grey icon and label, and
+/// a separate purple Ask circle to the right. The badge means
+/// approvals waiting, nothing else.
 class _NyxTabBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -582,42 +584,59 @@ class _NyxTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const items = [
-      _TabDef(Icons.home_outlined, Icons.home_rounded, 'Home'),
-      _TabDef(Icons.forum_outlined, Icons.forum_rounded, 'Sessions'),
-      _TabDef(Icons.add_rounded, Icons.add_rounded, 'Ask'),
-      _TabDef(Icons.schedule_outlined, Icons.schedule_rounded, 'Tasks'),
-      _TabDef(Icons.more_horiz_rounded, Icons.more_horiz_rounded, 'More'),
+    const tabs = [
+      (0, _TabDef(Icons.home_outlined, Icons.home_rounded, 'Home')),
+      (1, _TabDef(Icons.forum_outlined, Icons.forum_rounded, 'Sessions')),
+      (3, _TabDef(Icons.schedule_outlined, Icons.schedule_rounded, 'Tasks')),
+      (4, _TabDef(Icons.more_horiz_rounded, Icons.more_horiz_rounded, 'More')),
     ];
-    return Container(
-      decoration: BoxDecoration(
-        color: P.tabBar,
-        border: Border(top: BorderSide(color: P.border, width: 1)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 80,
-          child: Row(
-            children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(child: _tabButton(items[i], i)),
-            ],
-          ),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Container(
+                height: 64,
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: P.tabBar,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: P.border),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.08),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    for (final (i, def) in tabs)
+                      Expanded(child: _tabButton(def, i)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            _askButton(),
+          ],
         ),
       ),
     );
   }
 
-  Widget _tabButton(_TabDef def, int i) {
-    final active = i == index;
-    if (i == 2) {
-      // Ask: the docked purple circle from the design.
-      return GestureDetector(
+  Widget _askButton() {
+    return Semantics(
+      button: true,
+      label: 'Ask, new chat',
+      child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => onTap(i),
+        onTap: () => onTap(2),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               width: 52,
@@ -625,80 +644,93 @@ class _NyxTabBar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: P.accent,
                 shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: P.accent.withValues(alpha: 0.35),
+                    blurRadius: 14,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
               ),
               child:
-                  const Icon(Icons.add_rounded, size: 28, color: Colors.white),
+                  const Icon(Icons.add_rounded, size: 27, color: Colors.white),
             ),
-            const SizedBox(height: 4),
-            Text(def.label,
-                style: PT.faint.copyWith(color: P.inkSecondary, fontSize: 12)),
+            const SizedBox(height: 3),
+            Text('Ask',
+                style: PT.faint.copyWith(color: P.inkSecondary, fontSize: 11)),
           ],
         ),
-      );
-    }
-    final icon = Icon(
-      active ? def.activeIcon : def.icon,
-      size: 23,
-      weight: 1.6,
-      color: active ? P.onHandled : P.inkSecondary,
+      ),
     );
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => onTap(i),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                width: 64,
-                height: 32,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  color: active ? P.handled : Colors.transparent,
-                ),
-                alignment: Alignment.center,
-                child: icon,
+  }
+
+  Widget _tabButton(_TabDef def, int i) {
+    final active = i == index;
+    final fg = active ? P.onHandled : P.inkSecondary;
+    return Semantics(
+      button: true,
+      selected: active,
+      label: def.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onTap(i),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              height: 54,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                color: active ? P.handled : Colors.transparent,
               ),
-              // Badge count means approvals waiting, nothing else.
-              if (i == 4)
-                Positioned(
-                  top: -6,
-                  right: 2,
-                  child: ValueListenableBuilder<int>(
-                    valueListenable: pendingApprovals,
-                    builder: (_, pending, __) => pending == 0
-                        ? const SizedBox.shrink()
-                        : Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: P.err,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text('$pending',
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700)),
-                          ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(active ? def.activeIcon : def.icon,
+                      size: 21, weight: 1.6, color: fg),
+                  const SizedBox(height: 2),
+                  Text(
+                    def.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: PT.faint.copyWith(
+                      color: fg,
+                      fontSize: 11,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                    ),
                   ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            def.label,
-            style: PT.faint.copyWith(
-              color: active ? P.ink : P.inkSecondary,
-              fontSize: 12,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                ],
+              ),
             ),
-          ),
-        ],
+            if (i == 4)
+              Positioned(
+                top: -3,
+                right: 4,
+                child: ValueListenableBuilder<int>(
+                  valueListenable: pendingApprovals,
+                  builder: (_, pending, __) => pending == 0
+                      ? const SizedBox.shrink()
+                      : Container(
+                          constraints:
+                              const BoxConstraints(minWidth: 19, minHeight: 19),
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: P.accent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text('$pending',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700)),
+                        ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

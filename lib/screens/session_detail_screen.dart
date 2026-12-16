@@ -3770,6 +3770,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           returnSends: AppPreferences.instance.returnSends.value,
           reduceMotion: AppPreferences.instance.reduceMotion.value,
           modelModeLabel: _configLabel(),
+          contextFraction:
+              (_run != null && _contextLimit != null && _contextLimit! > 0)
+                  ? (_run!.contextTokens.total / _contextLimit!).clamp(0.0, 1.0)
+                  : null,
           onSend: _send,
           onStop: _stopTurn,
           onStopLongPress: () => _stopSheet(),

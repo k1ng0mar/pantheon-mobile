@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -38,6 +40,11 @@ class ChatComposer extends StatelessWidget {
 
   /// Compact `Mode · provider · model` label; null hides the button.
   final String? modelModeLabel;
+  final double? contextFraction;
+
+  /// Fraction of the context window used, 0..1. Draws a purple
+  /// progress ring around the composer pill. Null when the limit is
+  /// unknown: plain border, no invented percent.
 
   final VoidCallback onSend;
   final VoidCallback onStop;
@@ -76,6 +83,7 @@ class ChatComposer extends StatelessWidget {
     required this.onMic,
     required this.onModelTap,
     this.modelModeLabel,
+    this.contextFraction,
     this.above,
     this.replacing,
     this.sendingGlyph,
@@ -93,14 +101,29 @@ class ChatComposer extends StatelessWidget {
             child: above!,
           ),
         ],
-        Container(
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 0),
-          decoration: BoxDecoration(
-            color: P.tonal,
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: P.border),
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: contextFraction == null
+              ? null
+              : 'Context ${(contextFraction!.clamp(0.0, 1.0) * 100).round()}% full',
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+            decoration: BoxDecoration(
+              color: P.tonal,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: P.border),
+            ),
+            child: CustomPaint(
+              foregroundPainter: contextFraction == null
+                  ? null
+                  : _ContextRingPainter(
+                      fraction: contextFraction!.clamp(0.0, 1.0),
+                      color: P.accent,
+                    ),
+              child: replacing ?? _fieldAndToolbar(context),
+            ),
           ),
-          child: replacing ?? _fieldAndToolbar(context),
         ),
       ],
     );
@@ -280,4 +303,52 @@ class _SendGlyph extends StatelessWidget {
       valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
     );
   }
+}
+
+/// Purple progress ring tracing the composer pill's rounded border,
+/// starting at top centre and filling clockwise with the context
+/// fraction. Painted in the foreground so it sits on the border.
+class _ContextRingPainter extends CustomPainter {
+  final double fraction;
+  final Color color;
+
+  const _ContextRingPainter({required this.fraction, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (fraction <= 0) return;
+    const inset = 1.0;
+    final rect = Rect.fromLTWH(
+        inset, inset, size.width - inset * 2, size.height - inset * 2);
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(25)));
+    final metrics = path.computeMetrics().toList();
+    if (metrics.isEmpty) return;
+    final metric = metrics.first;
+    // RRect paths start at the top-left corner area; rotate the start
+    // to top centre by extracting from that offset and wrapping.
+    final start = size.width / 2;
+    final total = metric.length;
+    final want = total * fraction;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    var remaining = want;
+    var from = math.min(start, total);
+    while (remaining > 0) {
+      final take = math.min(remaining, total - from);
+      if (take > 0) {
+        canvas.drawPath(metric.extractPath(from, from + take), paint);
+      }
+      remaining -= take;
+      from = 0;
+      if (take <= 0) break;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ContextRingPainter old) =>
+      old.fraction != fraction || old.color != color;
 }

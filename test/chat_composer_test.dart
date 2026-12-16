@@ -33,6 +33,7 @@ Widget _harness({
   VoidCallback? onAttach,
   VoidCallback? onMic,
   VoidCallback? onModelTap,
+  double? contextFraction,
 }) {
   final controller = TextEditingController();
   final focusNode = FocusNode();
@@ -50,6 +51,7 @@ Widget _harness({
         returnSends: false,
         reduceMotion: true,
         modelModeLabel: modelModeLabel,
+        contextFraction: contextFraction,
         onSend: onSend ?? () {},
         onStop: onStop ?? () {},
         onStopLongPress: () {},
@@ -287,5 +289,20 @@ void main() {
         ])));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('context ring carries an accessible percent', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_harness(contextFraction: 0.42));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Context 42% full'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('unknown context shows no invented percent', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_harness());
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp(r'Context .*% full')), findsNothing);
+    handle.dispose();
   });
 }
