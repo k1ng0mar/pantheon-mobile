@@ -53,6 +53,9 @@ class ChatComposer extends StatelessWidget {
   final VoidCallback onMic;
   final VoidCallback onModelTap;
 
+  /// Long-press on the model chip: swap Plan/Build in place.
+  final VoidCallback? onModelLongPress;
+
   /// Rows rendered above the pill (attachments, chips, find bar...).
   final Widget? above;
 
@@ -82,6 +85,7 @@ class ChatComposer extends StatelessWidget {
     required this.onAttach,
     required this.onMic,
     required this.onModelTap,
+    this.onModelLongPress,
     this.modelModeLabel,
     this.contextFraction,
     this.above,
@@ -157,11 +161,14 @@ class ChatComposer extends StatelessWidget {
               ),
               if (modelModeLabel != null) ...[
                 const SizedBox(width: 2),
-                Flexible(
-                  child: _modelModeButton(context),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _modelModeButton(context),
+                  ),
                 ),
-              ],
-              const Spacer(),
+              ] else
+                const Spacer(),
               _iconButton(
                 icon: Icons.mic_rounded,
                 tooltip: 'Record voice note',
@@ -195,33 +202,39 @@ class ChatComposer extends StatelessWidget {
     );
   }
 
-  /// Compact `Plan · provider/model` button. The model picker and
-  /// Plan/Build switch live behind it instead of as permanent rows.
+  /// Provider/model chip with room to read both. Tap opens model and
+  /// mode config; long-press swaps Plan/Build in place.
   Widget _modelModeButton(BuildContext context) {
-    return GestureDetector(
-      onTap: onModelTap,
-      child: Container(
-        constraints:
-            BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.42),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          border: Border.all(color: P.border),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                modelModeLabel!,
-                style: PT.small.copyWith(color: P.inkSecondary),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+    return Semantics(
+      button: true,
+      label: 'Model $modelModeLabel. Tap for model and mode, '
+          'long-press to swap Plan and Build',
+      child: GestureDetector(
+        onTap: onModelTap,
+        onLongPress: onModelLongPress,
+        child: Container(
+          constraints:
+              BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.66),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            border: Border.all(color: P.border),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  modelModeLabel!,
+                  style: PT.small.copyWith(color: P.inkSecondary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-            const SizedBox(width: 2),
-            Icon(Icons.expand_more_rounded, size: 14, color: P.inkMuted),
-          ],
+              const SizedBox(width: 2),
+              Icon(Icons.expand_more_rounded, size: 14, color: P.inkMuted),
+            ],
+          ),
         ),
       ),
     );

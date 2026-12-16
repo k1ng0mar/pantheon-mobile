@@ -43,11 +43,32 @@ Future<void> showNewChatSheet(BuildContext context, PantheonApi api,
   final messageCtrl = TextEditingController();
   final titleCtrl = TextEditingController();
   var busy = false;
+  // Agent profiles from config; selector shows only when more than
+  // one profile exists. Null selection is the default profile.
+  var profiles = <({String name, String label})>[];
+  String? selectedAgent;
+  var profilesLoaded = false;
   try {
     final created = await showPSheet<PantheonRun>(
       context,
       StatefulBuilder(
         builder: (ctx, setSheet) {
+          if (!profilesLoaded) {
+            profilesLoaded = true;
+            api.getConfig().then((doc) {
+              final list = [
+                for (final e in doc.agents.entries)
+                  (
+                    name: e.key,
+                    label: (e.value['display_name']?.toString().isNotEmpty ??
+                            false)
+                        ? e.value['display_name'].toString()
+                        : e.key,
+                  ),
+              ]..sort((a, b) => a.label.compareTo(b.label));
+              if (ctx.mounted) setSheet(() => profiles = list);
+            }).catchError((_) {});
+          }
           return SafeArea(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
@@ -73,6 +94,22 @@ Future<void> showNewChatSheet(BuildContext context, PantheonApi api,
                       hintText: 'What should $agentName do?',
                     ),
                   ),
+                  if (profiles.length > 1) ...[
+                    const SizedBox(height: 12),
+                    Text('Agent profile', style: PT.label),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _profileChip(ctx, setSheet, null, 'Default',
+                            selectedAgent, (v) => selectedAgent = v),
+                        for (final p in profiles)
+                          _profileChip(ctx, setSheet, p.name, p.label,
+                              selectedAgent, (v) => selectedAgent = v),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   TextField(
                     controller: titleCtrl,
@@ -104,6 +141,7 @@ Future<void> showNewChatSheet(BuildContext context, PantheonApi api,
                                       title: titleCtrl.text.trim().isEmpty
                                           ? null
                                           : titleCtrl.text.trim(),
+                                      agent: selectedAgent,
                                     );
                                     if (ctx.mounted) {
                                       Navigator.pop(ctx, run);
@@ -134,4 +172,28 @@ Future<void> showNewChatSheet(BuildContext context, PantheonApi api,
     messageCtrl.dispose();
     titleCtrl.dispose();
   }
+}
+
+Widget _profileChip(
+  BuildContext ctx,
+  StateSetter setSheet,
+  String? value,
+  String label,
+  String? selected,
+  ValueChanged<String?> onSelect,
+) {
+  final active = selected == value;
+  return GestureDetector(
+    onTap: () => setSheet(() => onSelect(value)),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      decoration: BoxDecoration(
+        color: active ? P.handled : P.tonal,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: active ? P.handled : P.border),
+      ),
+      child: Text(label,
+          style: PT.label.copyWith(color: active ? P.onHandled : P.ink)),
+    ),
+  );
 }

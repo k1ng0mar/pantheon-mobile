@@ -225,6 +225,9 @@ class PantheonRun {
   /// string or null (handled in [fromJson]).
   final List<String> queuedMessages;
   final String mode; // plan | build
+
+  /// Agent profile bound to this run, null for the default profile.
+  final String? agent;
   final ContextTokens contextTokens;
 
   /// The backend's permanent home session: carried on `is_home` (or a
@@ -260,6 +263,7 @@ class PantheonRun {
     this.pendingInput = const [],
     this.queuedMessages = const [],
     this.mode = 'build',
+    this.agent,
     this.contextTokens = const ContextTokens(),
     this.pinned = false,
     this.archived = false,
@@ -320,6 +324,7 @@ class PantheonRun {
       pendingInput: pendingInput,
       queuedMessages: queuedMessages,
       mode: j['mode'] as String? ?? 'build',
+      agent: j['agent'] as String?,
       pinned: j['is_home'] == true ||
           j['pinned'] == true ||
           (j['id'] as String?) == 'home',

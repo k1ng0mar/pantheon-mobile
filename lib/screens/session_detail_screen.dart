@@ -228,6 +228,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   /// config resolves (best-effort, the label never blocks the chat).
   String _agentName = 'Pantheon';
 
+  /// Header profile label: the run's named profile, else 'Default'.
+  String _profileLabel = 'Default';
+
   /// Known context limit for the current provider/model, from
   /// `GET /api/models`. Null = the backend does not know it.
   int? _contextLimit;
@@ -396,6 +399,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       if (!mounted) return;
       final modelLine = await _safeModelLine();
       final agentName = await _safeAgentName();
+      final profileLabel = await _safeProfileLabel(run.agent);
       final approvals = run.status == 'awaiting_approval'
           ? await _safeRunApprovals()
           : <Approval>[];
@@ -409,6 +413,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           ..addAll(run.transcript);
         _modelLine = modelLine;
         _agentName = agentName;
+        _profileLabel = profileLabel;
         _runApprovals = approvals;
         _error = null;
         _loading = false;
@@ -475,6 +480,22 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       if (name != null && name.isNotEmpty) return name;
     } catch (_) {}
     return 'Pantheon';
+  }
+
+  /// Profile label for the header: display name of the run's bound
+  /// profile (or the active one), 'Default' when unnamed.
+  Future<String> _safeProfileLabel(String? runAgent) async {
+    try {
+      final doc = await widget.api.getConfig();
+      final name = (runAgent != null && runAgent.isNotEmpty)
+          ? runAgent
+          : doc.activeAgent;
+      if (name == null || name.isEmpty) return 'Default';
+      final display = doc.agents[name]?['display_name']?.toString();
+      return (display != null && display.isNotEmpty) ? display : name;
+    } catch (_) {
+      return (runAgent != null && runAgent.isNotEmpty) ? runAgent : 'Default';
+    }
   }
 
   /// Resolve the context limit once per provider/model pair. The
@@ -1937,7 +1958,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                   ],
                   Flexible(
                     child: Text(
-                      _configLabel(),
+                      _headerLabel(),
                       style: PT.small.copyWith(color: P.inkMuted, fontSize: 12),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1991,13 +2012,18 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
-  /// Compact `Mode · provider · model` label for the AppBar subtitle and
-  /// the composer pill.
+  String get _modeLabel => _run?.mode == 'plan' ? 'Plan' : 'Build';
+
+  /// Header subtitle: profile and mode, e.g. 'Default · Build'.
+  /// Run status (Failed) renders beside it, distinct.
+  String _headerLabel() => '$_profileLabel · $_modeLabel';
+
+  /// Composer chip: provider and model only, no mode text. Mode
+  /// swaps by long-pressing the chip or from the config sheet.
   String _configLabel() {
-    final mode = _run?.mode == 'plan' ? 'Plan' : 'Build';
     final m = _modelLine;
-    if (m == null || m.isEmpty) return mode;
-    return '$mode · $m';
+    if (m == null || m.isEmpty) return 'Choose model';
+    return m;
   }
 
   /// Session details: metadata, execution stats and the Timeline task
@@ -3788,6 +3814,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           onModelTap: () {
             _haptic(HapticFeedback.lightImpact);
             _openConfigSheet();
+          },
+          onModelLongPress: () {
+            _haptic(HapticFeedback.lightImpact);
+            _setMode(_run?.mode == 'plan' ? 'build' : 'plan');
           },
           sendingGlyph: const _SendGlyph(),
           above: _composerAbove(),

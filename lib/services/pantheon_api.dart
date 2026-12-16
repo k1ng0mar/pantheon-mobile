@@ -1028,9 +1028,10 @@ class PantheonApi {
   /// Start a new run with an opening message. Returns the created run
   /// (same shape as `GET /api/runs/:id`).
   Future<PantheonRun> createRun(
-      {required String message, String? title}) async {
+      {required String message, String? title, String? agent}) async {
     final body = <String, dynamic>{'message': message};
     if (title != null && title.isNotEmpty) body['title'] = title;
+    if (agent != null && agent.isNotEmpty) body['agent'] = agent;
     return PantheonRun.fromJson(await _post('/api/runs', body));
   }
 
