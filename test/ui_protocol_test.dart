@@ -580,6 +580,35 @@ void main() {
     });
   });
 
+  group('suggestions', () {
+    testWidgets('a tap fills the composer instead of sending',
+        (tester) async {
+      String? picked;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: UiSuggestionsView(
+            items: const ['Make it cheaper', 'Add a day in Sequoia'],
+            onSuggest: (s) => picked = s,
+          ),
+        ),
+      ));
+      expect(find.text('Next:'), findsOneWidget);
+      expect(find.text('Add a day in Sequoia'), findsOneWidget);
+      await tester.tap(find.text('Make it cheaper'));
+      expect(picked, 'Make it cheaper');
+    });
+
+    test('an empty item list parses and renders nothing', () {
+      final node = UiNode.fromJson({
+        'id': 'r',
+        'type': 'suggestions',
+        'items': <String>[],
+      });
+      expect(node.component, isA<UiSuggestions>());
+      expect((node.component as UiSuggestions).items, isEmpty);
+    });
+  });
+
   group('fallback rendering', () {
     testWidgets('unsupported component shows safe note', (tester) async {
       await tester.pumpWidget(MaterialApp(

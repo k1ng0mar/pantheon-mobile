@@ -108,6 +108,8 @@ sealed class UiComponent {
         return UiCode.fromJson(j);
       case 'refs':
         return UiRefs.fromJson(j);
+      case 'suggestions':
+        return UiSuggestions.fromJson(j);
       case 'form':
         return UiForm.fromJson(j);
       case 'task_list':
@@ -287,6 +289,19 @@ class UiRefs extends UiComponent {
   factory UiRefs.fromJson(Map<String, dynamic> j) => UiRefs(
         items: _mapList(j['items']).map(UiRef.fromJson).toList(),
         title: _str(j, 'title'),
+      );
+}
+
+/// `suggestions {items}`: follow-ups the operator is likely to ask next,
+/// written in their words. A tap puts the text in the composer; it is never
+/// a runtime action.
+class UiSuggestions extends UiComponent {
+  @override
+  String get type => 'suggestions';
+  final List<String> items;
+  UiSuggestions({required this.items});
+  factory UiSuggestions.fromJson(Map<String, dynamic> j) => UiSuggestions(
+        items: _strList(j['items']),
       );
 }
 

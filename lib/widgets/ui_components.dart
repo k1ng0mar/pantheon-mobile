@@ -26,6 +26,7 @@ class UiDocumentView extends StatelessWidget {
   final int revision;
   final UiActionHandler onAction;
   final PantheonApi api;
+  final ValueChanged<String>? onSuggest;
 
   const UiDocumentView({
     super.key,
@@ -34,6 +35,7 @@ class UiDocumentView extends StatelessWidget {
     required this.revision,
     required this.onAction,
     required this.api,
+    this.onSuggest,
   });
 
   @override
@@ -44,6 +46,7 @@ class UiDocumentView extends StatelessWidget {
       revision: revision,
       onAction: onAction,
       api: api,
+      onSuggest: onSuggest,
     );
   }
 }
@@ -60,6 +63,7 @@ class UiNodeView extends StatelessWidget {
   final int revision;
   final UiActionHandler onAction;
   final PantheonApi api;
+  final ValueChanged<String>? onSuggest;
 
   const UiNodeView({
     super.key,
@@ -68,6 +72,7 @@ class UiNodeView extends StatelessWidget {
     required this.revision,
     required this.onAction,
     required this.api,
+    this.onSuggest,
   });
 
   @override
@@ -111,6 +116,7 @@ class UiNodeView extends StatelessWidget {
           revision: revision,
           onAction: onAction,
           api: api,
+          onSuggest: onSuggest,
         );
       case UiDiff():
         return UiDiffView(diff: c);
@@ -121,9 +127,12 @@ class UiNodeView extends StatelessWidget {
           revision: revision,
           onAction: onAction,
           api: api,
+          onSuggest: onSuggest,
         );
       case UiRefs():
         return UiRefsView(refs: c, api: api);
+      case UiSuggestions():
+        return UiSuggestionsView(items: c.items, onSuggest: onSuggest);
       case UiChart():
         return UiChartView(chart: c);
       case UiCard():
@@ -153,6 +162,7 @@ class UiNodeView extends StatelessWidget {
           revision: revision,
           onAction: onAction,
           api: api,
+          onSuggest: onSuggest,
         );
       case UiUnsupported():
         return UiUnsupportedView(type: c.type);
@@ -1054,6 +1064,7 @@ class UiDetailsView extends StatelessWidget {
   final int revision;
   final UiActionHandler onAction;
   final PantheonApi api;
+  final ValueChanged<String>? onSuggest;
   const UiDetailsView({
     super.key,
     required this.details,
@@ -1061,6 +1072,7 @@ class UiDetailsView extends StatelessWidget {
     required this.revision,
     required this.onAction,
     required this.api,
+    this.onSuggest,
   });
 
   @override
@@ -1083,6 +1095,7 @@ class UiDetailsView extends StatelessWidget {
               revision: revision,
               onAction: onAction,
               api: api,
+              onSuggest: onSuggest,
             ),
           ),
         ],
@@ -1167,6 +1180,7 @@ class UiLayoutView extends StatelessWidget {
   final int revision;
   final UiActionHandler onAction;
   final PantheonApi api;
+  final ValueChanged<String>? onSuggest;
   const UiLayoutView({
     super.key,
     required this.layout,
@@ -1174,6 +1188,7 @@ class UiLayoutView extends StatelessWidget {
     required this.revision,
     required this.onAction,
     required this.api,
+    this.onSuggest,
   });
 
   @override
@@ -1184,6 +1199,7 @@ class UiLayoutView extends StatelessWidget {
           revision: revision,
           onAction: onAction,
           api: api,
+          onSuggest: onSuggest,
         );
 
     switch (layout.kind) {
@@ -1409,6 +1425,39 @@ String _fmtCount(double v) =>
 /// Status drives the accent; rows are the checks/sources/options the
 /// runtime sent; action refs submit through the UI-action path with
 /// the displayed revision pinned, same as forms and approvals.
+/// Follow-ups the operator is likely to ask next. A tap fills the composer
+/// rather than sending: a transcript tap that silently sends a message is a
+/// footgun, and the operator gets to edit first.
+class UiSuggestionsView extends StatelessWidget {
+  final List<String> items;
+  final ValueChanged<String>? onSuggest;
+  const UiSuggestionsView({super.key, required this.items, this.onSuggest});
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final onTap = onSuggest;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Next:', style: PT.label.copyWith(color: P.inkFaint)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final item in items)
+              ActionChip(
+                label: Text(item, style: PT.body.copyWith(color: P.accent)),
+                onPressed: onTap == null ? null : () => onTap(item),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class UiCardView extends StatefulWidget {
   final String nodeId;
   final UiCard card;

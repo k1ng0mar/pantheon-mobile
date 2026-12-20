@@ -761,22 +761,26 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       // Alertable event: freshly parked on approval, edge-triggered
       // so the poller fires it once per parking, not once per tick.
       final parked = run.status == 'awaiting_approval';
+      // Refresh before notifying: the shade buttons need the approval
+      // id, and the inline banner below reads the same list.
+      if (parked) {
+        await _refreshRunApprovals();
+      } else if (_runApprovals.isNotEmpty) {
+        setState(() => _runApprovals = []);
+      }
       if (parked && !_wasParked) {
         final label = run.displayTitle;
+        // shortcut: the buttons decide the first parked approval, move
+        // to one notification per approval if a run parks several.
         unawaited(NotificationService.instance.notify(
           event: NotificationService.eventApprovalParked,
           sessionId: widget.runId,
+          approvalId: _runApprovals.isEmpty ? null : _runApprovals.first.id,
           title: 'Approval needed',
           body: '$label is parked waiting for your decision.',
         ));
       }
       _wasParked = parked;
-      // Keep the inline approval banner fresh while parked.
-      if (run.status == 'awaiting_approval') {
-        await _refreshRunApprovals();
-      } else if (_runApprovals.isNotEmpty) {
-        setState(() => _runApprovals = []);
-      }
       _syncPolling(run.status);
       if (grew && _atBottom) _animateToBottom();
     } catch (_) {
@@ -3457,6 +3461,14 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     });
   }
 
+  /// A `suggestions` chip fills the composer instead of sending, so the
+  /// operator can edit before the message goes out.
+  void _applySuggestion(String text) {
+    _composer.text = text;
+    _composer.selection = TextSelection.collapsed(offset: text.length);
+    _composerFocus.requestFocus();
+  }
+
   /// Render an agent-native UI document transcript item.
   ///
   /// The [TranscriptItem.uiRevision] captured at parse time is the
@@ -3472,6 +3484,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         revision: t.uiRevision ?? 0,
         onAction: (sub) => _handleUiAction(sub),
         api: widget.api,
+        onSuggest: _applySuggestion,
       ),
     );
   }
