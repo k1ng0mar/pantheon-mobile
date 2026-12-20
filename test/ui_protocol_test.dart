@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pantheon_mobile/models/models.dart';
+import 'package:pantheon_mobile/services/pantheon_api.dart';
 import 'package:pantheon_mobile/widgets/ui_components.dart';
 
 // Fixtures derived from the real Rust protocol wire format
@@ -588,6 +589,7 @@ void main() {
             uiId: 'x',
             revision: 1,
             onAction: _never,
+            api: _api,
           ),
         ),
       ));
@@ -611,7 +613,12 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
           body:
-              UiNodeView(node: node, uiId: 'x', revision: 1, onAction: _never),
+              UiNodeView(
+                  node: node,
+                  uiId: 'x',
+                  revision: 1,
+                  onAction: _never,
+                  api: _api),
         ),
       ));
       expect(find.text('a'), findsOneWidget);
@@ -622,3 +629,5 @@ void main() {
 
 Future<UiSubmitResult> _never(UiActionSubmission s) async =>
     UiSubmitResult.error('no', null);
+
+PantheonApi get _api => PantheonApi(baseUrl: 'http://127.0.0.1:7171', token: 'test');

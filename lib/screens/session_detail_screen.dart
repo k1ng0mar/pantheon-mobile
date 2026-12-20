@@ -3471,6 +3471,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
         uiId: t.uiId ?? doc.id,
         revision: t.uiRevision ?? 0,
         onAction: (sub) => _handleUiAction(sub),
+        api: widget.api,
       ),
     );
   }

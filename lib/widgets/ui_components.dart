@@ -3,10 +3,12 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/models.dart';
+import '../services/pantheon_api.dart';
 import '../theme.dart';
 import 'chat_markdown.dart';
 import 'chips.dart';
 import 'code_block.dart';
+import 'link_preview_card.dart';
 import 'simple_chart.dart';
 
 /// Native Flutter renderer for agent-native UI protocol documents.
@@ -23,6 +25,7 @@ class UiDocumentView extends StatelessWidget {
   final String uiId;
   final int revision;
   final UiActionHandler onAction;
+  final PantheonApi api;
 
   const UiDocumentView({
     super.key,
@@ -30,6 +33,7 @@ class UiDocumentView extends StatelessWidget {
     required this.uiId,
     required this.revision,
     required this.onAction,
+    required this.api,
   });
 
   @override
@@ -39,6 +43,7 @@ class UiDocumentView extends StatelessWidget {
       uiId: uiId,
       revision: revision,
       onAction: onAction,
+      api: api,
     );
   }
 }
@@ -54,6 +59,7 @@ class UiNodeView extends StatelessWidget {
   final String uiId;
   final int revision;
   final UiActionHandler onAction;
+  final PantheonApi api;
 
   const UiNodeView({
     super.key,
@@ -61,6 +67,7 @@ class UiNodeView extends StatelessWidget {
     required this.uiId,
     required this.revision,
     required this.onAction,
+    required this.api,
   });
 
   @override
@@ -103,6 +110,7 @@ class UiNodeView extends StatelessWidget {
           uiId: uiId,
           revision: revision,
           onAction: onAction,
+          api: api,
         );
       case UiDiff():
         return UiDiffView(diff: c);
@@ -112,9 +120,10 @@ class UiNodeView extends StatelessWidget {
           uiId: uiId,
           revision: revision,
           onAction: onAction,
+          api: api,
         );
       case UiRefs():
-        return UiRefsView(refs: c);
+        return UiRefsView(refs: c, api: api);
       case UiChart():
         return UiChartView(chart: c);
       case UiCard():
@@ -143,6 +152,7 @@ class UiNodeView extends StatelessWidget {
           uiId: uiId,
           revision: revision,
           onAction: onAction,
+          api: api,
         );
       case UiUnsupported():
         return UiUnsupportedView(type: c.type);
@@ -1043,12 +1053,14 @@ class UiDetailsView extends StatelessWidget {
   final String uiId;
   final int revision;
   final UiActionHandler onAction;
+  final PantheonApi api;
   const UiDetailsView({
     super.key,
     required this.details,
     required this.uiId,
     required this.revision,
     required this.onAction,
+    required this.api,
   });
 
   @override
@@ -1070,6 +1082,7 @@ class UiDetailsView extends StatelessWidget {
               uiId: uiId,
               revision: revision,
               onAction: onAction,
+              api: api,
             ),
           ),
         ],
@@ -1153,12 +1166,14 @@ class UiLayoutView extends StatelessWidget {
   final String uiId;
   final int revision;
   final UiActionHandler onAction;
+  final PantheonApi api;
   const UiLayoutView({
     super.key,
     required this.layout,
     required this.uiId,
     required this.revision,
     required this.onAction,
+    required this.api,
   });
 
   @override
@@ -1168,6 +1183,7 @@ class UiLayoutView extends StatelessWidget {
           uiId: uiId,
           revision: revision,
           onAction: onAction,
+          api: api,
         );
 
     switch (layout.kind) {
@@ -1215,7 +1231,8 @@ class UiLayoutView extends StatelessWidget {
 /// refs, link list.
 class UiRefsView extends StatelessWidget {
   final UiRefs refs;
-  const UiRefsView({super.key, required this.refs});
+  final PantheonApi api;
+  const UiRefsView({super.key, required this.refs, required this.api});
 
   Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
@@ -1246,6 +1263,10 @@ class UiRefsView extends StatelessWidget {
                 ),
                 if (r.note != null && r.note!.isNotEmpty)
                   Text(r.note!, style: PT.small.copyWith(color: P.inkFaint)),
+                // The model already named the link when it gave a title.
+                // With only a bare URL the preview is what identifies it,
+                // and it resolves without holding the document back.
+                if (r.title.isEmpty) LinkPreviewCard(url: r.url, api: api),
               ],
             ),
           ),
