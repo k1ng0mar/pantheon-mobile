@@ -609,6 +609,64 @@ void main() {
     });
   });
 
+  group('checklist', () {
+    test('parses items, group and the declared action', () {
+      final node = UiNode.fromJson({
+        'id': 'r',
+        'type': 'checklist',
+        'title': 'Packing',
+        'items': [
+          {'id': 'i1', 'text': 'passport', 'done': true},
+          {'id': 'i2', 'text': 'jacket', 'group': 'Clothes'},
+        ],
+        'on_change': {
+          'action_id': 'tick',
+          'label': 'Tick',
+          'kind': {'kind': 'tool'},
+        },
+      });
+      final c = node.component as UiChecklist;
+      expect(c.title, 'Packing');
+      expect(c.items, hasLength(2));
+      expect(c.items[0].done, isTrue);
+      expect(c.items[1].group, 'Clothes');
+      expect(c.onChange?.actionId, 'tick');
+      expect(c.onChange!.kind.isRemote, isTrue);
+    });
+
+    testWidgets('a tick submits the item id and its new state',
+        (tester) async {
+      UiActionSubmission? sent;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: UiChecklistView(
+            nodeId: 'root',
+            checklist: UiChecklist(
+              items: [UiCheckItem(id: 'i1', text: 'passport')],
+              onChange: UiActionRef(
+                actionId: 'tick',
+                label: 'Tick',
+                kind: UiActionKind(UiActionKindTag.tool),
+              ),
+            ),
+            uiId: 'd1',
+            revision: 3,
+            onAction: (s) async {
+              sent = s;
+              return UiSubmitResult.executed(null);
+            },
+          ),
+        ),
+      ));
+      await tester.tap(find.text('passport'));
+      await tester.pumpAndSettle();
+      expect(sent, isNotNull);
+      expect(sent!.params, {'item': 'i1', 'done': true});
+      expect(sent!.revision, 3, reason: 'the tick pins the displayed revision');
+      expect(find.text('passport'), findsOneWidget);
+    });
+  });
+
   group('fallback rendering', () {
     testWidgets('unsupported component shows safe note', (tester) async {
       await tester.pumpWidget(MaterialApp(

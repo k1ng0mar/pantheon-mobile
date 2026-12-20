@@ -110,6 +110,8 @@ sealed class UiComponent {
         return UiRefs.fromJson(j);
       case 'suggestions':
         return UiSuggestions.fromJson(j);
+      case 'checklist':
+        return UiChecklist.fromJson(j);
       case 'form':
         return UiForm.fromJson(j);
       case 'task_list':
@@ -302,6 +304,49 @@ class UiSuggestions extends UiComponent {
   UiSuggestions({required this.items});
   factory UiSuggestions.fromJson(Map<String, dynamic> j) => UiSuggestions(
         items: _strList(j['items']),
+      );
+}
+
+/// `checklist {items, title?, on_change?}`: the operator's own list, ticked
+/// off as they go. A tick submits the declared `on_change` action with the
+/// item id and its new state; with no action the list is display only.
+class UiChecklist extends UiComponent {
+  @override
+  String get type => 'checklist';
+  final List<UiCheckItem> items;
+  final String? title;
+  final UiActionRef? onChange;
+
+  UiChecklist({required this.items, this.title, this.onChange});
+
+  factory UiChecklist.fromJson(Map<String, dynamic> j) => UiChecklist(
+        items: _mapList(j['items']).map(UiCheckItem.fromJson).toList(),
+        title: _str(j, 'title'),
+        onChange: j['on_change'] is Map
+            ? UiActionRef.fromJson(
+                (j['on_change'] as Map).cast<String, dynamic>())
+            : null,
+      );
+}
+
+class UiCheckItem {
+  final String id;
+  final String text;
+  final String? group;
+  final bool done;
+
+  UiCheckItem({
+    required this.id,
+    required this.text,
+    this.group,
+    this.done = false,
+  });
+
+  factory UiCheckItem.fromJson(Map<String, dynamic> j) => UiCheckItem(
+        id: _str(j, 'id') ?? '',
+        text: _str(j, 'text') ?? '',
+        group: _str(j, 'group'),
+        done: j['done'] == true,
       );
 }
 

@@ -133,6 +133,14 @@ class UiNodeView extends StatelessWidget {
         return UiRefsView(refs: c, api: api);
       case UiSuggestions():
         return UiSuggestionsView(items: c.items, onSuggest: onSuggest);
+      case UiChecklist():
+        return UiChecklistView(
+          nodeId: node.id,
+          checklist: c,
+          uiId: uiId,
+          revision: revision,
+          onAction: onAction,
+        );
       case UiChart():
         return UiChartView(chart: c);
       case UiCard():
@@ -1425,6 +1433,149 @@ String _fmtCount(double v) =>
 /// Status drives the accent; rows are the checks/sources/options the
 /// runtime sent; action refs submit through the UI-action path with
 /// the displayed revision pinned, same as forms and approvals.
+/// The operator's own checklist. A tick submits the declared `on_change`
+/// action with the item id and its new state, optimistically, and rolls the
+/// row back if the runtime refuses it.
+class UiChecklistView extends StatefulWidget {
+  final String nodeId;
+  final UiChecklist checklist;
+  final String uiId;
+  final int revision;
+  final UiActionHandler onAction;
+
+  const UiChecklistView({
+    super.key,
+    required this.nodeId,
+    required this.checklist,
+    required this.uiId,
+    required this.revision,
+    required this.onAction,
+  });
+
+  @override
+  State<UiChecklistView> createState() => _UiChecklistViewState();
+}
+
+class _UiChecklistViewState extends State<UiChecklistView> {
+  late List<bool> _done;
+  bool _busy = false;
+  String? _error;
+  String? _nonce;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(UiChecklistView old) {
+    super.didUpdateWidget(old);
+    if (old.revision != widget.revision || old.checklist != widget.checklist) {
+      _sync();
+      _error = null;
+      _nonce = null;
+    }
+  }
+
+  void _sync() {
+    _done = [for (final i in widget.checklist.items) i.done];
+  }
+
+  UiActionRef? get _action => widget.checklist.onChange;
+
+  Future<void> _toggle(int index) async {
+    final action = _action;
+    if (action == null || !action.kind.isRemote || _busy) return;
+    final item = widget.checklist.items[index];
+    final next = !_done[index];
+    setState(() {
+      _done[index] = next;
+      _busy = true;
+      _error = null;
+    });
+    final result = await widget.onAction(UiActionSubmission(
+      uiId: widget.uiId,
+      revision: widget.revision,
+      nodeId: widget.nodeId,
+      actionId: action.actionId,
+      params: {'item': item.id, 'done': next},
+      nonce: _nonce ??= _newNonce(),
+    ));
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (result.outcome == UiSubmitOutcome.executed) {
+        _nonce = null;
+      } else {
+        // The runtime is the authority: if it refused, the row goes back.
+        _done[index] = !next;
+        _error = result.message ?? 'That tick was refused.';
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.checklist;
+    final rows = <Widget>[];
+    String? group;
+    for (var i = 0; i < c.items.length; i++) {
+      final item = c.items[i];
+      if (item.group != group) {
+        group = item.group;
+        if (group != null) {
+          rows.add(Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 2),
+            child: Text(group, style: PT.label.copyWith(color: P.inkFaint)),
+          ));
+        }
+      }
+      final done = _done[i];
+      rows.add(
+        InkWell(
+          onTap: _action == null ? null : () => _toggle(i),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  done
+                      ? Icons.check_box_rounded
+                      : Icons.check_box_outline_blank_rounded,
+                  size: 18,
+                  color: done ? P.accent : P.inkFaint,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    item.text,
+                    style: PT.body.copyWith(
+                      color: done ? P.inkFaint : P.ink,
+                      decoration: done ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (c.title != null && c.title!.isNotEmpty)
+          Text(c.title!, style: PT.label),
+        ...rows,
+        if (_error != null)
+          Text(_error!, style: PT.small.copyWith(color: P.err)),
+      ],
+    );
+  }
+}
+
 /// Follow-ups the operator is likely to ask next. A tap fills the composer
 /// rather than sending: a transcript tap that silently sends a message is a
 /// footgun, and the operator gets to edit first.
