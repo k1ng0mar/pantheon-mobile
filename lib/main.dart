@@ -440,6 +440,7 @@ class _MainShellState extends State<MainShell> {
           unawaited(NotificationService.instance.notify(
             event: NotificationService.eventApprovalParked,
             sessionId: a.runId.isNotEmpty ? a.runId : null,
+            approvalId: a.id,
             title: 'Approval needed',
             body: '${a.displayRun} is parked waiting for your decision.',
           ));

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pantheon_mobile/models/models.dart';
@@ -178,6 +179,23 @@ void main() {
           isFalse);
       expect(svc.shouldNotify(event: NotificationService.eventMorningBrief),
           isFalse);
+    });
+
+    test('shade buttons decide only approval payloads', () {
+      NotificationResponse response(String? actionId, String? payload) =>
+          NotificationResponse(
+            notificationResponseType:
+                NotificationResponseType.selectedNotificationAction,
+            actionId: actionId,
+            payload: payload,
+          );
+      expect(NotificationService.decisionFor(response('pantheon_grant', 'a1')),
+          (approvalId: 'a1', grant: true));
+      expect(NotificationService.decisionFor(response('pantheon_deny', 'a2')),
+          (approvalId: 'a2', grant: false));
+      expect(NotificationService.decisionFor(response('pantheon_grant', null)),
+          isNull);
+      expect(NotificationService.decisionFor(response('tap', 'a1')), isNull);
     });
 
     testWidgets('morning brief and live progress rows are honest',
