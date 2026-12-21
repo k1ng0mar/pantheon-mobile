@@ -97,11 +97,33 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
     setState(() => _syncing = true);
     try {
       final results = await DeviceDataSync(widget.api).sync();
-      if (mounted) setState(() => _syncResults = results);
+      final drained = await _drain();
+      if (mounted) {
+        setState(() => _syncResults = [
+              ...results,
+              if (drained != null && (drained.applied > 0 || drained.failed > 0))
+                DeviceSyncResult(
+                  'calendar',
+                  drained.failed > 0 ? 'failed' : 'sent',
+                  drained.detail,
+                ),
+            ]);
+      }
     } catch (e) {
       if (mounted) toastError(context, e);
     } finally {
       if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  /// Apply the agent's queued commands after the upload pass. Best
+  /// effort: a queue problem must never disturb the sync above.
+  /// Null when the queue itself could not be fetched.
+  Future<DrainResult?> _drain() async {
+    try {
+      return await DeviceDataSync(widget.api).drainCommands();
+    } catch (_) {
+      return null;
     }
   }
 

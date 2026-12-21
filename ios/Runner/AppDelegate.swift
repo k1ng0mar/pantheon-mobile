@@ -61,6 +61,12 @@ import UIKit
       case "readDeviceData":
         self.readDeviceData(
           category: args["category"] as? String ?? "", result: result)
+      case "writeDeviceData":
+        self.writeDeviceData(
+          category: args["category"] as? String ?? "",
+          action: args["action"] as? String ?? "",
+          params: args["params"] as? [String: Any] ?? [:],
+          result: result)
       case "getAppIcon":
         switch UIApplication.shared.alternateIconName {
         case "AppIconBlack": result("black")
@@ -152,6 +158,47 @@ import UIKit
       ])
     default:
       result(nil)
+    }
+  }
+
+  /// Write one queued device-data command: calendar add_event only.
+  /// Dart asks for access first; authorization is re-checked here and
+  /// reported, never requested, because this runs off the UI path.
+  /// Answers ["ok": true] or ["ok": false, "error": ...], so no normal
+  /// failure throws across the channel.
+  private func writeDeviceData(
+    category: String, action: String, params: [String: Any],
+    result: @escaping FlutterResult
+  ) {
+    guard category == "calendar", action == "add_event" else {
+      result(["ok": false, "error": "unsupported"])
+      return
+    }
+    let status = EKEventStore.authorizationStatus(for: .event)
+    let granted: Bool
+    if #available(iOS 17.0, *) {
+      granted = status == .fullAccess || status == .authorized
+    } else {
+      granted = status == .authorized
+    }
+    guard granted else {
+      result(["ok": false, "error": "permission_denied"])
+      return
+    }
+    let beginMs = (params["begin_ms"] as? NSNumber)?.int64Value ?? 0
+    let endMs = (params["end_ms"] as? NSNumber)?.int64Value ?? 0
+    let store = EKEventStore()
+    let event = EKEvent(eventStore: store)
+    event.title = params["title"] as? String ?? ""
+    event.startDate = Date(timeIntervalSince1970: TimeInterval(beginMs) / 1000)
+    event.endDate = Date(timeIntervalSince1970: TimeInterval(endMs) / 1000)
+    event.isAllDay = (params["all_day"] as? NSNumber)?.boolValue ?? false
+    event.location = params["location"] as? String
+    do {
+      try store.save(event, span: .thisEvent, commit: true)
+      result(["ok": true])
+    } catch {
+      result(["ok": false, "error": error.localizedDescription])
     }
   }
 

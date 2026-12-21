@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pantheon_mobile/models/models.dart';
 import 'package:pantheon_mobile/services/device_data_sync.dart';
@@ -34,7 +35,83 @@ DeviceSharing _sharing(Map<String, (bool, String)> state) =>
       },
     });
 
+/// Dashboard fake for the command queue: one canned `GET` response,
+/// every ack recorded.
+class _QueueApi extends PantheonApi {
+  _QueueApi(this.queue) : super(baseUrl: 'http://localhost', token: 't');
+
+  final Map<String, dynamic> queue;
+  final acks = <(String, bool, String?)>[];
+
+  @override
+  Future<Map<String, dynamic>> deviceCommands() async => queue;
+
+  @override
+  Future<void> ackDeviceCommand(String id, bool ok, {String? error}) async {
+    acks.add((id, ok, error));
+  }
+}
+
+Map<String, dynamic> _command(String id,
+        {String status = 'pending', String title = 'Standup'}) =>
+    {
+      'id': id,
+      'category': 'calendar',
+      'action': 'add_event',
+      'params': {
+        'title': title,
+        'begin_ms': 1000,
+        'end_ms': 2000,
+        'location': 'Room 1',
+        'all_day': false,
+      },
+      'status': status,
+    };
+
 void main() {
+  // drainCommands reads the applied-id list from SharedPreferences so a lost
+  // ack cannot create the same event twice.
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  test('a command already applied here is not run again', () async {
+    final api = _QueueApi({
+      'commands': [_command('dc-1')],
+      'failed': <dynamic>[],
+      'count': 1,
+    });
+    var writes = 0;
+    final sync = DeviceDataSync(
+      api,
+      permission: (_) async => true,
+      writer: (c, a, p) async {
+        writes++;
+        return {'ok': true};
+      },
+    );
+    await sync.drainCommands();
+    expect(writes, 1);
+    expect(api.acks, hasLength(1));
+
+    // Simulate the ack never landing: the server still lists it as pending.
+    final again = DeviceDataSync(
+      _QueueApi({
+        'commands': [_command('dc-1')],
+        'failed': <dynamic>[],
+        'count': 1,
+      }),
+      permission: (_) async => true,
+      writer: (c, a, p) async {
+        writes++;
+        return {'ok': true};
+      },
+    );
+    final second = await again.drainCommands();
+    expect(writes, 1, reason: 'the event must not be created a second time');
+    expect(second.skipped, 1);
+  });
+
   test('only consented categories are read and uploaded', () async {
     final api = _FakeApi(_sharing({
       'calendar': (true, 'full'),
@@ -95,6 +172,137 @@ void main() {
         'permission_denied');
     expect(reads, 0);
     expect(api.uploads, isEmpty);
+  });
+
+  group('drainCommands', () {
+    test('runs pending commands in order and acks each exactly once',
+        () async {
+      final api = _QueueApi({
+        'commands': [
+          _command('dc-1', title: 'A'),
+          _command('dc-2', title: 'B'),
+        ],
+        'failed': <Map<String, dynamic>>[],
+        'count': 2,
+      });
+      final written = <String>[];
+      final sync = DeviceDataSync(
+        api,
+        permission: (_) async => true,
+        writer: (category, action, params) async {
+          written.add('${params['title']}');
+          return {'ok': true};
+        },
+      );
+      final res = await sync.drainCommands();
+      expect(written, ['A', 'B'], reason: 'commands run oldest first');
+      expect(res.applied, 2);
+      expect(res.failed, 0);
+      expect(res.skipped, 0);
+      expect(api.acks.map((a) => a.$1).toList(), ['dc-1', 'dc-2']);
+      expect(api.acks.where((a) => a.$1 == 'dc-1').length, 1,
+          reason: 'each command is acked exactly once');
+      expect(api.acks.every((a) => a.$2), isTrue);
+    });
+
+    test('server-failed commands are never executed or re-acked', () async {
+      final api = _QueueApi({
+        'commands': [
+          _command('dc-1', title: 'keep'),
+          _command('dc-9', status: 'failed', title: 'dead'),
+        ],
+        'failed': [
+          {
+            'id': 'dc-8',
+            'category': 'calendar',
+            'action': 'add_event',
+            'status': 'failed',
+            'error': 'insert failed',
+          },
+        ],
+        'count': 2,
+      });
+      final written = <String>[];
+      final sync = DeviceDataSync(
+        api,
+        permission: (_) async => true,
+        writer: (category, action, params) async {
+          written.add('${params['title']}');
+          return {'ok': true};
+        },
+      );
+      final res = await sync.drainCommands();
+      expect(written, ['keep']);
+      expect(res.applied, 1);
+      expect(res.skipped, 2, reason: 'both dead entries are skipped');
+      expect(api.acks.map((a) => a.$1).toList(), ['dc-1']);
+    });
+
+    test('a native permission denial is acked as a failure with the reason',
+        () async {
+      final api = _QueueApi({
+        'commands': [_command('dc-1')],
+        'failed': <Map<String, dynamic>>[],
+      });
+      final sync = DeviceDataSync(
+        api,
+        permission: (_) async => true,
+        writer: (category, action, params) async =>
+            {'ok': false, 'error': 'permission_denied'},
+      );
+      final res = await sync.drainCommands();
+      expect(res.applied, 0);
+      expect(res.failed, 1);
+      expect(api.acks.single, ('dc-1', false, 'permission_denied'));
+    });
+
+    test('a denied OS permission never reaches the writer', () async {
+      final api = _QueueApi({
+        'commands': [_command('dc-1')],
+        'failed': <Map<String, dynamic>>[],
+      });
+      var writes = 0;
+      final sync = DeviceDataSync(
+        api,
+        permission: (_) async => false,
+        writer: (category, action, params) async {
+          writes++;
+          return {'ok': true};
+        },
+      );
+      final res = await sync.drainCommands();
+      expect(writes, 0);
+      expect(res.failed, 1);
+      expect(api.acks.single, ('dc-1', false, 'permission_denied'));
+    });
+
+    test('an empty queue writes, asks and acks nothing', () async {
+      final api = _QueueApi({
+        'commands': <Map<String, dynamic>>[],
+        'failed': <Map<String, dynamic>>[],
+        'count': 0,
+      });
+      var writes = 0;
+      var asks = 0;
+      final sync = DeviceDataSync(
+        api,
+        permission: (_) async {
+          asks++;
+          return true;
+        },
+        writer: (category, action, params) async {
+          writes++;
+          return {'ok': true};
+        },
+      );
+      final res = await sync.drainCommands();
+      expect(res.applied, 0);
+      expect(res.failed, 0);
+      expect(res.skipped, 0);
+      expect(writes, 0);
+      expect(asks, 0);
+      expect(api.acks, isEmpty);
+    });
   });
 
   test('push status summary names what is missing', () {

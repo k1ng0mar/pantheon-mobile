@@ -126,6 +126,26 @@ class NativeBridge {
     }
   }
 
+  /// Write one device-data action (calendar `add_event`) through the
+  /// native channel. Returns `{"ok": true}` on success, or
+  /// `{"ok": false, "error": ...}` with a short reason
+  /// (`permission_denied`, `unsupported`, ...). Never throws for a
+  /// normal failure: the caller acks the server from this map only.
+  Future<Map<String, dynamic>> writeDeviceData(
+      String category, String action, Map<String, dynamic> params) async {
+    try {
+      final raw = await _channel.invokeMethod<dynamic>(
+          'writeDeviceData',
+          {'category': category, 'action': action, 'params': params});
+      if (raw is Map) return raw.cast<String, dynamic>();
+      return {'ok': false, 'error': 'no reply from native'};
+    } on MissingPluginException {
+      return {'ok': false, 'error': 'unsupported'};
+    } on PlatformException catch (e) {
+      return {'ok': false, 'error': e.code};
+    }
+  }
+
   /// Alternate icon names: default (purple), black, white.
   static const iconNames = ['default', 'black', 'white'];
 

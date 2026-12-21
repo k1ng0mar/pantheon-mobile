@@ -1,6 +1,7 @@
 package dev.pantheon.pantheon_mobile
 
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -15,6 +16,7 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.TimeZone
 
 /// Host activity. FragmentActivity because local_auth's biometric
 /// prompt needs a fragment manager.
@@ -78,6 +80,13 @@ class MainActivity : FlutterFragmentActivity() {
                 "getAppIcon" -> result.success(currentAppIcon())
                 "readDeviceData" -> result.success(
                     readDeviceData(call.argument<String>("category") ?: "")
+                )
+                "writeDeviceData" -> result.success(
+                    writeDeviceData(
+                        call.argument<String>("category") ?: "",
+                        call.argument<String>("action") ?: "",
+                        call.argument<Map<String, Any?>>("params") ?: emptyMap(),
+                    )
                 )
                 else -> result.notImplemented()
             }
@@ -247,6 +256,74 @@ class MainActivity : FlutterFragmentActivity() {
         } catch (e: Exception) {
             mapOf("error" to "read_failed")
         }
+    }
+
+    /// Write one queued device-data command: calendar add_event only.
+    /// Dart asks the OS permission first; the grant is re-checked here
+    /// and reported, never requested, because this runs off the UI
+    /// path. Answers {ok: true} or {ok: false, error: ...}, so no
+    /// normal failure throws across the channel.
+    private fun writeDeviceData(
+        category: String, action: String, params: Map<String, Any?>
+    ): Map<String, Any?> {
+        if (category != "calendar" || action != "add_event") {
+            return mapOf("ok" to false, "error" to "unsupported")
+        }
+        if (checkSelfPermission(Manifest.permission.WRITE_CALENDAR) !=
+            Pm.PERMISSION_GRANTED
+        ) {
+            return mapOf("ok" to false, "error" to "permission_denied")
+        }
+        return try {
+            val calendarId = writableCalendarId()
+                ?: return mapOf("ok" to false, "error" to "no writable calendar")
+            val allDay = params["all_day"] == true
+            val values = ContentValues().apply {
+                put(CalendarContract.Events.TITLE, params["title"] as? String ?: "")
+                put(
+                    CalendarContract.Events.DTSTART,
+                    (params["begin_ms"] as? Number)?.toLong() ?: 0L
+                )
+                put(
+                    CalendarContract.Events.DTEND,
+                    (params["end_ms"] as? Number)?.toLong() ?: 0L
+                )
+                put(
+                    CalendarContract.Events.EVENT_LOCATION,
+                    params["location"] as? String ?: ""
+                )
+                put(CalendarContract.Events.ALL_DAY, if (allDay) 1 else 0)
+                // The provider rejects all-day events outside UTC.
+                put(
+                    CalendarContract.Events.EVENT_TIMEZONE,
+                    if (allDay) "UTC" else TimeZone.getDefault().id
+                )
+                put(CalendarContract.Events.CALENDAR_ID, calendarId)
+            }
+            val uri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+            if (uri == null) {
+                mapOf("ok" to false, "error" to "insert failed")
+            } else {
+                mapOf("ok" to true)
+            }
+        } catch (e: Exception) {
+            mapOf("ok" to false, "error" to (e.message ?: "write failed"))
+        }
+    }
+
+    /// First calendar this app may write to. Querying Calendars needs
+    /// READ_CALENDAR as well, which the same permission grant covers.
+    private fun writableCalendarId(): Long? {
+        contentResolver.query(
+            CalendarContract.Calendars.CONTENT_URI,
+            arrayOf(CalendarContract.Calendars._ID),
+            "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ?",
+            arrayOf(CalendarContract.Calendars.CAL_ACCESS_OWNER.toString()),
+            null,
+        )?.use { c ->
+            if (c.moveToFirst()) return c.getLong(0)
+        }
+        return null
     }
 
     private val iconAliases = mapOf(
