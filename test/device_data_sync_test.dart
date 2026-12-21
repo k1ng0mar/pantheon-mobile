@@ -68,6 +68,16 @@ Map<String, dynamic> _command(String id,
       'status': status,
     };
 
+Map<String, dynamic> _voice(String id,
+        {String status = 'pending', String reason = 'Standup in 5 minutes'}) =>
+    {
+      'id': id,
+      'category': 'voice',
+      'action': 'request_call',
+      'params': {'reason': reason},
+      'status': status,
+    };
+
 void main() {
   // drainCommands reads the applied-id list from SharedPreferences so a lost
   // ack cannot create the same event twice.
@@ -302,6 +312,112 @@ void main() {
       expect(writes, 0);
       expect(asks, 0);
       expect(api.acks, isEmpty);
+    });
+
+    test('a voice request opens the call with its reason and is acked ok',
+        () async {
+      final api = _QueueApi({
+        'commands': [_voice('vc-1', reason: 'Standup in 5 minutes')],
+        'failed': <Map<String, dynamic>>[],
+        'count': 1,
+      });
+      final reasons = <String>[];
+      var writes = 0;
+      var asks = 0;
+      final sync = DeviceDataSync(
+        api,
+        permission: (_) async {
+          asks++;
+          return true;
+        },
+        writer: (c, a, p) async {
+          writes++;
+          return {'ok': true};
+        },
+        requestCall: (reason) async {
+          reasons.add(reason);
+          return true;
+        },
+      );
+      final res = await sync.drainCommands();
+      expect(reasons, ['Standup in 5 minutes']);
+      expect(res.applied, 1);
+      expect(res.failed, 0);
+      expect(api.acks.single, ('vc-1', true, null));
+      expect(writes, 0, reason: 'a call writes nothing natively');
+      expect(asks, 0, reason: 'VoiceScreen asks for the mic itself');
+    });
+
+    test('a voice request whose ack was lost does not open a second call',
+        () async {
+      var calls = 0;
+      Future<bool> requestCall(String reason) async {
+        calls++;
+        return true;
+      }
+
+      await DeviceDataSync(
+        _QueueApi({
+          'commands': [_voice('vc-1')],
+          'failed': <Map<String, dynamic>>[],
+        }),
+        requestCall: requestCall,
+      ).drainCommands();
+      final second = _QueueApi({
+        'commands': [_voice('vc-1')],
+        'failed': <Map<String, dynamic>>[],
+      });
+      final res = await DeviceDataSync(second, requestCall: requestCall)
+          .drainCommands();
+      expect(calls, 1, reason: 'the same queued call must not open twice');
+      expect(res.skipped, 1);
+      expect(second.acks, isEmpty);
+    });
+
+    test('a refused or throwing call handler is acked ok:false', () async {
+      final api = _QueueApi({
+        'commands': [
+          _voice('vc-1'),
+          _voice('vc-2'),
+        ],
+        'failed': <Map<String, dynamic>>[],
+        'count': 2,
+      });
+      var n = 0;
+      var writes = 0;
+      final sync = DeviceDataSync(
+        api,
+        permission: (_) async => true,
+        writer: (c, a, p) async {
+          writes++;
+          return {'ok': true};
+        },
+        requestCall: (_) async {
+          n++;
+          if (n == 1) return false;
+          throw StateError('navigation broke');
+        },
+      );
+      final res = await sync.drainCommands();
+      expect(res.applied, 0);
+      expect(res.failed, 2);
+      expect(writes, 0);
+      expect(api.acks.map((a) => a.$2).toList(), [false, false],
+          reason: 'neither a refusal nor a throw is a success');
+      expect(api.acks.first.$3, 'call did not open');
+      expect(api.acks.last.$3, 'Bad state: navigation broke');
+    });
+
+    test('a voice request with no handler is acked ok:false', () async {
+      final api = _QueueApi({
+        'commands': [_voice('vc-1')],
+        'failed': <Map<String, dynamic>>[],
+      });
+      final res = await DeviceDataSync(api).drainCommands();
+      expect(res.applied, 0);
+      expect(res.failed, 1);
+      expect(api.acks.single, ('vc-1', false, 'no call handler'),
+          reason: 'a command nobody can run is never acked ok');
     });
   });
 

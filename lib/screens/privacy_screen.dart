@@ -8,6 +8,7 @@ import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/forms.dart';
 import '../widgets/states.dart';
+import 'voice_screen.dart';
 
 /// Privacy and this device: per-category sharing consent with
 /// editable precision (including Off) and retention, over
@@ -31,6 +32,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
   Future<DeviceSharing>? _future;
   List<DeviceSyncResult> _syncResults = const [];
   bool _syncing = false;
+  bool _callOpen = false; // a queued voice command already opened VoiceScreen
 
   static const _retentions = <(String, String)>[
     ('7_days', '7 days'),
@@ -121,9 +123,32 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
   /// Null when the queue itself could not be fetched.
   Future<DrainResult?> _drain() async {
     try {
-      return await DeviceDataSync(widget.api).drainCommands();
+      return await DeviceDataSync(widget.api, requestCall: _requestCall)
+          .drainCommands();
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Open the live call for a queued voice command. Returns false,
+  /// so the command is acked as failed, when a call is already open
+  /// or the navigation fails. The push is never awaited: opening the
+  /// screen must not hold up the rest of the queue.
+  Future<bool> _requestCall(String reason) async {
+    // shortcut: only counts calls opened here, which is all the drain
+    // can see; it runs while this screen is on top
+    if (!mounted || _callOpen) return false;
+    try {
+      _callOpen = true;
+      Navigator.of(context)
+          .push(MaterialPageRoute(
+            builder: (_) => VoiceScreen(api: widget.api, reason: reason),
+          ))
+          .whenComplete(() => _callOpen = false);
+      return true;
+    } catch (_) {
+      _callOpen = false;
+      return false;
     }
   }
 

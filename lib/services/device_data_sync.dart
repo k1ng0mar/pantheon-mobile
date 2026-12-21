@@ -66,6 +66,10 @@ class DeviceDataSync {
           String category, String action, Map<String, dynamic> params)
       _write;
 
+  /// Opens the live call for a queued voice command; null when
+  /// nothing on this build can open it, which fails the command.
+  final Future<bool> Function(String reason)? _requestCall;
+
   DeviceDataSync(
     this.api, {
     Future<Map<String, dynamic>?> Function(String category)? reader,
@@ -73,9 +77,11 @@ class DeviceDataSync {
     Future<Map<String, dynamic>> Function(
             String category, String action, Map<String, dynamic> params)?
         writer,
+    Future<bool> Function(String reason)? requestCall,
   })  : _read = reader ?? NativeBridge.instance.readDeviceData,
         _permission = permission ?? _osPermission,
-        _write = writer ?? NativeBridge.instance.writeDeviceData;
+        _write = writer ?? NativeBridge.instance.writeDeviceData,
+        _requestCall = requestCall;
 
   static Future<bool> _osPermission(String category) async {
     // calendarFullAccess covers the write side too: on Android the
@@ -139,7 +145,18 @@ class DeviceDataSync {
       String? error;
       try {
         final category = c['category']?.toString() ?? '';
-        if (!await _permission(category)) {
+        if (category == 'voice') {
+          // No native write and no OS permission check here: the mic
+          // permission is asked by VoiceScreen itself.
+          final handler = _requestCall;
+          if (c['action']?.toString() != 'request_call') {
+            error = 'unknown voice action';
+          } else if (handler == null) {
+            error = 'no call handler';
+          } else if (!await handler(params['reason']?.toString() ?? '')) {
+            error = 'call did not open';
+          }
+        } else if (!await _permission(category)) {
           error = 'permission_denied';
         } else {
           final res = await _write(

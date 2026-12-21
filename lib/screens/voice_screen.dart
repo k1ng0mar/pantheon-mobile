@@ -26,9 +26,13 @@ import '../widgets/forms.dart';
 /// Approvals stay text-only: an `approval_needed` event renders as a
 /// card and is never auto-approved — the user decides from Approvals.
 class VoiceScreen extends StatefulWidget {
-  const VoiceScreen({super.key, required this.api});
+  const VoiceScreen({super.key, required this.api, this.reason});
 
   final PantheonApi api;
+
+  /// Why the agent called, from a queued voice command. Shown as the
+  /// first transcript line.
+  final String? reason;
 
   @override
   State<VoiceScreen> createState() => _VoiceScreenState();
@@ -99,6 +103,13 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
         setState(() => _agentName = name);
       }
     }).catchError((_) {});
+    final reason = widget.reason;
+    if (reason != null && reason.isNotEmpty) {
+      // The transcript already prefixes every system line with the agent
+      // name (see the message builder), so this must not repeat it, and
+      // must not hardcode a name the config can change.
+      _addSystem("why I'm calling: $reason");
+    }
     _boot();
   }
 
