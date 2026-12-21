@@ -2299,14 +2299,13 @@ class PantheonApi {
   /// `GET /api/device-commands`: what the agent queued for this phone
   /// to apply. `commands` (oldest first) must be executed and acked,
   /// `failed` is informational and must never be executed or re-acked.
-  Future<Map<String, dynamic>> deviceCommands() =>
-      _get('/api/device-commands');
+  Future<Map<String, dynamic>> deviceCommands() => _get('/api/device-commands');
 
   /// `POST /api/device-commands/<id>/ack`: report one attempted
   /// command. `ok` false carries the reason; ack each command once.
-  Future<void> ackDeviceCommand(String id, bool ok, {String? error}) =>
-      _post('/api/device-commands/${Uri.encodeComponent(id)}/ack',
-          {'ok': ok, if (error != null) 'error': error});
+  Future<void> ackDeviceCommand(String id, bool ok, {String? error}) => _post(
+      '/api/device-commands/${Uri.encodeComponent(id)}/ack',
+      {'ok': ok, if (error != null) 'error': error});
 
   Future<DeviceSharing> deviceSharing() async =>
       DeviceSharing.fromJson(await _get('/api/device-sharing'));

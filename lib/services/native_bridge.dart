@@ -134,8 +134,7 @@ class NativeBridge {
   Future<Map<String, dynamic>> writeDeviceData(
       String category, String action, Map<String, dynamic> params) async {
     try {
-      final raw = await _channel.invokeMethod<dynamic>(
-          'writeDeviceData',
+      final raw = await _channel.invokeMethod<dynamic>('writeDeviceData',
           {'category': category, 'action': action, 'params': params});
       if (raw is Map) return raw.cast<String, dynamic>();
       return {'ok': false, 'error': 'no reply from native'};

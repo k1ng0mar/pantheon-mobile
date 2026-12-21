@@ -185,8 +185,7 @@ void main() {
   });
 
   group('drainCommands', () {
-    test('runs pending commands in order and acks each exactly once',
-        () async {
+    test('runs pending commands in order and acks each exactly once', () async {
       final api = _QueueApi({
         'commands': [
           _command('dc-1', title: 'A'),

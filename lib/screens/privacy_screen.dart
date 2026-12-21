@@ -103,7 +103,8 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
       if (mounted) {
         setState(() => _syncResults = [
               ...results,
-              if (drained != null && (drained.applied > 0 || drained.failed > 0))
+              if (drained != null &&
+                  (drained.applied > 0 || drained.failed > 0))
                 DeviceSyncResult(
                   'calendar',
                   drained.failed > 0 ? 'failed' : 'sent',

@@ -63,8 +63,7 @@ class DeviceDataSync {
   final Future<Map<String, dynamic>?> Function(String category) _read;
   final Future<bool> Function(String category) _permission;
   final Future<Map<String, dynamic>> Function(
-          String category, String action, Map<String, dynamic> params)
-      _write;
+      String category, String action, Map<String, dynamic> params) _write;
 
   /// Opens the live call for a queued voice command; null when
   /// nothing on this build can open it, which fails the command.
@@ -119,8 +118,7 @@ class DeviceDataSync {
   Future<DrainResult> drainCommands() async {
     final list = await api.deviceCommands();
     final prefs = await SharedPreferences.getInstance();
-    final appliedIds =
-        (prefs.getStringList(_appliedKey) ?? <String>[]).toSet();
+    final appliedIds = (prefs.getStringList(_appliedKey) ?? <String>[]).toSet();
     var applied = 0;
     var failed = 0;
     var skipped = 0;
@@ -159,8 +157,8 @@ class DeviceDataSync {
         } else if (!await _permission(category)) {
           error = 'permission_denied';
         } else {
-          final res = await _write(
-              category, c['action']?.toString() ?? '', params);
+          final res =
+              await _write(category, c['action']?.toString() ?? '', params);
           if (res['ok'] != true) {
             error = res['error']?.toString() ?? 'write failed';
           }

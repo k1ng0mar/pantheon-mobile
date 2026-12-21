@@ -581,8 +581,7 @@ void main() {
   });
 
   group('suggestions', () {
-    testWidgets('a tap fills the composer instead of sending',
-        (tester) async {
+    testWidgets('a tap fills the composer instead of sending', (tester) async {
       String? picked;
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -634,8 +633,7 @@ void main() {
       expect(c.onChange!.kind.isRemote, isTrue);
     });
 
-    testWidgets('a tick submits the item id and its new state',
-        (tester) async {
+    testWidgets('a tick submits the item id and its new state', (tester) async {
       UiActionSubmission? sent;
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -699,13 +697,8 @@ void main() {
       });
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
-          body:
-              UiNodeView(
-                  node: node,
-                  uiId: 'x',
-                  revision: 1,
-                  onAction: _never,
-                  api: _api),
+          body: UiNodeView(
+              node: node, uiId: 'x', revision: 1, onAction: _never, api: _api),
         ),
       ));
       expect(find.text('a'), findsOneWidget);
@@ -717,4 +710,5 @@ void main() {
 Future<UiSubmitResult> _never(UiActionSubmission s) async =>
     UiSubmitResult.error('no', null);
 
-PantheonApi get _api => PantheonApi(baseUrl: 'http://127.0.0.1:7171', token: 'test');
+PantheonApi get _api =>
+    PantheonApi(baseUrl: 'http://127.0.0.1:7171', token: 'test');

@@ -161,8 +161,7 @@ class NotificationService {
     try {
       final settings = await SettingsStore().load();
       if (!settings.isComplete) return;
-      final api =
-          PantheonApi(baseUrl: settings.baseUrl, token: settings.token);
+      final api = PantheonApi(baseUrl: settings.baseUrl, token: settings.token);
       await api.decideApproval(decision.approvalId, decision.grant);
       if (response.id != null) {
         await instance._plugin.cancel(response.id!);
