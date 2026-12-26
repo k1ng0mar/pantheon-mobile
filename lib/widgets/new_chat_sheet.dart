@@ -39,8 +39,8 @@ Route<T> buildDetailRoute<T>(Widget page) {
 /// state the chat screens feed from the config's active agent), so the
 /// prompt never hardcodes a product or agent name.
 Future<void> showNewChatSheet(BuildContext context, PantheonApi api,
-    {required String agentName}) async {
-  final messageCtrl = TextEditingController();
+    {required String agentName, String? initialMessage}) async {
+  final messageCtrl = TextEditingController(text: initialMessage ?? '');
   final titleCtrl = TextEditingController();
   var busy = false;
   // Agent profiles from config; selector shows only when more than

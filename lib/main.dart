@@ -35,6 +35,7 @@ import 'screens/plugins_screen.dart';
 import 'screens/privacy_screen.dart';
 import 'screens/profiles_screen.dart';
 import 'screens/sessions_screen.dart';
+import 'screens/session_detail_screen.dart';
 import 'screens/schedule_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/share_inbox_screen.dart';
@@ -357,6 +358,13 @@ class _MainShellState extends State<MainShell> {
   bool _jobsSeeded = false;
   int? _seenNightlyRunMs;
 
+  /// Runs that reached `finished`, tracked by id rather than timestamp: a
+  /// run's createdMs never moves, so the advance pattern the scheduled
+  /// jobs use would never fire here. Set-difference against the feed is
+  /// what actually detects a transition.
+  final Set<String> _finishedIds = {};
+  bool _finishedSeeded = false;
+
   @override
   void initState() {
     super.initState();
@@ -521,6 +529,57 @@ class _MainShellState extends State<MainShell> {
               : nightly.lastSummary,
         ));
       }
+    } catch (_) {}
+    // A run that reached `finished` deserves the same treatment as a parked
+    // approval: an in-app banner plus a local notification, so it lands
+    // whether or not any particular screen is open.
+    try {
+      final feed = await _api.activity();
+      if (!mounted) return;
+      final now = feed.finished.map((r) => r.id).toSet();
+      if (_finishedSeeded) {
+        for (final run in feed.finished) {
+          if (_finishedIds.contains(run.id)) continue;
+          _finishedIds.add(run.id);
+          final lower = run.status.toLowerCase();
+          final failed = lower.contains('fail');
+          final canceled = !failed && lower.contains('cancel');
+          final label = failed
+              ? 'Run failed'
+              : canceled
+                  ? 'Run canceled'
+                  : 'Run finished';
+          final event = failed
+              ? NotificationService.eventRunFailed
+              : NotificationService.eventRunCompleted;
+          unawaited(NotificationService.instance.notify(
+            event: event,
+            sessionId: run.id,
+            title: label,
+            body: run.displayTitle,
+          ));
+          InAppBanner.show(
+            event: event,
+            title: label,
+            body: run.displayTitle,
+            sessionId: run.id,
+            onTap: () {
+              InAppBanner.dismiss();
+              Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => SessionDetailScreen(
+                  api: _api,
+                  runId: run.id,
+                  pendingApprovals: _pendingApprovals,
+                ),
+              ));
+            },
+          );
+        }
+      }
+      _finishedSeeded = true;
+      // Keep the set bounded: forget anything the feed no longer reports,
+      // so a long-lived session does not accumulate every run it ever saw.
+      _finishedIds.removeWhere((id) => !now.contains(id));
     } catch (_) {}
   }
 

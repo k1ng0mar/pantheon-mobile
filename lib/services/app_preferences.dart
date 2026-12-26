@@ -193,6 +193,18 @@ class AppPreferences {
   Future<void> setTaskSeenMs(String runId, int ms) async =>
       (await SharedPreferences.getInstance()).setInt('$_kTaskSeen.$runId', ms);
 
+  // Notification seen-state: the newest notification timestamp the user has
+  // acknowledged. The bell badge counts needs-you entries newer than this, so
+  // it survives a restart - unlike an in-memory seen set, which would clear
+  // the badge on every launch and read as broken.
+  static const _kNotificationSeen = 'notification.seen_ms';
+
+  Future<int> notificationSeenMs() async =>
+      (await SharedPreferences.getInstance()).getInt(_kNotificationSeen) ?? 0;
+
+  Future<void> setNotificationSeenMs(int ms) async =>
+      (await SharedPreferences.getInstance()).setInt(_kNotificationSeen, ms);
+
   // Appearance setters (all bump the root rebuild tick).
 
   Future<void> setThemeMode(ThemeMode mode) async {

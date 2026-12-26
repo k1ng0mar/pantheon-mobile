@@ -41,8 +41,14 @@ class InAppBanner {
   static final ValueNotifier<InAppNotice?> current = ValueNotifier(null);
   static Timer? _timer;
 
-  /// Show an approval banner for a newly parked approval.
-  static void showApproval({
+  /// Show a banner for [event], gated on that event's own notification
+  /// preference. [showApproval] is the approval-flavoured wrapper.
+  ///
+  /// Delivery respects the stored notification preferences via
+  /// [NotificationService.shouldNotify]: the master switch, the per-event
+  /// toggle, quiet hours, and per-session mute all suppress the banner.
+  static void show({
+    required String event,
     required String title,
     required String body,
     String? sessionId,
@@ -53,7 +59,7 @@ class InAppBanner {
     Duration duration = const Duration(seconds: 6),
   }) {
     if (!NotificationService.instance.shouldNotify(
-      event: NotificationService.eventApprovalParked,
+      event: event,
       sessionId: sessionId,
     )) {
       return;
@@ -74,6 +80,30 @@ class InAppBanner {
         ? const Duration(seconds: 12)
         : duration;
     _timer = Timer(effective, () => current.value = null);
+  }
+
+  /// Show an approval banner for a newly parked approval.
+  static void showApproval({
+    required String title,
+    required String body,
+    String? sessionId,
+    VoidCallback? onTap,
+    VoidCallback? onApprove,
+    VoidCallback? onDeny,
+    VoidCallback? onOpen,
+    Duration duration = const Duration(seconds: 6),
+  }) {
+    show(
+      event: NotificationService.eventApprovalParked,
+      title: title,
+      body: body,
+      sessionId: sessionId,
+      onTap: onTap,
+      onApprove: onApprove,
+      onDeny: onDeny,
+      onOpen: onOpen,
+      duration: duration,
+    );
   }
 
   static void dismiss() {

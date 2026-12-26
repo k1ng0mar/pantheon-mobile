@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
+import '../services/app_preferences.dart';
 import '../services/pantheon_api.dart';
 import '../services/profile_scope.dart';
 import '../widgets/profile_scope_title.dart';
 import '../theme.dart';
+import '../widgets/attention_slot.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/new_chat_sheet.dart';
 import '../widgets/states.dart';
@@ -19,6 +21,7 @@ import 'library_screen.dart';
 import 'approvals_screen.dart';
 import 'experts_screen.dart';
 import 'nightly_screen.dart';
+import 'notifications_screen.dart';
 import 'profiles_screen.dart';
 import 'schedule_screen.dart';
 import 'session_detail_screen.dart';
@@ -60,6 +63,12 @@ class _HomeData {
 class _HomeScreenState extends State<HomeScreen> {
   Future<_HomeData>? _future;
 
+  /// Bell badge: needs-you entries newer than the persisted seen mark.
+  /// Its own notifier because the AppBar sits outside the FutureBuilder,
+  /// so a plain field would not rebuild it when the feed lands.
+  final ValueNotifier<int> _unread = ValueNotifier(0);
+  List<ActivityRun> _needsYou = const [];
+
   @override
   void initState() {
     super.initState();
@@ -74,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     ProfileScope.instance.scope.removeListener(_load);
     widget.pendingApprovals.removeListener(_onPendingChanged);
+    _unread.dispose();
     super.dispose();
   }
 
@@ -113,10 +123,66 @@ class _HomeScreenState extends State<HomeScreen> {
         );
         final recent = await widget.api
             .runs(limit: 6, agent: ProfileScope.instance.scope.value);
+        _needsYou = feed.needsYou;
+        final seen = await AppPreferences.instance.notificationSeenMs();
+        _unread.value =
+            feed.needsYou.where((r) => r.createdMs > seen).length;
         return _HomeData(overview, feed, nightly, recent);
       }();
     });
   }
+
+  /// Opening the list is acknowledging it: mark everything currently
+  /// needing attention as seen, then clear the badge before navigating so
+  /// it never lags a frame behind the screen the user just opened.
+  Future<void> _openNotifications() async {
+    var newest = 0;
+    for (final r in _needsYou) {
+      if (r.createdMs > newest) newest = r.createdMs;
+    }
+    if (newest > 0) {
+      await AppPreferences.instance.setNotificationSeenMs(newest);
+    }
+    _unread.value = 0;
+    if (!mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => NotificationsScreen(api: widget.api)));
+  }
+
+  Widget _bell(int unread) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          IconButton(
+            icon: Icon(Icons.notifications_none_rounded,
+                color: P.inkSecondary, weight: 1.6),
+            tooltip: 'Notifications',
+            onPressed: _openNotifications,
+          ),
+          if (unread > 0)
+            Positioned(
+              right: 8,
+              top: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: P.accent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                constraints:
+                    const BoxConstraints(minWidth: 16, minHeight: 16),
+                alignment: Alignment.center,
+                child: Text(
+                  unread > 99 ? '99+' : '$unread',
+                  style: PT.small.copyWith(
+                      color: Colors.white,
+                      fontSize: 10,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+        ],
+      );
 
   void _openSearch() {
     Navigator.of(context).push(MaterialPageRoute(
@@ -159,12 +225,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openRun(String id) {
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => SessionDetailScreen(
-          api: widget.api,
-          runId: id,
-          pendingApprovals: widget.pendingApprovals),
+        builder: (_) => SessionDetailScreen(
+            api: widget.api,
+            runId: id,
+            pendingApprovals: widget.pendingApprovals),
     ));
   }
+
+  /// A deck prompt is a head start, not a new decision: it opens the same
+  /// new-chat sheet the quiet home uses, already carrying the prompt.
+  void _startSuggestion(String prompt) => showNewChatSheet(context, widget.api,
+      agentName: 'Pantheon', initialMessage: prompt);
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +243,10 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: ProfileScopeTitle(api: widget.api),
         actions: [
+          ValueListenableBuilder<int>(
+            valueListenable: _unread,
+            builder: (context, unread, _) => _bell(unread),
+          ),
           IconButton(
             icon: Icon(Icons.refresh_rounded, color: P.inkSecondary),
             onPressed: _load,
@@ -253,6 +328,28 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                AttentionSlot(
+                  approvals: widget.pendingApprovals.value,
+                  recent: recentNeeds,
+                  stale: staleNeeds.length,
+                  onOpenApprovals: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ApprovalsScreen(
+                          api: widget.api,
+                          pendingApprovals: widget.pendingApprovals),
+                    ),
+                  ),
+                  onOpenActivity: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ActivityScreen(
+                          api: widget.api,
+                          pendingApprovals: widget.pendingApprovals),
+                    ),
+                  ),
+                  onOpenRun: _openRun,
+                  onStartSuggestion: _startSuggestion,
+                ),
+                const SizedBox(height: 12),
                 _handledCard(data),
                 const SizedBox(height: 12),
                 PCard(
@@ -303,92 +400,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => NightlyScreen(api: widget.api))),
                   ),
-                ],
-                if (widget.pendingApprovals.value > 0 ||
-                    feed.needsYou.isNotEmpty) ...[
-                  _sectionHeader(
-                      'Needs you, ${widget.pendingApprovals.value + recentNeeds.length}'),
-                  if (widget.pendingApprovals.value > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: PCard(
-                        borderColor: P.accent,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ApprovalsScreen(
-                                api: widget.api,
-                                pendingApprovals: widget.pendingApprovals),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    widget.pendingApprovals.value == 1
-                                        ? '1 approval waiting'
-                                        : '${widget.pendingApprovals.value} approvals waiting',
-                                    style: PT.rowTitle,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text('Approve, deny, or open the context.',
-                                      style: PT.small),
-                                ],
-                              ),
-                            ),
-                            Icon(Icons.chevron_right_rounded,
-                                color: P.inkFaint),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (recentNeeds.isNotEmpty)
-                    PRowCard(rows: [
-                      for (final r in recentNeeds.take(5))
-                        PRow(
-                          title: r.displayTitle,
-                          subtitle: runStatusLabel(r.status),
-                          supporting: timeAgo(r.createdMs),
-                          dotColor: runStatusColor(r.status),
-                          onTap: () => _openRun(r.id),
-                        ),
-                    ]),
-                  if (staleNeeds.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: PCard(
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ActivityScreen(
-                                api: widget.api,
-                                pendingApprovals: widget.pendingApprovals),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${staleNeeds.length} older '
-                                    '${staleNeeds.length == 1 ? 'failure' : 'failures'}',
-                                    style: PT.rowTitle,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text('Over a week old, grouped in Activity.',
-                                      style: PT.small),
-                                ],
-                              ),
-                            ),
-                            Icon(Icons.chevron_right_rounded,
-                                color: P.inkFaint),
-                          ],
-                        ),
-                      ),
-                    ),
                 ],
                 if (feed.running.isNotEmpty) ...[
                   _sectionHeader('Now'),
