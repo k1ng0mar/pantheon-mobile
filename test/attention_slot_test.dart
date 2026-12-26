@@ -57,7 +57,8 @@ void main() {
     expect(openedRun, 'run-7');
   });
 
-  testWidgets('more waiting than the card can name gets a count pill, '
+  testWidgets(
+      'more waiting than the card can name gets a count pill, '
       'and the pill is the way to the rest', (tester) async {
     var openedActivity = false;
     var openedApprovals = false;

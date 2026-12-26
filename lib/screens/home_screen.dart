@@ -7,6 +7,7 @@ import '../services/profile_scope.dart';
 import '../widgets/profile_scope_title.dart';
 import '../theme.dart';
 import '../widgets/attention_slot.dart';
+import '../widgets/home_composer.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/new_chat_sheet.dart';
 import '../widgets/states.dart';
@@ -69,6 +70,10 @@ class _HomeScreenState extends State<HomeScreen> {
   final ValueNotifier<int> _unread = ValueNotifier(0);
   List<ActivityRun> _needsYou = const [];
 
+  /// Vertical room the pinned composer needs, so the list scrolls clear
+  /// of it instead of hiding content behind it.
+  static const _composerLift = 68.0;
+
   @override
   void initState() {
     super.initState();
@@ -125,8 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
             .runs(limit: 6, agent: ProfileScope.instance.scope.value);
         _needsYou = feed.needsYou;
         final seen = await AppPreferences.instance.notificationSeenMs();
-        _unread.value =
-            feed.needsYou.where((r) => r.createdMs > seen).length;
+        _unread.value = feed.needsYou.where((r) => r.createdMs > seen).length;
         return _HomeData(overview, feed, nightly, recent);
       }();
     });
@@ -168,8 +172,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: P.accent,
                   borderRadius: BorderRadius.circular(999),
                 ),
-                constraints:
-                    const BoxConstraints(minWidth: 16, minHeight: 16),
+                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
                 alignment: Alignment.center,
                 child: Text(
                   unread > 99 ? '99+' : '$unread',
@@ -225,10 +228,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openRun(String id) {
     Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => SessionDetailScreen(
-            api: widget.api,
-            runId: id,
-            pendingApprovals: widget.pendingApprovals),
+      builder: (_) => SessionDetailScreen(
+          api: widget.api,
+          runId: id,
+          pendingApprovals: widget.pendingApprovals),
     ));
   }
 
@@ -236,6 +239,11 @@ class _HomeScreenState extends State<HomeScreen> {
   /// new-chat sheet the quiet home uses, already carrying the prompt.
   void _startSuggestion(String prompt) => showNewChatSheet(context, widget.api,
       agentName: 'Pantheon', initialMessage: prompt);
+
+  /// The composer's avatar: the full path, where the agent and the run's
+  /// title are chosen before anything starts.
+  void _pickAgent() =>
+      showNewChatSheet(context, widget.api, agentName: 'Pantheon');
 
   @override
   Widget build(BuildContext context) {
@@ -300,141 +308,166 @@ class _HomeScreenState extends State<HomeScreen> {
               child: _quietHome(data),
             );
           }
-          return RefreshIndicator(
-            onRefresh: () async => _load(),
-            color: P.accent,
-            backgroundColor: P.surface,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                  P.pagePadding, 4, P.pagePadding, P.tabBarClearance),
-              children: [
-                GestureDetector(
-                  onTap: _openSearch,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: P.tonal,
-                      borderRadius: BorderRadius.circular(P.fieldRadius),
-                    ),
-                    child: Row(children: [
-                      Icon(Icons.search_rounded,
-                          size: 19, color: P.inkMuted, weight: 1.6),
-                      const SizedBox(width: 10),
-                      Text('Search sessions, commands, memory…',
-                          style: PT.body.copyWith(
-                              color: P.inkMuted, fontSize: 14, height: 1.25)),
-                    ]),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                AttentionSlot(
-                  approvals: widget.pendingApprovals.value,
-                  recent: recentNeeds,
-                  stale: staleNeeds.length,
-                  onOpenApprovals: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ApprovalsScreen(
-                          api: widget.api,
-                          pendingApprovals: widget.pendingApprovals),
-                    ),
-                  ),
-                  onOpenActivity: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ActivityScreen(
-                          api: widget.api,
-                          pendingApprovals: widget.pendingApprovals),
-                    ),
-                  ),
-                  onOpenRun: _openRun,
-                  onStartSuggestion: _startSuggestion,
-                ),
-                const SizedBox(height: 12),
-                _handledCard(data),
-                const SizedBox(height: 12),
-                PCard(
-                  padding: const EdgeInsets.all(P.cardPadding),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => LibraryScreen(api: widget.api))),
-                  child: Row(
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: RefreshIndicator(
+                  onRefresh: () async => _load(),
+                  color: P.accent,
+                  backgroundColor: P.surface,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(P.pagePadding, 4,
+                        P.pagePadding, P.tabBarClearance + _composerLift),
                     children: [
-                      Icon(Icons.local_library_outlined,
-                          color: P.accent, size: 22),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      GestureDetector(
+                        onTap: _openSearch,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            color: P.tonal,
+                            borderRadius: BorderRadius.circular(P.fieldRadius),
+                          ),
+                          child: Row(children: [
+                            Icon(Icons.search_rounded,
+                                size: 19, color: P.inkMuted, weight: 1.6),
+                            const SizedBox(width: 10),
+                            Text('Search sessions, commands, memory…',
+                                style: PT.body.copyWith(
+                                    color: P.inkMuted,
+                                    fontSize: 14,
+                                    height: 1.25)),
+                          ]),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      AttentionSlot(
+                        approvals: widget.pendingApprovals.value,
+                        recent: recentNeeds,
+                        stale: staleNeeds.length,
+                        onOpenApprovals: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ApprovalsScreen(
+                                api: widget.api,
+                                pendingApprovals: widget.pendingApprovals),
+                          ),
+                        ),
+                        onOpenActivity: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ActivityScreen(
+                                api: widget.api,
+                                pendingApprovals: widget.pendingApprovals),
+                          ),
+                        ),
+                        onOpenRun: _openRun,
+                        onStartSuggestion: _startSuggestion,
+                      ),
+                      const SizedBox(height: 12),
+                      _handledCard(data),
+                      const SizedBox(height: 12),
+                      PCard(
+                        padding: const EdgeInsets.all(P.cardPadding),
+                        onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) =>
+                                    LibraryScreen(api: widget.api))),
+                        child: Row(
                           children: [
-                            Text('Library', style: PT.rowTitle),
-                            const SizedBox(height: 2),
-                            Text('Memory, skills, plugins, experts.',
-                                style: PT.small),
+                            Icon(Icons.local_library_outlined,
+                                color: P.accent, size: 22),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Library', style: PT.rowTitle),
+                                  const SizedBox(height: 2),
+                                  Text('Memory, skills, plugins, experts.',
+                                      style: PT.small),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.chevron_right_rounded,
+                                color: P.inkFaint),
                           ],
                         ),
                       ),
-                      Icon(Icons.chevron_right_rounded, color: P.inkFaint),
+                      const SizedBox(height: 12),
+                      PRowCard(rows: [
+                        PRow(
+                          title: 'Agents',
+                          subtitle: 'Profiles, everyone working for you',
+                          dotColor: P.accent,
+                          onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      ProfilesScreen(api: widget.api))),
+                        ),
+                        if (widget.onOpenMore != null)
+                          PRow(
+                            title: 'More',
+                            subtitle: 'Activity, runtime, system, the full hub',
+                            dotColor: P.inkFaint,
+                            onTap: widget.onOpenMore,
+                          ),
+                      ]),
+                      if (NightShiftCard.show(data.nightly)) ...[
+                        const SizedBox(height: 12),
+                        NightShiftCard(
+                          status: data.nightly!,
+                          onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      NightlyScreen(api: widget.api))),
+                        ),
+                      ],
+                      if (feed.running.isNotEmpty) ...[
+                        _sectionHeader('Now'),
+                        PRowCard(rows: [
+                          for (final r in feed.running.take(5))
+                            PRow(
+                              title: r.displayTitle,
+                              subtitle: runStatusLabel(r.status),
+                              supporting: timeAgo(r.createdMs),
+                              dotColor: runStatusColor(r.status),
+                              onTap: () => _openRun(r.id),
+                            ),
+                        ]),
+                      ],
+                      _sectionHeader('Recent sessions'),
+                      if (data.recent.isEmpty)
+                        PCard(
+                            child: Text(
+                                'No sessions yet. Tap Ask and give the agent '
+                                'something small.',
+                                style: PT.small))
+                      else
+                        PRowCard(rows: [
+                          for (final s in data.recent)
+                            PRow(
+                              title: s.displayTitle,
+                              subtitle: (s.lastActivity?.isNotEmpty ?? false)
+                                  ? s.lastActivity!
+                                  : '${s.turns} turns, ${s.toolCalls} tool calls',
+                              dotColor: runStatusColor(s.status),
+                              onTap: () => _openRun(s.id),
+                            ),
+                        ]),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                PRowCard(rows: [
-                  PRow(
-                    title: 'Agents',
-                    subtitle: 'Profiles, everyone working for you',
-                    dotColor: P.accent,
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => ProfilesScreen(api: widget.api))),
-                  ),
-                  if (widget.onOpenMore != null)
-                    PRow(
-                      title: 'More',
-                      subtitle: 'Activity, runtime, system, the full hub',
-                      dotColor: P.inkFaint,
-                      onTap: widget.onOpenMore,
-                    ),
-                ]),
-                if (NightShiftCard.show(data.nightly)) ...[
-                  const SizedBox(height: 12),
-                  NightShiftCard(
-                    status: data.nightly!,
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => NightlyScreen(api: widget.api))),
-                  ),
-                ],
-                if (feed.running.isNotEmpty) ...[
-                  _sectionHeader('Now'),
-                  PRowCard(rows: [
-                    for (final r in feed.running.take(5))
-                      PRow(
-                        title: r.displayTitle,
-                        subtitle: runStatusLabel(r.status),
-                        supporting: timeAgo(r.createdMs),
-                        dotColor: runStatusColor(r.status),
-                        onTap: () => _openRun(r.id),
-                      ),
-                  ]),
-                ],
-                _sectionHeader('Recent sessions'),
-                if (data.recent.isEmpty)
-                  PCard(
-                      child: Text(
-                          'No sessions yet. Tap Ask and give the agent '
-                          'something small.',
-                          style: PT.small))
-                else
-                  PRowCard(rows: [
-                    for (final s in data.recent)
-                      PRow(
-                        title: s.displayTitle,
-                        subtitle: (s.lastActivity?.isNotEmpty ?? false)
-                            ? s.lastActivity!
-                            : '${s.turns} turns, ${s.toolCalls} tool calls',
-                        dotColor: runStatusColor(s.status),
-                        onTap: () => _openRun(s.id),
-                      ),
-                  ]),
-              ],
-            ),
+              ),
+              Positioned(
+                left: P.pagePadding,
+                right: P.pagePadding,
+                bottom: 12,
+                child: HomeComposer(
+                  api: widget.api,
+                  onPickAgent: _pickAgent,
+                  onSent: _load,
+                ),
+              ),
+            ],
           );
         },
       ),
@@ -456,68 +489,85 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _quietHome(_HomeData data) {
     void newChat() =>
         showNewChatSheet(context, widget.api, agentName: 'Pantheon');
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(
-          P.pagePadding, 8, P.pagePadding, P.tabBarClearance),
+    return Stack(
       children: [
-        const SizedBox(height: 40),
-        const Center(child: TempleAppIcon(size: 64)),
-        const SizedBox(height: 22),
-        Text('Connected. Quiet in here.',
-            style: PT.screenTitle, textAlign: TextAlign.center),
-        const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            'Your server is up and no agent is working yet. Start a '
-            'chat, or hand a preset team its first job.',
-            style: PT.sub.copyWith(height: 1.55),
-            textAlign: TextAlign.center,
+        Positioned.fill(
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(P.pagePadding, 8, P.pagePadding,
+                P.tabBarClearance + _composerLift),
+            children: [
+              const SizedBox(height: 40),
+              const Center(child: TempleAppIcon(size: 64)),
+              const SizedBox(height: 22),
+              Text('Connected. Quiet in here.',
+                  style: PT.screenTitle, textAlign: TextAlign.center),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  'Your server is up and no agent is working yet. Start a '
+                  'chat, or hand a preset team its first job.',
+                  style: PT.sub.copyWith(height: 1.55),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              const SizedBox(height: 34),
+              PRowCard(rows: [
+                PRow(
+                  title: 'Chat with your agent',
+                  subtitle: 'Ask anything, it remembers',
+                  onTap: newChat,
+                ),
+                PRow(
+                  title: 'Try a team',
+                  subtitle: 'Preset teams of agents, ready to run',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => ExpertsScreen(api: widget.api))),
+                ),
+                PRow(
+                  title: 'Schedule a job',
+                  subtitle: 'A morning brief is a good first one',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => ScheduleScreen(api: widget.api))),
+                ),
+                if (widget.onOpenMore != null)
+                  PRow(
+                    title: 'More',
+                    subtitle: 'Activity, runtime, system, the full hub',
+                    onTap: widget.onOpenMore,
+                  ),
+              ]),
+              const SizedBox(height: 20),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: newChat,
+                  borderRadius: BorderRadius.circular(P.buttonRadius),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: P.accentFill,
+                      borderRadius: BorderRadius.circular(P.buttonRadius),
+                    ),
+                    child: Text('Start your first chat',
+                        style: PT.label
+                            .copyWith(color: Colors.white, fontSize: 15)),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 34),
-        PRowCard(rows: [
-          PRow(
-            title: 'Chat with your agent',
-            subtitle: 'Ask anything, it remembers',
-            onTap: newChat,
-          ),
-          PRow(
-            title: 'Try a team',
-            subtitle: 'Preset teams of agents, ready to run',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => ExpertsScreen(api: widget.api))),
-          ),
-          PRow(
-            title: 'Schedule a job',
-            subtitle: 'A morning brief is a good first one',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => ScheduleScreen(api: widget.api))),
-          ),
-          if (widget.onOpenMore != null)
-            PRow(
-              title: 'More',
-              subtitle: 'Activity, runtime, system, the full hub',
-              onTap: widget.onOpenMore,
-            ),
-        ]),
-        const SizedBox(height: 20),
-        Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: newChat,
-            borderRadius: BorderRadius.circular(P.buttonRadius),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: P.accentFill,
-                borderRadius: BorderRadius.circular(P.buttonRadius),
-              ),
-              child: Text('Start your first chat',
-                  style: PT.label.copyWith(color: Colors.white, fontSize: 15)),
-            ),
+        Positioned(
+          left: P.pagePadding,
+          right: P.pagePadding,
+          bottom: 12,
+          child: HomeComposer(
+            api: widget.api,
+            onPickAgent: _pickAgent,
+            onSent: _load,
           ),
         ),
       ],

@@ -65,7 +65,9 @@ class AttentionSlot extends StatelessWidget {
 
     if (approvals > 0) {
       icon = Icons.how_to_reg_outlined;
-      title = approvals == 1 ? '1 approval waiting' : '$approvals approvals waiting';
+      title = approvals == 1
+          ? '1 approval waiting'
+          : '$approvals approvals waiting';
       subtitle = 'Approve, deny, or open the context.';
       onTap = onOpenApprovals;
       urgent = true;
@@ -109,9 +111,15 @@ class AttentionSlot extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: PT.rowTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(title,
+                    style: PT.rowTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
-                Text(subtitle, style: PT.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(subtitle,
+                    style: PT.small,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
@@ -151,8 +159,16 @@ class AttentionSlot extends StatelessWidget {
 /// composer for attention and move tap targets out from under a thumb, so
 /// the rows settle and become ordinary horizontal scrollers.
 class _SuggestionDeck extends StatelessWidget {
-  static const _rowOne = ['Research a topic', 'Analyze files', 'Compare options'];
-  static const _rowTwo = ['Write content', 'Plan a project', 'Summarize this repo'];
+  static const _rowOne = [
+    'Research a topic',
+    'Analyze files',
+    'Compare options'
+  ];
+  static const _rowTwo = [
+    'Write content',
+    'Plan a project',
+    'Summarize this repo'
+  ];
 
   final ValueChanged<String> onStart;
   const _SuggestionDeck({required this.onStart});
@@ -214,7 +230,8 @@ class _PromptChip extends StatelessWidget {
           color: P.tonal,
           borderRadius: BorderRadius.circular(P.fieldRadius),
         ),
-        child: Text(label, style: PT.label.copyWith(fontWeight: FontWeight.w600)),
+        child:
+            Text(label, style: PT.label.copyWith(fontWeight: FontWeight.w600)),
       ),
     );
   }

@@ -50,7 +50,6 @@ import 'services/notification_service.dart';
 import 'services/pantheon_api.dart';
 import 'services/settings_store.dart';
 import 'widgets/in_app_banner.dart';
-import 'widgets/new_chat_sheet.dart';
 import 'widgets/temple_mark.dart';
 import 'theme.dart';
 
@@ -614,8 +613,8 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    // Tabs: Today, Chats, Tasks, Settings, plus the separate Ask
-    // circle. Agents (profiles) stay reachable from Today and More.
+    // Tabs: Today, Chats, Tasks, Settings. Agents (profiles) stay
+    // reachable from Today and More.
     final pages = [
       HomeScreen(
         api: _api,
@@ -628,9 +627,6 @@ class _MainShellState extends State<MainShell> {
         pendingApprovals: _pendingApprovals,
         onOpenSettings: _openSettings,
       ),
-      // Ask is an action, not a page: the centre tab opens the new
-      // chat sheet and never becomes the selected tab.
-      const SizedBox.shrink(),
       ScheduleScreen(api: _api),
       SettingsScreen(
         api: _api,
@@ -655,24 +651,17 @@ class _MainShellState extends State<MainShell> {
       bottomNavigationBar: _NyxTabBar(
         index: _tab,
         pendingApprovals: _pendingApprovals,
-        onTap: (i) {
-          if (i == 2) {
-            showNewChatSheet(context, _api, agentName: 'Pantheon');
-            return;
-          }
-          setState(() => _tab = i);
-        },
+        onTap: (i) => setState(() => _tab = i),
       ),
     );
   }
 }
 
-/// Floating light pill bar with a separate purple circular Ask
-/// button beside it, per Umar's nav reference: the pill holds
+/// Floating light pill bar, per Umar's nav reference: the pill holds
 /// Today, Chats, Tasks, Settings; the active tab is a black pill
 /// with icon and label, inactive tabs are grey icon over label.
-/// Ask sits outside the pill in its own reserved space, so it can
-/// never cover a tab. The badge means approvals waiting and sits
+/// Starting a chat is the Home composer's job now, so the bar carries
+/// destinations only. The badge means approvals waiting and sits
 /// on Today, where the needs-you queue lives.
 class _NyxTabBar extends StatelessWidget {
   final int index;
@@ -694,8 +683,8 @@ class _NyxTabBar extends StatelessWidget {
         _TabDef(Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded,
             'Chats')
       ),
-      (3, _TabDef(Icons.schedule_outlined, Icons.schedule_rounded, 'Tasks')),
-      (4, _TabDef(Icons.settings_outlined, Icons.settings_rounded, 'Settings')),
+      (2, _TabDef(Icons.schedule_outlined, Icons.schedule_rounded, 'Tasks')),
+      (3, _TabDef(Icons.settings_outlined, Icons.settings_rounded, 'Settings')),
     ];
     return SafeArea(
       top: false,
@@ -741,47 +730,7 @@ class _NyxTabBar extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            _askButton(),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _askButton() {
-    return Semantics(
-      button: true,
-      label: 'Ask, new chat',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => onTap(2),
-        child: Container(
-          width: 60,
-          height: 60,
-          decoration: BoxDecoration(
-            color: P.accentFill,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: P.accentFill.withValues(alpha: 0.32),
-                blurRadius: 28,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.add_rounded, size: 22, color: Colors.white),
-              Text('Ask',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      height: 1.1)),
-            ],
-          ),
         ),
       ),
     );
