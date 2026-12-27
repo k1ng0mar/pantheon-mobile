@@ -34,7 +34,6 @@ import 'screens/oauth_screen.dart';
 import 'screens/plugins_screen.dart';
 import 'screens/privacy_screen.dart';
 import 'screens/profiles_screen.dart';
-import 'screens/sessions_screen.dart';
 import 'screens/session_detail_screen.dart';
 import 'screens/schedule_screen.dart';
 import 'screens/settings_screen.dart';
@@ -613,8 +612,8 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    // Tabs: Today, Chats, Tasks, Settings. Agents (profiles) stay
-    // reachable from Today and More.
+    // Tabs: Home, Tasks, Agents, Settings (the mockup's bar). Chats
+    // lives behind Home's top left button.
     final pages = [
       HomeScreen(
         api: _api,
@@ -622,12 +621,8 @@ class _MainShellState extends State<MainShell> {
         onOpenMore: _openMore,
         onOpenSettings: _openSettings,
       ),
-      SessionsScreen(
-        api: _api,
-        pendingApprovals: _pendingApprovals,
-        onOpenSettings: _openSettings,
-      ),
       ScheduleScreen(api: _api),
+      ProfilesScreen(api: _api),
       SettingsScreen(
         api: _api,
         settings: widget.settings,
@@ -657,12 +652,11 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-/// Floating light pill bar, per Umar's nav reference: the pill holds
-/// Today, Chats, Tasks, Settings; the active tab is a black pill
-/// with icon and label, inactive tabs are grey icon over label.
-/// Starting a chat is the Home composer's job now, so the bar carries
-/// destinations only. The badge means approvals waiting and sits
-/// on Today, where the needs-you queue lives.
+/// Bottom bar per the home mockup: a full width purple bar, white icons
+/// and labels, and a small white dot under the active tab.
+/// Home, Tasks, Agents, Settings. Chats sits behind Home's top left
+/// button, so the bar carries destinations only. The badge means
+/// approvals waiting and sits on Home, where the needs-you queue lives.
 class _NyxTabBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -677,60 +671,25 @@ class _NyxTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const tabs = [
-      (0, _TabDef(Icons.home_outlined, Icons.home_rounded, 'Today')),
+      (0, _TabDef(Icons.home_outlined, Icons.home_rounded, 'Home')),
       (
         1,
-        _TabDef(Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded,
-            'Chats')
+        _TabDef(Icons.check_circle_outline, Icons.check_circle_rounded, 'Tasks')
       ),
-      (2, _TabDef(Icons.schedule_outlined, Icons.schedule_rounded, 'Tasks')),
+      (2, _TabDef(Icons.hub_outlined, Icons.hub_rounded, 'Agents')),
       (3, _TabDef(Icons.settings_outlined, Icons.settings_rounded, 'Settings')),
     ];
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Container(
-                height: 66,
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: P.tabBar,
-                  borderRadius: BorderRadius.circular(P.tabBarRadius),
-                  border: Border.all(color: P.border),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black
-                          .withValues(alpha: P.isDark ? 0.45 : 0.10),
-                      blurRadius: 32,
-                      offset: const Offset(0, 12),
-                    ),
-                  ],
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    const inactiveWidth = 48.0;
-                    final activeWidth =
-                        constraints.maxWidth - inactiveWidth * 3;
-                    return Row(
-                      children: [
-                        for (final (i, def) in tabs)
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOutCubic,
-                            width: i == index ? activeWidth : inactiveWidth,
-                            child: _tabButton(def, i),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
+    return Container(
+      color: P.accentFill,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 62,
+          child: Row(
+            children: [
+              for (final (i, def) in tabs) Expanded(child: _tabButton(def, i)),
+            ],
+          ),
         ),
       ),
     );
@@ -738,6 +697,7 @@ class _NyxTabBar extends StatelessWidget {
 
   Widget _tabButton(_TabDef def, int i) {
     final active = i == index;
+    final tint = active ? Colors.white : Colors.white.withValues(alpha: 0.8);
     return Semantics(
       button: true,
       selected: active,
@@ -745,88 +705,64 @@ class _NyxTabBar extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onTap(i),
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              height: active ? 44 : 52,
-              padding: EdgeInsets.symmetric(horizontal: active ? 10 : 1),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: active ? P.handled : Colors.transparent,
-              ),
-              child: active
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(def.activeIcon,
-                            size: 19, weight: 1.8, color: P.onHandled),
-                        const SizedBox(width: 7),
-                        Flexible(
-                          child: Text(
-                            def.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: PT.bodyFamily,
-                              color: P.onHandled,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(active ? def.activeIcon : def.icon,
+                    size: 22, color: tint, weight: 1.6),
+                if (i == 0)
+                  Positioned(
+                    top: -5,
+                    right: -12,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: pendingApprovals,
+                      builder: (_, pending, __) => pending == 0
+                          ? const SizedBox.shrink()
+                          : Container(
+                              constraints: const BoxConstraints(
+                                  minWidth: 16, minHeight: 16),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              alignment: Alignment.center,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text('$pending',
+                                  style: const TextStyle(
+                                      color: P.accentFill,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800)),
                             ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(def.icon,
-                            size: 22, weight: 1.6, color: P.inkMuted),
-                        const SizedBox(height: 2),
-                        Text(
-                          def.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: PT.bodyFamily,
-                            color: P.inkMuted,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            height: 1.1,
-                          ),
-                        ),
-                      ],
                     ),
+                  ),
+              ],
             ),
-            if (i == 0)
-              Positioned(
-                top: -2,
-                right: active ? 12 : 2,
-                child: ValueListenableBuilder<int>(
-                  valueListenable: pendingApprovals,
-                  builder: (_, pending, __) => pending == 0
-                      ? const SizedBox.shrink()
-                      : Container(
-                          constraints:
-                              const BoxConstraints(minWidth: 18, minHeight: 18),
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: P.accentFill,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text('$pending',
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800)),
-                        ),
-                ),
+            const SizedBox(height: 3),
+            Text(
+              def.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: PT.bodyFamily,
+                color: tint,
+                fontSize: 11,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                height: 1.1,
               ),
+            ),
+            const SizedBox(height: 3),
+            Container(
+              width: 4,
+              height: 4,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: active ? Colors.white : Colors.transparent,
+              ),
+            ),
           ],
         ),
       ),

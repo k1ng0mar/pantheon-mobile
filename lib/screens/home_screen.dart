@@ -14,6 +14,7 @@ import 'activity_screen.dart';
 import 'approvals_screen.dart';
 import 'notifications_screen.dart';
 import 'session_detail_screen.dart';
+import 'sessions_screen.dart';
 import 'voice_screen.dart';
 
 /// Home is the state of the work, not a dashboard: what was handled,
@@ -204,6 +205,13 @@ class _HomeScreenState extends State<HomeScreen> {
     return 'Night';
   }
 
+  void _openSessions() => Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => SessionsScreen(
+            api: widget.api,
+            pendingApprovals: widget.pendingApprovals,
+            onOpenSettings: widget.onOpenSettings,
+          )));
+
   void _openVoice() => Navigator.of(context)
       .push(MaterialPageRoute(builder: (_) => VoiceScreen(api: widget.api)));
 
@@ -217,13 +225,11 @@ class _HomeScreenState extends State<HomeScreen> {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        leading: widget.onOpenMore == null
-            ? null
-            : IconButton(
-                icon: Icon(Icons.menu_rounded, color: P.ink),
-                tooltip: 'More',
-                onPressed: widget.onOpenMore,
-              ),
+        leading: IconButton(
+          icon: Icon(Icons.forum_outlined, color: P.ink),
+          tooltip: 'Sessions',
+          onPressed: _openSessions,
+        ),
         actions: [
           IconButton(
             icon: Icon(Icons.graphic_eq_rounded,
