@@ -160,20 +160,20 @@ class AttentionSlot extends StatelessWidget {
 /// the rows settle and become ordinary horizontal scrollers.
 class _SuggestionDeck extends StatelessWidget {
   static const _rowOne = [
-    'Research a topic',
-    'Analyze files',
-    'Compare options'
+    ('Research a topic', Icons.search_rounded),
+    ('Analyze files', Icons.description_outlined),
+    ('Compare options', Icons.tune_rounded),
   ];
   static const _rowTwo = [
-    'Write content',
-    'Plan a project',
-    'Summarize this repo'
+    ('Write content', Icons.edit_outlined),
+    ('Plan a project', Icons.event_outlined),
+    ('Summarize this repo', Icons.summarize_outlined),
   ];
 
   final ValueChanged<String> onStart;
   const _SuggestionDeck({required this.onStart});
 
-  Widget _row(List<String> prompts,
+  Widget _row(List<(String, IconData)> prompts,
       {required bool fromLeft, required bool still}) {
     final begin = still ? 0.0 : (fromLeft ? -1.0 : 1.0);
     return TweenAnimationBuilder<double>(
@@ -191,7 +191,7 @@ class _SuggestionDeck extends StatelessWidget {
         child: Row(
           children: [
             for (final p in prompts) ...[
-              _PromptChip(label: p, onTap: () => onStart(p)),
+              _PromptChip(label: p.$1, icon: p.$2, onTap: () => onStart(p.$1)),
               const SizedBox(width: 8),
             ],
           ],
@@ -217,8 +217,10 @@ class _SuggestionDeck extends StatelessWidget {
 
 class _PromptChip extends StatelessWidget {
   final String label;
+  final IconData icon;
   final VoidCallback onTap;
-  const _PromptChip({required this.label, required this.onTap});
+  const _PromptChip(
+      {required this.label, required this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -230,8 +232,14 @@ class _PromptChip extends StatelessWidget {
           color: P.tonal,
           borderRadius: BorderRadius.circular(P.fieldRadius),
         ),
-        child:
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: P.accent),
+            const SizedBox(width: 6),
             Text(label, style: PT.label.copyWith(fontWeight: FontWeight.w600)),
+          ],
+        ),
       ),
     );
   }
