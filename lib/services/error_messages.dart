@@ -66,11 +66,18 @@ HumanError describeError(Object e) {
       'Check the key in Keys, then retry.',
     );
   }
-  if (has(['403', 'forbidden', 'permission denied', 'host does not match'])) {
+  if (has(['host does not match', 'not an allowed dashboard host'])) {
+    return const HumanError(
+      'Server refused this hostname',
+      'The dashboard does not accept requests arriving under this address.',
+      'On the server, add this hostname to PANTHEON_DASHBOARD_TRUSTED_HOSTS, then restart the dashboard.',
+    );
+  }
+  if (has(['403', 'forbidden', 'permission denied'])) {
     return const HumanError(
       'Not allowed',
       'The server refused this request.',
-      'Reconnect with a fresh link and token, then retry.',
+      'Check the token in Settings, or reconnect with a valid token, then retry.',
     );
   }
   if (has(['429', 'rate limit', 'rate_limited', 'too many requests'])) {
