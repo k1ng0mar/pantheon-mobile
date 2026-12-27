@@ -283,11 +283,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     backgroundColor: P.surface,
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(0, headerInset + 24, 0,
+                      padding: EdgeInsets.fromLTRB(0, headerInset + 110, 0,
                           P.tabBarClearance + _composerLift + 24),
                       children: [
-                        const Center(child: TempleAppIcon(size: 96)),
-                        const SizedBox(height: 24),
+                        const Center(child: TempleMark(size: 72)),
+                        const SizedBox(height: 26),
                         Text(_greeting(),
                             style: PT.screenTitle, textAlign: TextAlign.center),
                         const SizedBox(height: 10),
@@ -299,7 +299,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             textAlign: TextAlign.center,
                           ),
                         ),
-                        const SizedBox(height: 36),
+                        const SizedBox(height: 170),
                         AttentionSlot(
                           approvals: widget.pendingApprovals.value,
                           recent: recentNeeds,
