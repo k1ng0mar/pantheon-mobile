@@ -181,6 +181,17 @@ class P {
     end: Alignment.bottomRight,
   );
 
+  /// Home hero wash: white at the top, lilac mid, brand purple at the
+  /// foot (the home mockup).
+  static LinearGradient get homeGradient => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.62, 1.0],
+        colors: isDark
+            ? const [Color(0xFF111111), Color(0xFF241537), Color(0xFF3A1B8F)]
+            : const [Color(0xFFFFFFFF), Color(0xFFE9DEFF), Color(0xFF7223FF)],
+      );
+
   static const scrim = Color(0x99111111);
 }
 

@@ -4,7 +4,6 @@ import '../models/models.dart';
 import '../services/app_preferences.dart';
 import '../services/pantheon_api.dart';
 import '../services/profile_scope.dart';
-import '../widgets/profile_scope_title.dart';
 import '../theme.dart';
 import '../widgets/attention_slot.dart';
 import '../widgets/home_composer.dart';
@@ -15,6 +14,7 @@ import 'activity_screen.dart';
 import 'approvals_screen.dart';
 import 'notifications_screen.dart';
 import 'session_detail_screen.dart';
+import 'voice_screen.dart';
 
 /// Home is the state of the work, not a dashboard: what was handled,
 /// what needs your yes, what is running. The night-shift card appears
@@ -198,126 +198,148 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Time-of-day greeting for the home hero, per the mockup.
   String _greeting() {
     final h = DateTime.now().hour;
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    if (h < 21) return 'Good evening';
-    return 'Good night';
+    if (h < 12) return 'Morning';
+    if (h < 17) return 'Afternoon';
+    if (h < 21) return 'Evening';
+    return 'Night';
   }
+
+  void _openVoice() => Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => VoiceScreen(api: widget.api)));
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: ProfileScopeTitle(api: widget.api),
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: widget.onOpenMore == null
+            ? null
+            : IconButton(
+                icon: Icon(Icons.menu_rounded, color: P.ink),
+                tooltip: 'More',
+                onPressed: widget.onOpenMore,
+              ),
         actions: [
+          IconButton(
+            icon: Icon(Icons.graphic_eq_rounded,
+                color: P.inkSecondary, weight: 1.6),
+            tooltip: 'Live voice',
+            onPressed: _openVoice,
+          ),
           ValueListenableBuilder<int>(
             valueListenable: _unread,
             builder: (context, unread, _) => _bell(unread),
           ),
-          IconButton(
-            icon: Icon(Icons.refresh_rounded, color: P.inkSecondary),
-            onPressed: _load,
-          ),
         ],
       ),
-      body: FutureBuilder<_HomeData>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return _skeleton();
-          }
-          if (snap.hasError) {
-            // Offline, from the design: name it, say what is safe,
-            // offer retry and server settings. No last-synced state
-            // is claimed; this screen holds no cache to show.
-            return EmptyState(
-              icon: Icons.cloud_off_outlined,
-              isError: true,
-              title: 'Your server is unreachable',
-              body: 'Nothing new can load until the connection is '
-                  'back. Agents may still be working on the server.',
-              ctaLabel: 'Retry connection',
-              onCta: _load,
-              secondaryCtaLabel:
-                  widget.onOpenSettings != null ? 'Server settings' : null,
-              onSecondaryCta: widget.onOpenSettings,
-            );
-          }
-          final data = snap.data!;
-          final feed = data.feed;
-          // Needs you is for this week. Older failures group into
-          // one stale row instead of posing as fresh work.
-          final weekAgo = DateTime.now().millisecondsSinceEpoch -
-              const Duration(days: 7).inMilliseconds;
-          final recentNeeds =
-              feed.needsYou.where((r) => r.createdMs >= weekAgo).toList();
-          final staleNeeds =
-              feed.needsYou.where((r) => r.createdMs < weekAgo).toList();
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: RefreshIndicator(
-                  onRefresh: () async => _load(),
-                  color: P.accent,
-                  backgroundColor: P.surface,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(P.pagePadding, 8,
-                        P.pagePadding, P.tabBarClearance + _composerLift),
-                    children: [
-                      const SizedBox(height: 40),
-                      const Center(child: TempleAppIcon(size: 64)),
-                      const SizedBox(height: 22),
-                      Text(_greeting(),
-                          style: PT.screenTitle, textAlign: TextAlign.center),
-                      const SizedBox(height: 10),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'What are we building today?',
-                          style: PT.sub.copyWith(height: 1.55),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      const SizedBox(height: 34),
-                      AttentionSlot(
-                        approvals: widget.pendingApprovals.value,
-                        recent: recentNeeds,
-                        stale: staleNeeds.length,
-                        onOpenApprovals: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ApprovalsScreen(
-                                api: widget.api,
-                                pendingApprovals: widget.pendingApprovals),
+      body: Container(
+        decoration: BoxDecoration(gradient: P.homeGradient),
+        child: FutureBuilder<_HomeData>(
+          future: _future,
+          builder: (context, snap) {
+            if (snap.connectionState == ConnectionState.waiting) {
+              return _skeleton();
+            }
+            if (snap.hasError) {
+              // Offline, from the design: name it, say what is safe,
+              // offer retry and server settings. No last-synced state
+              // is claimed; this screen holds no cache to show.
+              return EmptyState(
+                icon: Icons.cloud_off_outlined,
+                isError: true,
+                title: 'Your server is unreachable',
+                body: 'Nothing new can load until the connection is '
+                    'back. Agents may still be working on the server.',
+                ctaLabel: 'Retry connection',
+                onCta: _load,
+                secondaryCtaLabel:
+                    widget.onOpenSettings != null ? 'Server settings' : null,
+                onSecondaryCta: widget.onOpenSettings,
+              );
+            }
+            final data = snap.data!;
+            final feed = data.feed;
+            // Needs you is for this week. Older failures group into
+            // one stale row instead of posing as fresh work.
+            final weekAgo = DateTime.now().millisecondsSinceEpoch -
+                const Duration(days: 7).inMilliseconds;
+            final recentNeeds =
+                feed.needsYou.where((r) => r.createdMs >= weekAgo).toList();
+            final staleNeeds =
+                feed.needsYou.where((r) => r.createdMs < weekAgo).toList();
+            final headerInset =
+                MediaQuery.of(context).padding.top + kToolbarHeight;
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: RefreshIndicator(
+                    onRefresh: () async => _load(),
+                    color: P.accent,
+                    backgroundColor: P.surface,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(0, headerInset + 24, 0,
+                          P.tabBarClearance + _composerLift + 24),
+                      children: [
+                        const Center(child: TempleAppIcon(size: 96)),
+                        const SizedBox(height: 24),
+                        Text(_greeting(),
+                            style: PT.screenTitle, textAlign: TextAlign.center),
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            'What are we building today?',
+                            style: PT.sub.copyWith(height: 1.55),
+                            textAlign: TextAlign.center,
                           ),
                         ),
-                        onOpenActivity: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ActivityScreen(
-                                api: widget.api,
-                                pendingApprovals: widget.pendingApprovals),
+                        const SizedBox(height: 36),
+                        AttentionSlot(
+                          approvals: widget.pendingApprovals.value,
+                          recent: recentNeeds,
+                          stale: staleNeeds.length,
+                          onOpenApprovals: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ApprovalsScreen(
+                                  api: widget.api,
+                                  pendingApprovals: widget.pendingApprovals),
+                            ),
                           ),
+                          onOpenActivity: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ActivityScreen(
+                                  api: widget.api,
+                                  pendingApprovals: widget.pendingApprovals),
+                            ),
+                          ),
+                          onOpenRun: _openRun,
+                          onStartSuggestion: _startSuggestion,
                         ),
-                        onOpenRun: _openRun,
-                        onStartSuggestion: _startSuggestion,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                left: P.pagePadding,
-                right: P.pagePadding,
-                bottom: 12,
-                child: HomeComposer(
-                  api: widget.api,
-                  onPickAgent: _pickAgent,
-                  onSent: _load,
+                Positioned(
+                  left: P.pagePadding,
+                  right: P.pagePadding,
+                  bottom: 12,
+                  child: HomeComposer(
+                    api: widget.api,
+                    onPickAgent: _pickAgent,
+                    onVoice: _openVoice,
+                    onSent: _load,
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }

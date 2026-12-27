@@ -20,11 +20,12 @@ void main() {
   Icon sendIcon(WidgetTester tester) =>
       tester.widget<Icon>(find.byIcon(Icons.arrow_upward_rounded));
 
-  testWidgets('send stays inert until there is something to send',
+  testWidgets('send appears only once there is something to send',
       (tester) async {
     await pump(tester);
 
-    expect(sendIcon(tester).color, P.inkFaint);
+    // Empty draft: no send arrow (the mic sits there instead).
+    expect(find.byIcon(Icons.arrow_upward_rounded), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'triage the inbox');
     await tester.pump();

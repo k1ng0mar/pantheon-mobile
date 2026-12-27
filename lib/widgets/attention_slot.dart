@@ -91,127 +91,153 @@ class AttentionSlot extends StatelessWidget {
     // never a guess.
     final more = count - 1;
 
-    return PCard(
-      borderColor: urgent ? P.accent : null,
-      onTap: onTap,
-      padding: const EdgeInsets.all(P.cardPadding),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: P.accentSoft,
-              borderRadius: BorderRadius.circular(P.tileRadius),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: P.pagePadding),
+      child: PCard(
+        borderColor: urgent ? P.accent : null,
+        onTap: onTap,
+        padding: const EdgeInsets.all(P.cardPadding),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: P.accentSoft,
+                borderRadius: BorderRadius.circular(P.tileRadius),
+              ),
+              child: Icon(icon, size: 22, color: P.accent),
             ),
-            child: Icon(icon, size: 22, color: P.accent),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: PT.rowTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text(subtitle,
-                    style: PT.small,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-              ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: PT.rowTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Text(subtitle,
+                      style: PT.small,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          if (more > 0)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              // The pill is the way to everything the one card cannot show.
-              onTap: onOpenActivity,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: P.accent,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  more > 99 ? '99+' : '$more more',
-                  style: PT.small.copyWith(
-                    color: Colors.white,
-                    fontSize: 11.5,
-                    height: 1.1,
-                    fontWeight: FontWeight.w700,
+            const SizedBox(width: 8),
+            if (more > 0)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // The pill is the way to everything the one card cannot show.
+                onTap: onOpenActivity,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: P.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    more > 99 ? '99+' : '$more more',
+                    style: PT.small.copyWith(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
-            ),
-          const SizedBox(width: 4),
-          Icon(Icons.chevron_right_rounded, color: P.inkFaint),
-        ],
-      ),
-    );
-  }
-}
-
-/// Prompts, two rows drifting in from opposite sides and then holding
-/// still. The entrance is the flourish; permanent motion would fight the
-/// composer for attention and move tap targets out from under a thumb, so
-/// the rows settle and become ordinary horizontal scrollers.
-class _SuggestionDeck extends StatelessWidget {
-  static const _rowOne = [
-    ('Research a topic', Icons.search_rounded),
-    ('Analyze files', Icons.description_outlined),
-    ('Compare options', Icons.tune_rounded),
-  ];
-  static const _rowTwo = [
-    ('Write content', Icons.edit_outlined),
-    ('Plan a project', Icons.event_outlined),
-    ('Summarize this repo', Icons.summarize_outlined),
-  ];
-
-  final ValueChanged<String> onStart;
-  const _SuggestionDeck({required this.onStart});
-
-  Widget _row(List<(String, IconData)> prompts,
-      {required bool fromLeft, required bool still}) {
-    final begin = still ? 0.0 : (fromLeft ? -1.0 : 1.0);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: begin, end: 0),
-      duration: still ? Duration.zero : const Duration(milliseconds: 480),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) => Transform.translate(
-        offset: Offset(t * 48, 0),
-        child: Opacity(opacity: 1 - t.abs(), child: child),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Row(
-          children: [
-            for (final p in prompts) ...[
-              _PromptChip(label: p.$1, icon: p.$2, onTap: () => onStart(p.$1)),
-              const SizedBox(width: 8),
-            ],
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, color: P.inkFaint),
           ],
         ),
       ),
     );
   }
+}
+
+/// Prompts in two centred rows, per the home mockup. A row that fits is
+/// centred; one that does not (the top three) stays scrollable and starts
+/// mid-scroll so both edges bleed, the way the mockup frames it.
+class _SuggestionDeck extends StatelessWidget {
+  static const _rowOne = [
+    ('Research a topic', Icons.search_rounded),
+    ('Analyze files', Icons.description_outlined),
+    ('Compare options', Icons.balance_rounded),
+  ];
+  static const _rowTwo = [
+    ('Write content', Icons.edit_outlined),
+    ('Plan a project', Icons.calendar_today_outlined),
+  ];
+
+  final ValueChanged<String> onStart;
+  const _SuggestionDeck({required this.onStart});
 
   @override
   Widget build(BuildContext context) {
-    // Reduced motion drops straight to the settled state.
-    final still = MediaQuery.disableAnimationsOf(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _row(_rowOne, fromLeft: true, still: still),
-        const SizedBox(height: 8),
-        _row(_rowTwo, fromLeft: false, still: still),
+        _DeckRow(items: _rowOne, onStart: onStart),
+        const SizedBox(height: 10),
+        _DeckRow(items: _rowTwo, onStart: onStart),
       ],
     );
+  }
+}
+
+class _DeckRow extends StatefulWidget {
+  final List<(String, IconData)> items;
+  final ValueChanged<String> onStart;
+  const _DeckRow({required this.items, required this.onStart});
+
+  @override
+  State<_DeckRow> createState() => _DeckRowState();
+}
+
+class _DeckRowState extends State<_DeckRow> {
+  final _ctrl = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_ctrl.hasClients) return;
+      final max = _ctrl.position.maxScrollExtent;
+      if (max > 0) _ctrl.jumpTo(max / 2);
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[];
+    for (var i = 0; i < widget.items.length; i++) {
+      final p = widget.items[i];
+      children.add(_PromptChip(
+          label: p.$1, icon: p.$2, onTap: () => widget.onStart(p.$1)));
+      if (i < widget.items.length - 1) children.add(const SizedBox(width: 10));
+    }
+    return LayoutBuilder(builder: (context, constraints) {
+      return SingleChildScrollView(
+        controller: _ctrl,
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: children,
+          ),
+        ),
+      );
+    });
   }
 }
 
@@ -227,17 +253,26 @@ class _PromptChip extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: P.tonal,
-          borderRadius: BorderRadius.circular(P.fieldRadius),
+          color: P.accentSoft,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: P.isDark ? 0.28 : 0.05),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 16, color: P.accent),
             const SizedBox(width: 6),
-            Text(label, style: PT.label.copyWith(fontWeight: FontWeight.w600)),
+            Text(label,
+                style: PT.label
+                    .copyWith(fontWeight: FontWeight.w600, color: P.ink)),
           ],
         ),
       ),
