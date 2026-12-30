@@ -446,8 +446,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: _deckGap),
               Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: P.pagePadding),
+                padding: const EdgeInsets.symmetric(horizontal: P.pagePadding),
                 child: Shimmer(
                   width: double.infinity,
                   height: 54,

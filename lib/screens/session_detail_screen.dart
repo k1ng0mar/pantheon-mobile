@@ -4283,8 +4283,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                     color: P.err.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child:
-                      const Icon(Icons.warning_amber_rounded, size: 18, color: P.err),
+                  child: const Icon(Icons.warning_amber_rounded,
+                      size: 18, color: P.err),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -4292,8 +4292,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Checked the harness',
-                          style: PT.body
-                              .copyWith(fontSize: 15, fontWeight: FontWeight.w700)),
+                          style: PT.body.copyWith(
+                              fontSize: 15, fontWeight: FontWeight.w700)),
                       Text('$count call${count == 1 ? '' : 's'}',
                           style: PT.meta),
                     ],
@@ -8639,7 +8639,8 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
     if (ms > 0) {
       parts.add(ms < 1000 ? '${ms}ms' : '${(ms / 1000).round()}s');
     }
-    parts.add('${widget.steps.length} step${widget.steps.length == 1 ? '' : 's'}');
+    parts.add(
+        '${widget.steps.length} step${widget.steps.length == 1 ? '' : 's'}');
     if (blocked > 0) parts.add('$blocked blocked');
     return parts.join(' \u00b7 ');
   }
@@ -8691,14 +8692,13 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
               child: Container(
                 padding: const EdgeInsets.only(left: 12),
                 decoration: const BoxDecoration(
-                  border: Border(
-                      left:
-                          BorderSide(color: P.accentFill, width: 3)),
+                  border:
+                      Border(left: BorderSide(color: P.accentFill, width: 3)),
                 ),
                 child: Text(
                   (_reasoning!.reasoningText ?? '').trim(),
-                  style: PT.small.copyWith(
-                      fontStyle: FontStyle.italic, height: 1.45),
+                  style: PT.small
+                      .copyWith(fontStyle: FontStyle.italic, height: 1.45),
                 ),
               ),
             ),
@@ -8747,7 +8747,9 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
         : failed > 0
             ? (
                 _StepStatus.error,
-                failed == 1 ? 'Ended: 1 step failed' : 'Ended: $failed steps failed'
+                failed == 1
+                    ? 'Ended: 1 step failed'
+                    : 'Ended: $failed steps failed'
               )
             : (_StepStatus.done, 'Done');
     return Column(

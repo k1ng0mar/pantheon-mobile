@@ -750,6 +750,7 @@ class _NyxTabBar extends StatelessWidget {
     return Icon(active ? def.activeIcon : def.icon,
         size: 22, color: tint, weight: 1.6);
   }
+
   Widget _badge({required bool onGradient}) {
     return ValueListenableBuilder<int>(
       valueListenable: pendingApprovals,

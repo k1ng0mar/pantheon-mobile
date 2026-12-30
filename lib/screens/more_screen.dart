@@ -232,8 +232,8 @@ class _MoreScreenState extends State<MoreScreen> {
           toolbarHeight: 64,
           leadingWidth: 63,
           leading: IconButton(
-            icon:
-                HamburgerIcon(color: P.isDark ? P.ink : const Color(0xFF14101E)),
+            icon: HamburgerIcon(
+                color: P.isDark ? P.ink : const Color(0xFF14101E)),
             tooltip: 'Sessions',
             onPressed: widget.onOpenSidebar,
           ),
@@ -241,8 +241,7 @@ class _MoreScreenState extends State<MoreScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: IconButton(
-                icon: Icon(
-                    Icons.settings_outlined,
+                icon: Icon(Icons.settings_outlined,
                     size: 24,
                     color: P.isDark ? P.ink : const Color(0xFF14101E)),
                 tooltip: 'Server settings',
