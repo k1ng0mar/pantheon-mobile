@@ -28,6 +28,7 @@ import 'screens/memory_screen.dart';
 import 'screens/mobile_surfaces_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/models_screen.dart';
+import 'screens/more_screen.dart';
 import 'screens/nightly_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/oauth_screen.dart';
@@ -49,6 +50,9 @@ import 'services/notification_service.dart';
 import 'services/pantheon_api.dart';
 import 'services/settings_store.dart';
 import 'widgets/in_app_banner.dart';
+import 'widgets/new_chat_sheet.dart';
+import 'widgets/pantheon_icons.dart';
+import 'widgets/sessions_sidebar.dart';
 import 'widgets/temple_mark.dart';
 import 'theme.dart';
 
@@ -337,6 +341,8 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _tab = 0;
   late PantheonApi _api;
+  final _shellKey = GlobalKey<ScaffoldState>();
+  final _sidebarKey = GlobalKey<SessionsSidebarState>();
   final _pendingApprovals = ValueNotifier<int>(0);
 
   /// Approvals watcher: polls the approvals list so a pending approval
@@ -610,28 +616,72 @@ class _MainShellState extends State<MainShell> {
     ));
   }
 
+  void _openSidebar() => _shellKey.currentState?.openDrawer();
+
+  void _closeSidebar() => _shellKey.currentState?.closeDrawer();
+
+  void _openRunFromSidebar(String id) {
+    _closeSidebar();
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => SessionDetailScreen(
+          api: _api, runId: id, pendingApprovals: _pendingApprovals),
+    ));
+  }
+
+  Future<void> _newChatFromSidebar(String agentName) async {
+    _closeSidebar();
+    await showNewChatSheet(context, _api, agentName: agentName);
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Tabs: Home, Tasks, Agents, Settings (the mockup's bar). Chats
-    // lives behind Home's top left button.
+    // Tabs Per the mockup, minus Approvals: Home, Agents, More. The
+    // Approvals queue moved into the More hub as the Waiting tile (with
+    // the badge on More); Chats is behind the top-left button.
     final pages = [
       HomeScreen(
         api: _api,
         pendingApprovals: _pendingApprovals,
         onOpenMore: _openMore,
         onOpenSettings: _openSettings,
+        onOpenSidebar: _openSidebar,
       ),
-      ScheduleScreen(api: _api),
       ProfilesScreen(api: _api),
-      SettingsScreen(
+      MoreScreen(
         api: _api,
-        settings: widget.settings,
-        onSignOut: widget.onSignOut,
-        onReconnect: _onReconnect,
-        onOpenMore: _openMore,
+        pendingApprovals: _pendingApprovals,
+        onOpenSidebar: _openSidebar,
+        onOpenSettings: _openSettings,
       ),
     ];
     return Scaffold(
+      key: _shellKey,
+      // Let each page's wash run continuously behind the bottom bar.
+      extendBody: true,
+      drawerScrimColor: const Color(0x1A111111),
+      onDrawerChanged: (open) {
+        if (open) _sidebarKey.currentState?.reload();
+      },
+      drawer: Drawer(
+        width: MediaQuery.sizeOf(context).width * 0.90,
+        elevation: 0,
+        backgroundColor: P.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.horizontal(right: Radius.circular(30)),
+        ),
+        child: SessionsSidebar(
+          key: _sidebarKey,
+          api: _api,
+          pendingApprovals: _pendingApprovals,
+          onOpenRun: _openRunFromSidebar,
+          onNewChat: _newChatFromSidebar,
+          onOpenAgents: () {
+            _closeSidebar();
+            setState(() => _tab = 1);
+          },
+        ),
+      ),
       body: Stack(
         children: [
           IndexedStack(index: _tab, children: pages),
@@ -652,11 +702,9 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-/// Bottom bar per the home mockup: a full width purple bar, white icons
-/// and labels, and a small white dot under the active tab.
-/// Home, Tasks, Agents, Settings. Chats sits behind Home's top left
-/// button, so the bar carries destinations only. The badge means
-/// approvals waiting and sits on Home, where the needs-you queue lives.
+/// Bottom bar per the mockups: Home keeps the white-on-gradient bar;
+/// the other tabs sit on the light wash with a lilac pill behind the
+/// active destination and a purple badge on Approvals when work waits.
 class _NyxTabBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -671,33 +719,88 @@ class _NyxTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const tabs = [
-      (0, _TabDef(Icons.home_outlined, Icons.home_rounded, 'Home')),
-      (
-        1,
-        _TabDef(Icons.check_circle_outline, Icons.check_circle_rounded, 'Tasks')
-      ),
-      (2, _TabDef(Icons.hub_outlined, Icons.hub_rounded, 'Agents')),
-      (3, _TabDef(Icons.settings_outlined, Icons.settings_rounded, 'Settings')),
+      (0, _TabDef('Home', Icons.home_outlined, Icons.home_rounded)),
+      (1, _TabDef('Agents', null, null)),
+      (2, _TabDef('More', Icons.grid_view_rounded, Icons.grid_view_rounded)),
     ];
+    final onGradient = index == 0;
     return Container(
-      color: P.accentFill,
+      color: Colors.transparent,
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 62,
-          child: Row(
-            children: [
-              for (final (i, def) in tabs) Expanded(child: _tabButton(def, i)),
-            ],
+          height: 76,
+          child: Padding(
+            padding:
+                EdgeInsets.only(top: onGradient ? 15 : 8, left: 16, right: 16),
+            child: Row(
+              children: [
+                for (final (i, def) in tabs)
+                  Expanded(child: _tabButton(def, i, onGradient)),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _tabButton(_TabDef def, int i) {
+  Widget _tabIcon(_TabDef def, bool active, Color tint) {
+    if (def.label == 'Agents') return AgentsHubIcon(color: tint, size: 22);
+    return Icon(active ? def.activeIcon : def.icon,
+        size: 22, color: tint, weight: 1.6);
+  }
+  Widget _badge({required bool onGradient}) {
+    return ValueListenableBuilder<int>(
+      valueListenable: pendingApprovals,
+      builder: (_, pending, __) => pending == 0
+          ? const SizedBox.shrink()
+          : Container(
+              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: onGradient ? Colors.white : P.accentFill,
+                shape: BoxShape.circle,
+              ),
+              child: Text('$pending',
+                  style: TextStyle(
+                      color: onGradient ? P.accentFill : Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700)),
+            ),
+    );
+  }
+
+  Widget _tabButton(_TabDef def, int i, bool onGradient) {
     final active = i == index;
-    final tint = active ? Colors.white : Colors.white.withValues(alpha: 0.8);
+    final tint = onGradient
+        ? (active ? Colors.white : Colors.white.withValues(alpha: 0.88))
+        : (active ? P.accent : P.inkMuted);
+    final stack = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        _tabIcon(def, active, tint),
+        if (i == 2)
+          Positioned(
+            top: -6,
+            right: -12,
+            child: _badge(onGradient: onGradient),
+          ),
+      ],
+    );
+    final label = Text(
+      def.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontFamily: PT.bodyFamily,
+        color: tint,
+        fontSize: 11.6,
+        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+        height: 1.1,
+      ),
+    );
     return Semantics(
       button: true,
       selected: active,
@@ -705,77 +808,53 @@ class _NyxTabBar extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onTap(i),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(active ? def.activeIcon : def.icon,
-                    size: 22, color: tint, weight: 1.6),
-                if (i == 0)
-                  Positioned(
-                    top: -5,
-                    right: -12,
-                    child: ValueListenableBuilder<int>(
-                      valueListenable: pendingApprovals,
-                      builder: (_, pending, __) => pending == 0
-                          ? const SizedBox.shrink()
-                          : Container(
-                              constraints: const BoxConstraints(
-                                  minWidth: 16, minHeight: 16),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
-                              alignment: Alignment.center,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Text('$pending',
-                                  style: const TextStyle(
-                                      color: P.accentFill,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800)),
-                            ),
+        child: onGradient
+            ? Column(
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  stack,
+                  const SizedBox(height: 9),
+                  label,
+                  const SizedBox(height: 5),
+                  Container(
+                    width: 4,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: active ? Colors.white : Colors.transparent,
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 3),
-            Text(
-              def.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: PT.bodyFamily,
-                color: tint,
-                fontSize: 11,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                height: 1.1,
+                ],
+              )
+            : Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: active ? P.accentSoft : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      stack,
+                      const SizedBox(height: 5),
+                      label,
+                    ],
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 3),
-            Container(
-              width: 4,
-              height: 4,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: active ? Colors.white : Colors.transparent,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
 }
 
 class _TabDef {
-  final IconData icon;
-  final IconData activeIcon;
+  final IconData? icon;
+  final IconData? activeIcon;
   final String label;
 
-  const _TabDef(this.icon, this.activeIcon, this.label);
+  const _TabDef(this.label, this.icon, this.activeIcon);
 }
 
 /// The More hub: the full control plane, tasks, profiles, models,

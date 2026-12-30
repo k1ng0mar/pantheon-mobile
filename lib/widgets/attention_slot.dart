@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/mobile_surfaces.dart';
@@ -34,6 +36,11 @@ class AttentionSlot extends StatelessWidget {
   final ValueChanged<String> onOpenRun;
   final ValueChanged<String> onStartSuggestion;
 
+  /// Home pins [SuggestionDeck] above the composer at all times, so the
+  /// obligation card takes the quiet middle of the hero instead of
+  /// replacing the deck. Other call sites keep the deck as the fallback.
+  final bool showSuggestions;
+
   const AttentionSlot({
     super.key,
     required this.approvals,
@@ -43,6 +50,7 @@ class AttentionSlot extends StatelessWidget {
     required this.onOpenActivity,
     required this.onOpenRun,
     required this.onStartSuggestion,
+    this.showSuggestions = true,
   });
 
   /// Everything waiting, whether or not the card can show it all.
@@ -53,7 +61,9 @@ class AttentionSlot extends StatelessWidget {
     if (approvals > 0 || recent.isNotEmpty || stale > 0) {
       return _obligation(context);
     }
-    return _SuggestionDeck(onStart: onStartSuggestion);
+    return showSuggestions
+        ? SuggestionDeck(onStart: onStartSuggestion)
+        : const SizedBox.shrink();
   }
 
   Widget _obligation(BuildContext context) {
@@ -158,10 +168,11 @@ class AttentionSlot extends StatelessWidget {
   }
 }
 
-/// Prompts in two centred rows, per the home mockup. A row that fits is
-/// centred; one that does not (the top three) stays scrollable and starts
-/// mid-scroll so both edges bleed, the way the mockup frames it.
-class _SuggestionDeck extends StatelessWidget {
+/// Prompts in two rows, per the home mockup. The top row drifts
+/// right-to-left and the bottom row drifts left-to-right in a constant
+/// marquee, so the pills keep moving without ever resetting. Each row
+/// repeats its cycle, which makes the loop seamless.
+class SuggestionDeck extends StatelessWidget {
   static const _rowOne = [
     ('Research a topic', Icons.search_rounded),
     ('Analyze files', Icons.description_outlined),
@@ -173,40 +184,73 @@ class _SuggestionDeck extends StatelessWidget {
   ];
 
   final ValueChanged<String> onStart;
-  const _SuggestionDeck({required this.onStart});
+  const SuggestionDeck({super.key, required this.onStart});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _DeckRow(items: _rowOne, onStart: onStart),
+        _MarqueeRow(
+          items: _rowOne,
+          gap: 11,
+          trailingGap: 0,
+          centerIndex: 1,
+          moveRight: false,
+          onStart: onStart,
+        ),
         const SizedBox(height: 10),
-        _DeckRow(items: _rowTwo, onStart: onStart),
+        _MarqueeRow(
+          items: _rowTwo,
+          gap: 11,
+          trailingGap: 120,
+          centerIndex: null,
+          moveRight: true,
+          onStart: onStart,
+        ),
       ],
     );
   }
 }
 
-class _DeckRow extends StatefulWidget {
+/// One endlessly drifting row of suggestion chips.
+///
+/// Chips are laid out as repeated copies of the row's cycle and moved
+/// with a linear animation controller; because the content is periodic,
+/// wrapping from the end of a cycle back to its start is invisible.
+class _MarqueeRow extends StatefulWidget {
   final List<(String, IconData)> items;
+  final double gap;
+  final double trailingGap;
+  final int? centerIndex;
+  final bool moveRight;
   final ValueChanged<String> onStart;
-  const _DeckRow({required this.items, required this.onStart});
+  static const speed = 27.0; // dp per second
+
+  const _MarqueeRow({
+    required this.items,
+    required this.gap,
+    required this.trailingGap,
+    required this.centerIndex,
+    required this.moveRight,
+    required this.onStart,
+  });
 
   @override
-  State<_DeckRow> createState() => _DeckRowState();
+  State<_MarqueeRow> createState() => _MarqueeRowState();
 }
 
-class _DeckRowState extends State<_DeckRow> {
-  final _ctrl = ScrollController();
+class _MarqueeRowState extends State<_MarqueeRow>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  List<double> _widths = const [];
+  double _rowHeight = 37;
+  double _cycle = 0;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_ctrl.hasClients) return;
-      final max = _ctrl.position.maxScrollExtent;
-      if (max > 0) _ctrl.jumpTo(max / 2);
-    });
+    _ctrl =
+        AnimationController(vsync: this, duration: const Duration(seconds: 10));
   }
 
   @override
@@ -215,64 +259,169 @@ class _DeckRowState extends State<_DeckRow> {
     super.dispose();
   }
 
+  TextStyle _textStyle(BuildContext context) => PT.body.copyWith(
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+        height: 1.2,
+        color: P.isDark ? P.ink : const Color(0xFF14101E),
+      );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _measure();
+  }
+
+  void _measure() {
+    final style = _textStyle(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final widths = <double>[];
+    var maxText = 0.0;
+    for (final item in widget.items) {
+      final tp = TextPainter(
+        text: TextSpan(text: item.$1, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      )..layout();
+      maxText = math.max(maxText, tp.height);
+      widths.add(32 + 16 + 7 + tp.width);
+    }
+    final cycle = widths.fold<double>(0, (a, b) => a + b) +
+        widget.gap * widget.items.length +
+        widget.trailingGap;
+    _widths = widths;
+    _rowHeight = math.max(37.0, maxText + 20);
+    _cycle = cycle;
+    if (cycle > 0) {
+      final dur = Duration(
+          milliseconds:
+              math.max(1, (cycle / _MarqueeRow.speed * 1000).round()));
+      if (_ctrl.duration != dur) {
+        _ctrl.duration = dur;
+        if (_ctrl.isAnimating) _ctrl.repeat();
+      }
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      if (_ctrl.isAnimating) _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final children = <Widget>[];
-    for (var i = 0; i < widget.items.length; i++) {
-      final p = widget.items[i];
-      children.add(_PromptChip(
-          label: p.$1, icon: p.$2, onTap: () => widget.onStart(p.$1)));
-      if (i < widget.items.length - 1) children.add(const SizedBox(width: 10));
-    }
-    return LayoutBuilder(builder: (context, constraints) {
-      return SingleChildScrollView(
-        controller: _ctrl,
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: constraints.maxWidth),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: children,
-          ),
-        ),
-      );
-    });
+    final style = _textStyle(context);
+    return SizedBox(
+      height: _rowHeight,
+      width: double.infinity,
+      child: ClipRect(
+        child: LayoutBuilder(builder: (context, constraints) {
+          final viewport = constraints.maxWidth;
+          if (_widths.isEmpty || _cycle <= 0) {
+            return const SizedBox.shrink();
+          }
+          return AnimatedBuilder(
+            animation: _ctrl,
+            builder: (context, _) {
+              final phase = _ctrl.value;
+              double baseLeft;
+              if (widget.centerIndex != null) {
+                final i = widget.centerIndex!;
+                var before = 0.0;
+                for (var k = 0; k < i; k++) {
+                  before += _widths[k] + widget.gap;
+                }
+                final itemStart = (viewport - _widths[i]) / 2;
+                baseLeft = itemStart - before;
+              } else {
+                final total = _widths.fold<double>(0, (a, b) => a + b) +
+                    widget.gap * (_widths.length - 1);
+                final left0 = (viewport - total) / 2;
+                // Start one cycle to the left so the next copy enters from
+                // the left edge as this row drifts right.
+                baseLeft = left0 - _cycle;
+              }
+              final left = widget.moveRight
+                  ? baseLeft + phase * _cycle
+                  : baseLeft - phase * _cycle;
+              const copies = 4;
+              final children = <Widget>[];
+              for (var c = 0; c < copies; c++) {
+                for (var i = 0; i < widget.items.length; i++) {
+                  final item = widget.items[i];
+                  final chip = _PromptChip(
+                    label: item.$1,
+                    icon: item.$2,
+                    style: style,
+                    onTap: () => widget.onStart(item.$1),
+                  );
+                  children.add(c == 0 ? chip : ExcludeSemantics(child: chip));
+                  children.add(SizedBox(
+                    width: i == widget.items.length - 1
+                        ? widget.gap + widget.trailingGap
+                        : widget.gap,
+                  ));
+                }
+              }
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: left,
+                    top: 0,
+                    height: _rowHeight,
+                    child:
+                        Row(mainAxisSize: MainAxisSize.min, children: children),
+                  ),
+                ],
+              );
+            },
+          );
+        }),
+      ),
+    );
   }
 }
 
 class _PromptChip extends StatelessWidget {
   final String label;
   final IconData icon;
+  final TextStyle style;
   final VoidCallback onTap;
-  const _PromptChip(
-      {required this.label, required this.icon, required this.onTap});
+  const _PromptChip({
+    required this.label,
+    required this.icon,
+    required this.style,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: P.accentSoft,
+          color: P.accentGlass,
           borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+              color: Colors.white.withValues(alpha: P.isDark ? 0.06 : 0.8),
+              width: 1),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: P.isDark ? 0.28 : 0.05),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
             ),
           ],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: P.accent),
-            const SizedBox(width: 6),
-            Text(label,
-                style: PT.label
-                    .copyWith(fontWeight: FontWeight.w600, color: P.ink)),
+            Icon(icon, size: 16, color: P.accentFill),
+            const SizedBox(width: 7),
+            Text(label, maxLines: 1, softWrap: false, style: style),
           ],
         ),
       ),

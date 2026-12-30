@@ -181,18 +181,66 @@ class P {
     end: Alignment.bottomRight,
   );
 
-  /// Home hero wash: white at the top, lilac mid, brand purple at the
-  /// foot (the home mockup).
+  /// Home hero wash: white through the greeting, lilac behind the
+  /// suggestion pills, brand purple at the foot (the home mockup).
+  /// The stops are sampled from the mockup so the wash runs continuously
+  /// behind the bottom bar with no seam.
   static LinearGradient get homeGradient => LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        stops: const [0.0, 0.62, 1.0],
+        // Stops are the mockup's 844dp fractions mapped onto the device
+        // content height (844 - 16 system bar = 828dp), so each colour
+        // lands on the same absolute line as the design.
+        stops: const [0.0, 0.428, 0.581, 0.673, 0.775, 0.866, 0.968, 1.0],
         colors: isDark
-            ? const [Color(0xFF111111), Color(0xFF241537), Color(0xFF3A1B8F)]
-            : const [Color(0xFFFFFFFF), Color(0xFFE9DEFF), Color(0xFF7223FF)],
+            ? const [
+                Color(0xFF111111),
+                Color(0xFF111111),
+                Color(0xFF1A1129),
+                Color(0xFF221438),
+                Color(0xFF2C1750),
+                Color(0xFF3A1B8F),
+                Color(0xFF5B20DA),
+                Color(0xFF7223FF),
+              ]
+            : const [
+                Color(0xFFFFFFFF),
+                Color(0xFFFFFFFF),
+                Color(0xFFF3EDFF),
+                Color(0xFFE4D6FF),
+                Color(0xFFCFB5FF),
+                Color(0xFFA87DFC),
+                Color(0xFF8342FF),
+                Color(0xFF792EFF),
+              ],
       );
 
+  /// Translucent white pill fill over the home wash (the mockup's
+  /// suggestion chips take the lilac of the gradient behind them).
+  static Color get accentGlass =>
+      isDark ? const Color(0x332A1B4D) : const Color(0x80FFFFFF);
+
   static const scrim = Color(0x99111111);
+
+  /// The page wash every tab page sits on: white over lilac in light,
+  /// near-black over deep purple in dark. The home hero wash
+  /// ([homeGradient]) runs purple to the foot; the flat tab pages stay
+  /// on this lighter wash so their cards keep contrast.
+  static LinearGradient get wash => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: isDark
+            ? const [
+                Color(0xFF111111),
+                Color(0xFF17102A),
+                Color(0xFF241640),
+              ]
+            : const [
+                Color(0xFFFFFFFF),
+                Color(0xFFF8F3FF),
+                Color(0xFFE7D9FF),
+              ],
+      );
 }
 
 /// Typography: Clash Display (display), Satoshi (body), JetBrains Mono (machine).
@@ -292,6 +340,24 @@ class PT {
         fontWeight: FontWeight.w400,
         color: P.inkMuted,
         height: 1.45,
+      );
+
+  /// Home hero greeting and prompt, per the home mockup: a light display
+  /// word and a slate secondary line on the white-to-lilac wash.
+  static TextStyle get heroGreeting => TextStyle(
+        fontFamily: displayFamily,
+        fontSize: 34,
+        fontWeight: FontWeight.w400,
+        color: P.ink,
+        letterSpacing: -0.5,
+        height: 1.1,
+      );
+  static TextStyle get heroSubtitle => TextStyle(
+        fontFamily: _bodyFont,
+        fontSize: 16.8,
+        fontWeight: FontWeight.w400,
+        color: P.isDark ? const Color(0xFFB5ADC9) : const Color(0xFF6E6880),
+        height: 1.35,
       );
 
   static TextStyle get monoSm => TextStyle(
