@@ -63,8 +63,8 @@ const _tiles = <_MoreMeta>[
       'models', 'Models', 'Providers and keys', Icons.memory_rounded, _orange),
   _MoreMeta('memory', 'Memory', 'What your agent remembers',
       Icons.menu_book_outlined, P.accentFill),
-  _MoreMeta('profiles', 'Profiles', 'Identities and roles',
-      Icons.badge_outlined, _pink),
+  _MoreMeta(
+      'profiles', 'Agents', 'Agents and swarms', Icons.badge_outlined, _pink),
   _MoreMeta('skills', 'Skills', 'Installed skill packs',
       Icons.auto_awesome_outlined, P.accentFill),
   _MoreMeta('tools', 'Tools and MCP', 'Servers and tools',
@@ -219,7 +219,7 @@ class _MoreScreenState extends State<MoreScreen> {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     // The search bar is pinned under the app bar; the grid scrolls clear
     // of the floating bar and the bottom nav.
-    final bottomClearance = 76.0 + bottomInset + 16.0;
+    final bottomClearance = 80.0 + bottomInset + 16.0;
     return Container(
       decoration: BoxDecoration(gradient: _wash),
       child: Scaffold(

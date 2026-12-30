@@ -1,6 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -8,13 +11,13 @@ import '../models/models.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
-import '../widgets/chips.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/profile_picture.dart';
 import '../widgets/states.dart';
 import 'mobile_surfaces_screen.dart';
-import 'models_screen.dart' show showModelPickerSheet;
+import 'models_screen.dart' show ModelsScreen, showModelPickerSheet;
+import 'skills_screen.dart';
 
 /// Agent profiles: the `[agents]` table of the runtime config.
 ///
@@ -73,176 +76,215 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
           r.status == 'awaiting_approval' ||
           r.status == 'awaiting_input');
 
+  Future<void> _createAgent({_AgentTemplate? template}) async {
+    final names = (await _future)?.$1.agents.keys.toSet() ?? {};
+    if (!mounted) return;
+    final created = await showPSheet<bool>(
+      context,
+      _CreateProfileSheet(api: widget.api, existing: names, template: template),
+    );
+    if (created == true && mounted) _load();
+  }
+
+  Future<void> _openTemplates() async {
+    final template = await Navigator.of(context).push<_AgentTemplate>(
+      MaterialPageRoute(builder: (_) => const _TemplatesScreen()),
+    );
+    if (template != null && mounted) _createAgent(template: template);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Agents'),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.add_rounded, color: P.accent, weight: 1.6),
-            tooltip: 'New profile',
-            onPressed: () async {
-              final ctx = context;
-              final names = (await _future)?.$1.agents.keys.toSet() ?? {};
-              if (!context.mounted) return;
-              final created = await showPSheet<bool>(
-                ctx,
-                _CreateProfileSheet(api: widget.api, existing: names),
+    return Container(
+      decoration: BoxDecoration(gradient: P.wash),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          title: const Text('Agents'),
+          actions: [
+            IconButton(
+              icon: Icon(Icons.refresh_rounded,
+                  color: P.inkSecondary, weight: 1.6),
+              onPressed: _load,
+            ),
+          ],
+        ),
+        body: FutureBuilder<
+            (
+              ConfigDoc,
+              List<PantheonRun>,
+              List<ScheduledJob>,
+              List<RunProject>
+            )>(
+          future: _future,
+          builder: (context, snap) {
+            if (snap.connectionState == ConnectionState.waiting) {
+              return _skeleton();
+            }
+            if (snap.hasError) {
+              return EmptyState(
+                icon: Icons.cloud_off_outlined,
+                title: 'Couldn\'t load config',
+                body: snap.error.toString(),
+                ctaLabel: 'Retry',
+                onCta: _load,
               );
-              if (!ctx.mounted) return;
-              if (created == true && mounted) _load();
-            },
-          ),
-          IconButton(
-            icon:
-                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
-            onPressed: _load,
-          ),
-        ],
-      ),
-      body: FutureBuilder<
-          (ConfigDoc, List<PantheonRun>, List<ScheduledJob>, List<RunProject>)>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return _skeleton();
-          }
-          if (snap.hasError) {
-            return EmptyState(
-              icon: Icons.cloud_off_outlined,
-              title: 'Couldn\'t load config',
-              body: snap.error.toString(),
-              ctaLabel: 'Retry',
-              onCta: _load,
-            );
-          }
-          final (doc, runs, jobs, projects) = snap.data!;
-          // The runtime always has a default (anonymous) profile: a fresh
-          // install with no [agents] table still runs work as "Default".
-          // It counts as an agent instead of showing an empty state. The
-          // `_default` marker keeps the detail sheet from offering
-          // mutations the server would reject for an undeclared profile.
-          final agents = doc.agents.isEmpty
-              ? <String, Map<String, dynamic>>{
-                  'Default': <String, dynamic>{
-                    'display_name': 'Default',
-                    '_default': true,
-                  },
-                }
-              : doc.agents;
-          final active = doc.activeAgent;
-          final allNames = agents.keys.toList()..sort();
-          final names = switch (_filter) {
-            'Working' => [
-                for (final n in allNames)
-                  if (_isWorking(n, active, runs)) n
-              ],
-            'Idle' => [
-                for (final n in allNames)
-                  if (!_isWorking(n, active, runs)) n
-              ],
-            _ => allNames,
-          };
-          return RefreshIndicator(
-            onRefresh: () async => _load(),
-            color: P.accent,
-            backgroundColor: P.surface,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text('Agents',
-                          style: PT.screenTitle.copyWith(fontSize: 34)),
+            }
+            final (doc, runs, jobs, projects) = snap.data!;
+            // Default always counts as an agent (see
+            // ConfigDoc.agentsWithDefault); this list is never empty.
+            final agents = doc.agentsWithDefault;
+            final active = doc.effectiveActiveAgent;
+            final allNames = agents.keys.toList()
+              ..sort((a, b) {
+                if (a == 'Default') return -1;
+                if (b == 'Default') return 1;
+                return a.compareTo(b);
+              });
+            final names = switch (_filter) {
+              'Working' => [
+                  for (final n in allNames)
+                    if (_isWorking(n, active, runs)) n
+                ],
+              'Idle' => [
+                  for (final n in allNames)
+                    if (!_isWorking(n, active, runs)) n
+                ],
+              _ => allNames,
+            };
+            return RefreshIndicator(
+              onRefresh: () async => _load(),
+              color: P.accent,
+              backgroundColor: P.surface,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
+                children: [
+                  Text(
+                    allNames.length == 1
+                        ? 'One agent. Add more when you need them.'
+                        : '${allNames.length} agents. Add more when you need them.',
+                    style:
+                        PT.body.copyWith(fontSize: 15, color: P.inkSecondary),
+                  ),
+                  if (_workingCount(allNames, active, runs) > 0) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '${_workingCount(allNames, active, runs)} working now',
+                      style: PT.label.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: P.accent,
+                      ),
                     ),
-                    if (_workingCount(allNames, active, runs) > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Text(
-                          '${_workingCount(allNames, active, runs)} working now',
-                          style: PT.label.copyWith(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: P.accent,
-                          ),
-                        ),
-                      ),
                   ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Everyone working for you, in one place.',
-                  style: PT.body.copyWith(fontSize: 16, color: P.inkSecondary),
-                ),
-                const SizedBox(height: 20),
-                _segmented(),
-                const SizedBox(height: 16),
-                if (_filter == 'Projects') ...[
-                  if (projects.isEmpty)
-                    PCard(
-                      child: Text(
-                        'No projects yet. Move a session into a project '
-                        'and it shows up here.',
-                        style: PT.small,
-                      ),
-                    )
-                  else
-                    PRowCard(rows: [
-                      for (final project in projects)
-                        PRow(
-                          title: project.name,
-                          subtitle:
-                              '${project.runs.length} ${project.runs.length == 1 ? 'session' : 'sessions'}',
-                          dotColor: P.accent,
-                          trailing: Icon(Icons.chevron_right_rounded,
-                              color: P.inkFaint, size: 22),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => ProjectsScreen(api: widget.api),
+                  const SizedBox(height: 18),
+                  _segmented(),
+                  const SizedBox(height: 20),
+                  if (_filter == 'Projects') ...[
+                    if (projects.isEmpty)
+                      PCard(
+                        child: Text(
+                          'No projects yet. Move a session into a project '
+                          'and it shows up here.',
+                          style: PT.small,
+                        ),
+                      )
+                    else
+                      PRowCard(rows: [
+                        for (final project in projects)
+                          PRow(
+                            title: project.name,
+                            subtitle:
+                                '${project.runs.length} ${project.runs.length == 1 ? 'session' : 'sessions'}',
+                            dotColor: P.accent,
+                            trailing: Icon(Icons.chevron_right_rounded,
+                                color: P.inkFaint, size: 22),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ProjectsScreen(api: widget.api),
+                              ),
                             ),
                           ),
+                      ]),
+                  ] else ...[
+                    Text('AGENTS', style: PT.overline),
+                    const SizedBox(height: 10),
+                    if (names.isEmpty)
+                      PCard(
+                        child: Text(
+                          _filter == 'Working'
+                              ? 'Nobody is working right now. Only the active '
+                                  'agent can be tied to a running session; the '
+                                  'server does not record which agent a run '
+                                  'belongs to.'
+                              : 'No idle agents.',
+                          style: PT.small,
                         ),
-                    ]),
-                ] else if (names.isEmpty)
-                  PCard(
-                    child: Text(
-                      _filter == 'Working'
-                          ? 'Nobody is working right now. Only the active '
-                              'agent can be tied to a running session; the '
-                              'server does not record which agent a run '
-                              'belongs to.'
-                          : 'No idle agents.',
-                      style: PT.small,
-                    ),
-                  )
-                else
-                  // Design 09: one card, agents as divided rows.
-                  PCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < names.length; i++) ...[
-                          _profileRow(
-                            names[i],
-                            agents[names[i]] ?? {},
-                            active == names[i],
-                            working: _isWorking(names[i], active, runs),
-                            runs: runs,
-                            jobs: jobs,
-                          ),
-                          if (i < names.length - 1)
-                            const Divider(height: 1, indent: 20, endIndent: 20),
-                        ],
+                      )
+                    else
+                      for (final name in names) ...[
+                        _profileCard(
+                          name,
+                          agents[name] ?? {},
+                          active == name,
+                          working: _isWorking(name, active, runs),
+                          runs: runs,
+                          jobs: jobs,
+                        ),
+                        const SizedBox(height: 12),
                       ],
-                    ),
+                    const SizedBox(height: 2),
+                    _specialistCard(),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// The one create entry point on the page: start blank, or copy a
+  /// template. Dashed border, so it reads as an invitation, not an agent.
+  Widget _specialistCard() {
+    return CustomPaint(
+      painter: _DashedBorderPainter(color: P.accent.withValues(alpha: 0.45)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+        child: Column(
+          children: [
+            Text('Want a specialist?', style: PT.cardTitle),
+            const SizedBox(height: 6),
+            Text(
+              'Start blank, or copy a template and change what matters.',
+              style: PT.small.copyWith(color: P.inkMuted),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: GradientButton(
+                    label: 'New agent',
+                    onTap: () => _createAgent(),
                   ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TonalButton(
+                    label: 'Templates',
+                    onTap: _openTemplates,
+                  ),
+                ),
               ],
             ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }
@@ -300,81 +342,81 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     );
   }
 
-  /// One agent row inside the shared card, design 09: avatar, name
-  /// with Working/Idle at the right, then what it is doing.
-  Widget _profileRow(String name, Map<String, dynamic> p, bool isActive,
+  /// One agent card: avatar well, name with a presence dot (green when
+  /// this agent is the one running work, grey otherwise), what it is
+  /// doing, chevron. The active agent's card carries the lavender fill.
+  Widget _profileCard(String name, Map<String, dynamic> p, bool isActive,
       {required bool working,
       List<PantheonRun> runs = const [],
       List<ScheduledJob> jobs = const []}) {
     final display = p['display_name'] as String?;
     final inherits = p['inherits'] as String?;
     final model = p['model'] as String?;
-    final memoryNs = p['memory_namespace'] as String?;
     final role = p['role'] as String? ?? p['description'] as String?;
-    return InkWell(
+    final meta = [
+      if (model != null) model,
+      if (inherits != null) 'inherits $inherits',
+    ].join(', ');
+    return PCard(
       onTap: () => _detail(name, p, isActive),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ProfilePicture(
-              avatar: p['avatar'] as String?,
-              name: name,
-              size: 52,
-              active: isActive,
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          display?.isNotEmpty == true ? display! : name,
-                          style: PT.rowTitle.copyWith(
-                              fontSize: 17, fontWeight: FontWeight.w600),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+      color: isActive ? P.accentSoft.withValues(alpha: 0.55) : null,
+      borderColor: isActive ? P.accent.withValues(alpha: 0.35) : null,
+      padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ProfilePicture(
+            avatar: p['avatar'] as String?,
+            name: display?.isNotEmpty == true ? display! : name,
+            size: 52,
+            active: isActive,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        display?.isNotEmpty == true ? display! : name,
+                        style: PT.rowTitle.copyWith(
+                            fontSize: 16, fontWeight: FontWeight.w700),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        working ? 'Working' : 'Idle',
-                        style: PT.label.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: working ? P.accent : P.inkMuted,
-                        ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isActive || working ? P.ok : P.inkFaint,
                       ),
-                    ],
-                  ),
-                  if (role != null && role.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(role,
-                        style: PT.small.copyWith(color: P.inkMuted),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis),
+                    ),
                   ],
-                  ..._agentActivityLines(name, isActive, runs, jobs),
+                ),
+                if (role != null && role.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text(
-                    [
-                      if (isActive) 'Active',
-                      if (model != null) model,
-                      if (inherits != null) 'inherits $inherits',
-                      if (memoryNs != null) 'memory $memoryNs',
-                    ].join(', ').ifEmpty('agent profile'),
-                    style: PT.meta.copyWith(fontSize: 13),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  Text(role,
+                      style: PT.small.copyWith(color: P.inkMuted),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
                 ],
-              ),
+                ..._agentActivityLines(name, isActive, runs, jobs),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(meta,
+                      style: PT.meta.copyWith(fontSize: 13),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                ],
+              ],
             ),
-          ],
-        ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: P.inkFaint, size: 22),
+        ],
       ),
     );
   }
@@ -448,10 +490,6 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }
 }
 
-extension on String {
-  String ifEmpty(String fallback) => isEmpty ? fallback : this;
-}
-
 /// Detail sheet for one profile: avatar change, fields, and (when not
 /// already active) the "set as active" switch.
 class _ProfileDetailSheet extends StatefulWidget {
@@ -482,6 +520,8 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
   bool _busy = false;
   List<ScheduledJob> _jobs = const [];
   List<PantheonRun> _runs = const [];
+  int? _skillsOn;
+  String? _instructionsPreview;
 
   /// The synthesized Default profile (no [agents] table): the server
   /// rejects `agent = "Default"` as undeclared, so the sheet offers no
@@ -511,6 +551,90 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
         if (mounted) setState(() => _runs = runs);
       } catch (_) {}
     }
+    try {
+      final skills = await widget.api.skills();
+      if (mounted) {
+        setState(() => _skillsOn = skills.where((s) => s.enabled).length);
+      }
+    } catch (_) {}
+    try {
+      final files = await widget.api.profileFiles(widget.name);
+      final entry = files['agents'] as Map?;
+      if (mounted) {
+        setState(
+            () => _instructionsPreview = entry?['content']?.toString() ?? '');
+      }
+    } catch (_) {}
+  }
+
+  /// Model row: declared profiles pick their own model; the built-in
+  /// Default runs the runtime default, so it opens Models instead.
+  Future<void> _pickModel() async {
+    if (_isDefault) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => ModelsScreen(api: widget.api)),
+      );
+      return;
+    }
+    final picked = await showModelPickerSheet(
+      context,
+      widget.api,
+      title: 'Agent model',
+      currentProvider: widget.profile['provider']?.toString() ?? '',
+      currentModel: widget.profile['model']?.toString() ?? '',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.putConfig({
+        'agents.${widget.name}.model': picked.model,
+        'agents.${widget.name}.provider': picked.provider,
+      });
+      widget.onChanged();
+      if (mounted) toast(context, 'Model set to ${picked.model}');
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _detailRow(String title, String? sub, String? value,
+      {VoidCallback? onTap, bool chevron = true}) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: PT.rowTitle.copyWith(fontSize: 15)),
+                  if (sub != null && sub.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(sub,
+                        style: PT.small.copyWith(color: P.inkMuted),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis),
+                  ],
+                ],
+              ),
+            ),
+            if (value != null) ...[
+              const SizedBox(width: 10),
+              Text(value,
+                  style: PT.label.copyWith(fontSize: 14, color: P.accent)),
+            ],
+            if (chevron) ...[
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, color: P.inkFaint, size: 20),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   /// There is no agent-pause endpoint on the server. What can be
@@ -638,42 +762,111 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SheetHandle(),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                ProfilePicture(
-                    avatar: _avatar,
-                    name: widget.name,
-                    size: 64,
-                    active: widget.active),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(widget.name, style: PT.sectionTitle),
-                      const SizedBox(height: 4),
-                      Text('AGENT PROFILE', style: PT.overline),
-                    ],
+            const SizedBox(height: 8),
+            Center(
+              child: Column(
+                children: [
+                  ProfilePicture(
+                      avatar: _avatar,
+                      name: widget.name,
+                      size: 84,
+                      active: widget.active),
+                  const SizedBox(height: 10),
+                  Text(
+                    p['display_name']?.toString() ?? widget.name,
+                    style: PT.sectionTitle,
                   ),
-                ),
-                if (widget.active)
-                  const PillChip(label: 'Active', selected: true),
-              ],
+                  if (!_isDefault) ...[
+                    const SizedBox(height: 6),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _busy ? null : _changePicture,
+                      child: Text('Change avatar',
+                          style:
+                              PT.label.copyWith(fontSize: 13, color: P.accent)),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
-            KvRow('display name', p['display_name']?.toString() ?? '—'),
-            KvRow('inherits', p['inherits']?.toString() ?? '—'),
-            KvRow('model', p['model']?.toString() ?? 'runtime default'),
-            KvRow('provider', p['provider']?.toString() ?? 'runtime default'),
-            KvRow('memory namespace', p['memory_namespace']?.toString() ?? '—',
-                mono: true),
-            KvRow('persona file', p['soul_file']?.toString() ?? '—',
-                mono: true),
-            KvRow('instructions file', p['agents_file']?.toString() ?? '—',
-                mono: true),
-            KvRow('picture', _avatar ?? '—', mono: true),
-            const SizedBox(height: 12),
+            const SizedBox(height: 22),
+            Text('PROFILE', style: PT.overline),
+            const SizedBox(height: 10),
+            PCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              child: Column(
+                children: [
+                  _detailRow('Name', null,
+                      p['display_name']?.toString() ?? widget.name,
+                      chevron: false),
+                  Divider(height: 1, color: P.divider),
+                  _detailRow(
+                    'Model',
+                    p['provider']?.toString() ??
+                        (_isDefault ? 'Runtime default' : null),
+                    p['model']?.toString() ?? 'Default',
+                    onTap: _busy ? null : _pickModel,
+                  ),
+                  Divider(height: 1, color: P.divider),
+                  _detailRow(
+                    'Instructions',
+                    _instructionsPreview == null
+                        ? null
+                        : _instructionsPreview!.trim().isEmpty
+                            ? 'Empty, tap to write'
+                            : _instructionsPreview!.trim(),
+                    null,
+                    onTap: () async {
+                      final saved = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => _PersonaFileEditor(
+                            api: widget.api,
+                            profileName: widget.name,
+                            file: 'agents',
+                            title: 'Instructions',
+                          ),
+                        ),
+                      );
+                      if (saved == true) {
+                        widget.onChanged();
+                        _loadActivity();
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text('ACCESS', style: PT.overline),
+            const SizedBox(height: 10),
+            PCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              child: Column(
+                children: [
+                  _detailRow(
+                    'Skills',
+                    _skillsOn == null ? null : '$_skillsOn on',
+                    null,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => SkillsScreen(api: widget.api)),
+                    ),
+                  ),
+                  Divider(height: 1, color: P.divider),
+                  _detailRow(
+                    'Approval mode',
+                    'How much it may do alone.',
+                    p['approval_mode']?.toString() ?? 'Runtime default',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => ModelsScreen(api: widget.api)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
             Text('User file', style: PT.meta),
             const SizedBox(height: 6),
             TextField(
@@ -689,11 +882,6 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
             TonalButton(
               label: _busy ? 'Working...' : 'Save user file',
               onTap: _busy ? null : _saveUserFile,
-            ),
-            const SizedBox(height: 16),
-            TonalButton(
-              label: _busy ? 'Working...' : 'Change picture',
-              onTap: _busy ? null : _changePicture,
             ),
             const SizedBox(height: 16),
             Text('Setup', style: PT.meta),
@@ -854,16 +1042,7 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
                   ),
                 ),
               ),
-            ] else
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  'This install has no [agents] table yet. The default '
-                  'profile takes every run until you create one.',
-                  style: PT.meta.copyWith(color: P.inkMuted),
-                  textAlign: TextAlign.center,
-                ),
-              ),
+            ],
             if (widget.active)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -1011,13 +1190,18 @@ class _AvatarPickerState extends State<_AvatarPicker> {
   }
 }
 
-/// Create-profile form. Writes the new `[agents.<name>]` table through
-/// dotted-path `PUT /api/config` changes.
+/// Create-agent form. Writes the new `[agents.<name>]` table through
+/// dotted-path `PUT /api/config` changes, then the persona/user/
+/// instructions contents through the profile-files endpoint.
 class _CreateProfileSheet extends StatefulWidget {
   final PantheonApi api;
   final Set<String> existing;
 
-  const _CreateProfileSheet({required this.api, required this.existing});
+  /// Prefill from a template copy, when opened that way.
+  final _AgentTemplate? template;
+
+  const _CreateProfileSheet(
+      {required this.api, required this.existing, this.template});
 
   @override
   State<_CreateProfileSheet> createState() => _CreateProfileSheetState();
@@ -1025,22 +1209,25 @@ class _CreateProfileSheet extends StatefulWidget {
 
 class _CreateProfileSheetState extends State<_CreateProfileSheet> {
   final _name = TextEditingController();
-  final _display = TextEditingController();
+  final _persona = TextEditingController();
+  final _user = TextEditingController();
+  final _instructions = TextEditingController();
   String? _provider;
   String? _model;
-  final _namespace = TextEditingController();
-  final _soul = TextEditingController();
-  final _agentsFile = TextEditingController();
-  final _userFile = TextEditingController();
   String? _inherits;
   String? _avatar;
+  bool _separateMemory = true;
   bool _saving = false;
-
-  static final _slug = RegExp(r'^[a-z0-9][a-z0-9_-]*$');
 
   @override
   void initState() {
     super.initState();
+    final t = widget.template;
+    if (t != null) {
+      _name.text = t.name;
+      _persona.text = t.persona;
+      _instructions.text = t.instructions;
+    }
     // Keep the avatar-preview initial in sync with the typed name.
     _name.addListener(() => setState(() {}));
   }
@@ -1048,14 +1235,19 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
   @override
   void dispose() {
     _name.dispose();
-    _display.dispose();
-
-    _namespace.dispose();
-    _soul.dispose();
-    _agentsFile.dispose();
-    _userFile.dispose();
+    _persona.dispose();
+    _user.dispose();
+    _instructions.dispose();
     super.dispose();
   }
+
+  /// The config id derived from the one Name field: lowercase slug.
+  /// The entered name itself stays the display name.
+  String get _slug => _name.text
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9_-]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
 
   Future<void> _pickAvatar() async {
     final picked =
@@ -1063,18 +1255,35 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
     if (picked != null) setState(() => _avatar = picked);
   }
 
-  Future<void> _save() async {
-    final name = _name.text.trim().toLowerCase();
-    if (name.isEmpty) {
-      toast(context, 'Give the profile a name first');
-      return;
+  /// Upload reads a text file into the field beside the button.
+  Future<void> _uploadInto(TextEditingController c) async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['md', 'markdown', 'txt'],
+        withData: true,
+      );
+      final f = result?.files.singleOrNull;
+      if (f == null || !mounted) return;
+      if (f.bytes == null) {
+        toast(context, 'Could not read that file. Try another.');
+        return;
+      }
+      setState(() => c.text = utf8.decode(f.bytes!, allowMalformed: true));
+    } catch (e) {
+      if (mounted) toastError(context, e);
     }
-    if (!_slug.hasMatch(name)) {
-      toast(context, 'Name must be a slug: lowercase letters, digits, - and _');
+  }
+
+  Future<void> _save() async {
+    final display = _name.text.trim();
+    final name = _slug;
+    if (display.isEmpty || name.isEmpty) {
+      toast(context, 'Give the agent a name first');
       return;
     }
     if (widget.existing.contains(name)) {
-      toast(context, 'A profile named "$name" already exists');
+      toast(context, 'An agent named "$display" already exists');
       return;
     }
     setState(() => _saving = true);
@@ -1083,24 +1292,35 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
       final changes = <String, dynamic>{
         // Always send display_name so the table is created even when
         // every other field is left blank.
-        '$prefix.display_name': _display.text.trim().ifEmpty(name),
+        '$prefix.display_name': display,
+        // Separate memory is the namespace choice in plain words: on
+        // keeps the server default (agent:<name>, never inherited),
+        // off points at the shared default namespace.
+        if (!_separateMemory) '$prefix.memory_namespace': 'default',
       };
-      void put(String key, String value) {
-        final v = value.trim();
+      void put(String key, String? value) {
+        final v = value?.trim() ?? '';
         if (v.isNotEmpty) changes['$prefix.$key'] = v;
       }
 
-      put('inherits', _inherits ?? '');
-      put('model', _model ?? '');
-      put('provider', _provider ?? '');
-      put('memory_namespace', _namespace.text);
-      put('soul_file', _soul.text);
-      put('agents_file', _agentsFile.text);
-      put('user_file', _userFile.text);
+      put('inherits', _inherits);
+      put('model', _model);
+      put('provider', _provider);
       if (_avatar != null) changes['$prefix.avatar'] = _avatar;
       await widget.api.putConfig(changes);
+      // Persona contents land through the same profile-files endpoint
+      // the detail editor uses; empty fields write nothing.
+      Future<void> writeFile(String file, TextEditingController c) async {
+        if (c.text.trim().isNotEmpty) {
+          await widget.api.saveProfileFile(name, file, c.text);
+        }
+      }
+
+      await writeFile('soul', _persona);
+      await writeFile('user', _user);
+      await writeFile('agents', _instructions);
       if (!mounted) return;
-      toast(context, 'Profile "$name" created');
+      toast(context, 'Agent "$display" created');
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -1110,43 +1330,49 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
     }
   }
 
-  Widget _field(TextEditingController c, String label, String hint,
-      {TextInputType? keyboard}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
-        controller: c,
-        style: PT.body,
-        keyboardType: keyboard,
-        decoration: InputDecoration(labelText: label, hintText: hint),
-      ),
-    );
-  }
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: Text(text,
+            style: PT.label.copyWith(fontSize: 13, color: P.inkSecondary)),
+      );
 
-  Widget _dropdown(String label, String? value, List<String> options,
-      ValueChanged<String?> onChanged,
-      {String emptyLabel = 'None (default)'}) {
+  Widget _textArea(String title, TextEditingController c, String hint) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: PT.meta),
-          const SizedBox(height: 6),
-          DropdownButtonFormField<String>(
-            initialValue: value,
-            items: options
-                .map((o) => DropdownMenuItem(
-                    value: o.isEmpty ? null : o,
-                    child: Text(o.isEmpty ? emptyLabel : o)))
-                .toList(),
-            onChanged: onChanged,
-            style: PT.body.copyWith(fontSize: 14),
-            dropdownColor: P.surface,
-            decoration: const InputDecoration(
-              contentPadding:
-                  EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(title,
+                    style:
+                        PT.label.copyWith(fontSize: 13, color: P.inkSecondary)),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _uploadInto(c),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.upload_rounded,
+                        size: 16, color: P.accent, weight: 1.8),
+                    const SizedBox(width: 5),
+                    Text('Upload',
+                        style:
+                            PT.label.copyWith(fontSize: 13, color: P.accent)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          TextField(
+            controller: c,
+            style: PT.body.copyWith(fontSize: 15),
+            minLines: 3,
+            maxLines: 6,
+            decoration: InputDecoration(hintText: hint),
           ),
         ],
       ),
@@ -1166,10 +1392,8 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
           children: [
             const SheetHandle(),
             const SizedBox(height: 12),
-            Text('New profile', style: PT.sectionTitle),
-            const SizedBox(height: 4),
-            Text('AGENT PROFILE', style: PT.overline),
-            const SizedBox(height: 16),
+            Text('New agent', style: PT.sectionTitle),
+            const SizedBox(height: 18),
             Row(
               children: [
                 GestureDetector(
@@ -1177,85 +1401,126 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
                   child: ProfilePicture(
                       avatar: _avatar, name: _name.text, size: 64),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 14),
                 Expanded(
-                  child: Text(
-                    _avatar == null
-                        ? 'Tap the circle to pick a picture.'
-                        : 'Picture selected, tap to change.',
-                    style: PT.meta.copyWith(color: P.inkFaint),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _pickAvatar,
+                        child: Text(
+                          _avatar == null ? 'Add avatar' : 'Change avatar',
+                          style:
+                              PT.label.copyWith(fontSize: 14, color: P.accent),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text('Optional. A letter works too.',
+                          style: PT.meta.copyWith(color: P.inkFaint)),
+                    ],
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: 20),
+            _label('Name'),
+            TextField(
+              controller: _name,
+              style: PT.body.copyWith(fontSize: 15),
+              decoration: const InputDecoration(hintText: 'Agent name'),
+            ),
             const SizedBox(height: 16),
-            _field(_name, 'Name', 'e.g. assistant, the [agents.<name>] key'),
-            _field(_display, 'Display name', 'e.g. Assistant'),
-            _dropdown('Inherits', _inherits, inheritsOptions,
-                (v) => setState(() => _inherits = v),
-                emptyLabel: 'None'),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Model', style: PT.meta),
-                  const SizedBox(height: 6),
-                  InkWell(
-                    onTap: () async {
-                      final picked = await showModelPickerSheet(
-                        context,
-                        widget.api,
-                        title: 'Profile model',
-                        currentProvider: _provider ?? '',
-                        currentModel: _model ?? '',
-                      );
-                      if (picked != null && mounted) {
-                        setState(() {
-                          _provider = picked.provider;
-                          _model = picked.model;
-                        });
-                      }
-                    },
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 14),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: P.borderStrong),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+            _label('Inherits'),
+            DropdownButtonFormField<String>(
+              initialValue: _inherits,
+              items: inheritsOptions
+                  .map((o) => DropdownMenuItem(
+                      value: o.isEmpty ? null : o,
+                      child: Text(o.isEmpty ? 'None' : o)))
+                  .toList(),
+              onChanged: (v) => setState(() => _inherits = v),
+              style: PT.body.copyWith(fontSize: 14),
+              dropdownColor: P.surface,
+              decoration: const InputDecoration(
+                contentPadding:
+                    EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              ),
+            ),
+            const SizedBox(height: 16),
+            _label('Model'),
+            InkWell(
+              onTap: () async {
+                final picked = await showModelPickerSheet(
+                  context,
+                  widget.api,
+                  title: 'Agent model',
+                  currentProvider: _provider ?? '',
+                  currentModel: _model ?? '',
+                );
+                if (picked != null && mounted) {
+                  setState(() {
+                    _provider = picked.provider;
+                    _model = picked.model;
+                  });
+                }
+              },
+              child: Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                decoration: BoxDecoration(
+                  color: P.tonal,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
                       child: Text(
-                        _model == null
-                            ? 'Default model (tap to pick)'
-                            : '$_provider · $_model',
-                        style: PT.body.copyWith(fontSize: 14),
+                        _model == null ? 'Default model' : _model!,
+                        style: PT.body.copyWith(
+                            fontSize: 15, fontWeight: FontWeight.w600),
                       ),
                     ),
-                  ),
-                ],
+                    Text(
+                      _model == null ? 'Pick' : (_provider ?? ''),
+                      style: PT.label.copyWith(fontSize: 13, color: P.accent),
+                    ),
+                  ],
+                ),
               ),
             ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text('Advanced', style: PT.meta),
-              subtitle: Text(
-                'Memory namespace and persona files. Defaults are fine '
-                'for most profiles.',
-                style: PT.faint,
-              ),
+            const SizedBox(height: 20),
+            _textArea('Persona', _persona, 'Who is this agent?'),
+            _textArea('User', _user, 'Who is it helping?'),
+            _textArea(
+                'Instructions', _instructions, 'How should this agent behave?'),
+            Row(
               children: [
-                _field(
-                    _namespace, 'Memory namespace', 'defaults to agent:<name>'),
-                _field(_soul, 'Persona file', 'path to SOUL.md equivalent'),
-                _field(_userFile, 'User file', 'path to USER.md equivalent'),
-                _field(_agentsFile, 'Instructions file',
-                    'path to AGENTS.md equivalent'),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Separate memory',
+                          style: PT.rowTitle.copyWith(fontSize: 15)),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Its own memory, not shared with other agents.',
+                        style: PT.small.copyWith(color: P.inkMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: _separateMemory,
+                  activeTrackColor: P.accentFill,
+                  onChanged: (v) => setState(() => _separateMemory = v),
+                ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 20),
             GradientButton(
-              label: _saving ? 'Creating...' : 'Create profile',
+              label: _saving ? 'Creating...' : 'Create agent',
               onTap: _saving ? null : _save,
             ),
           ],
@@ -1536,6 +1801,188 @@ class _PersonaFileEditorState extends State<_PersonaFileEditor> {
                   ],
                 ),
               ),
+      ),
+    );
+  }
+}
+
+/// Dashed rounded border for the specialist invitation card. Flutter
+/// has no dashed BoxBorder, so it is painted.
+class _DashedBorderPainter extends CustomPainter {
+  final Color color;
+
+  const _DashedBorderPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(
+          Offset.zero & size, const Radius.circular(P.cardRadius)));
+    const dash = 6.0;
+    const gap = 5.0;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        canvas.drawPath(metric.extractPath(distance, distance + dash), paint);
+        distance += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorderPainter old) => old.color != color;
+}
+
+/// A starter agent: name and one-line description for the list, plus
+/// the persona/instructions the new-agent form is prefilled with.
+/// These four are bundled in the app; there is no template endpoint.
+class _AgentTemplate {
+  final String name;
+  final String description;
+  final Color color;
+  final String persona;
+  final String instructions;
+
+  const _AgentTemplate({
+    required this.name,
+    required this.description,
+    required this.color,
+    required this.persona,
+    required this.instructions,
+  });
+}
+
+const _agentTemplates = [
+  _AgentTemplate(
+    name: 'Researcher',
+    description: 'Digs sources, cites claims, flags weak evidence.',
+    color: Color(0xFF7223FF),
+    persona: 'A careful researcher. Curious, sceptical, and allergic to '
+        'unsourced claims.',
+    instructions: 'Check primary sources before repeating a claim. Cite '
+        'where each fact came from, and say plainly when the evidence is '
+        'thin or the sources disagree.',
+  ),
+  _AgentTemplate(
+    name: 'Coder',
+    description:
+        'Reads the repo first. Smallest correct change, tests before done.',
+    color: Color(0xFF0E7490),
+    persona: 'A senior engineer who reads the codebase before touching it.',
+    instructions: 'Match the existing patterns in the repo. Make the '
+        'smallest correct change, run the tests, and report what you '
+        'actually verified.',
+  ),
+  _AgentTemplate(
+    name: 'Writer',
+    description: 'Drafts in your voice. No AI tells, no filler.',
+    color: Color(0xFFBE185D),
+    persona: 'A sharp editor with a plain, human voice.',
+    instructions: 'Write short and concrete. Cut filler, stock phrases '
+        'and sales language. Keep the writer\'s own words where they '
+        'already work.',
+  ),
+  _AgentTemplate(
+    name: 'Ops',
+    description: 'Watches jobs, logs and costs. Reports, does not improvise.',
+    color: Color(0xFFB45309),
+    persona: 'A steady operator. Calm, exact, and honest about bad news.',
+    instructions: 'Report status with numbers: what ran, what failed, '
+        'what it cost. Flag problems early and do not improvise fixes '
+        'beyond what was asked.',
+  ),
+];
+
+/// Templates list: copy one into the new-agent form, then change what
+/// matters.
+class _TemplatesScreen extends StatelessWidget {
+  const _TemplatesScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(gradient: P.wash),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          title: const Text('Templates'),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+          children: [
+            Text(
+              'Copy one, then change what matters.',
+              style: PT.body.copyWith(fontSize: 15, color: P.inkSecondary),
+            ),
+            const SizedBox(height: 20),
+            PCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              child: Column(
+                children: [
+                  for (var i = 0; i < _agentTemplates.length; i++) ...[
+                    InkWell(
+                      onTap: () =>
+                          Navigator.of(context).pop(_agentTemplates[i]),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: _agentTemplates[i]
+                                    .color
+                                    .withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                _agentTemplates[i].name[0],
+                                style: TextStyle(
+                                  fontFamily: PT.displayFamily,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: _agentTemplates[i].color,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(_agentTemplates[i].name,
+                                      style: PT.rowTitle),
+                                  const SizedBox(height: 2),
+                                  Text(_agentTemplates[i].description,
+                                      style:
+                                          PT.small.copyWith(color: P.inkMuted)),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.chevron_right_rounded,
+                                color: P.inkFaint, size: 22),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (i < _agentTemplates.length - 1)
+                      Divider(height: 1, color: P.divider),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

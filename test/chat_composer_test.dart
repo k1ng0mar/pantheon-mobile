@@ -139,18 +139,22 @@ void main() {
     expect(find.text('one\ntwo\nthree'), findsOneWidget);
   });
 
-  testWidgets('send dims when empty and fires onSend when tapped with text',
+  testWidgets('send is pale when empty and fires onSend when tapped with text',
       (tester) async {
     var sent = 0;
     await tester
         .pumpWidget(_harness(composerEmpty: true, onSend: () => sent++));
     await tester.pumpAndSettle();
 
-    // Dimmed, non-functional while empty.
-    final opacity = tester.widget<AnimatedOpacity>(find.ancestor(
-        of: find.byIcon(Icons.arrow_upward_rounded),
-        matching: find.byType(AnimatedOpacity)));
-    expect(opacity.opacity, 0.35);
+    // Pale lavender circle, non-functional while empty.
+    final sendCircle = tester
+        .widgetList<Container>(find.ancestor(
+            of: find.byIcon(Icons.arrow_upward_rounded),
+            matching: find.byType(Container)))
+        .first;
+    final sendDeco = sendCircle.decoration! as BoxDecoration;
+    expect(sendDeco.shape, BoxShape.circle);
+    expect(sendDeco.color, isNot(const Color(0xFF7223FF)));
     await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
     await tester.pump();
     expect(sent, 0);

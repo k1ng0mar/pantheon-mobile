@@ -316,7 +316,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ModelsScreen(api: api)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('Default'), findsWidgets);
+    // The default row carries the model name now, under the
+    // DEFAULT section label.
+    expect(find.text('DEFAULT'), findsOneWidget);
+    expect(find.text('claude-sonnet'), findsOneWidget);
     // Fallbacks and approval mode are their own pages now (designs
     // 63/64); the models list carries nav rows with current state.
     final listScrollable = find

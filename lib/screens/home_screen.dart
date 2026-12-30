@@ -67,7 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Vertical room the pinned deck and composer need, so the list
   /// scrolls clear of them instead of hiding content behind them.
   static const _deckGap = 20.0;
-  static const _tabBarHeight = 76.0;
+  static const _tabBarHeight = 80.0;
   static const _deckHeight = 84.0; // two 37dp chip rows + 10dp gap
   static const _composerHeight = 54.0;
 

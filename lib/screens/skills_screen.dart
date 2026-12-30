@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/pantheon_api.dart';
 import '../theme.dart';
-import '../widgets/chips.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/skill_import_sheet.dart';
@@ -24,6 +23,9 @@ class _SkillsScreenState extends State<SkillsScreen> {
   Future<List<Skill>>? _future;
   final Set<String> _busy = {};
   String _query = '';
+
+  /// 0 = Pantheon scope, 1 = yours (external scope).
+  int _tab = 0;
 
   @override
   void initState() {
@@ -89,7 +91,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
     final ok = await confirmAction(
       context,
       title: 'Delete skill?',
-      body: '"${s.name}" will be removed from the pantheon scope permanently.',
+      body: '"${s.name}" will be removed permanently.',
       confirmLabel: 'Delete',
       destructive: true,
     );
@@ -106,207 +108,254 @@ class _SkillsScreenState extends State<SkillsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: widget.embedded
-          ? null
-          : AppBar(
-              title: const Text('Skills'),
-              actions: [
-                IconButton(
-                  icon: Icon(Icons.refresh_rounded,
-                      color: P.inkSecondary, weight: 1.6),
-                  onPressed: _load,
-                ),
-              ],
-            ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _import,
-        backgroundColor: P.accentDeep,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.download_rounded, weight: 2),
-        label:
-            const Text('Import', style: TextStyle(fontWeight: FontWeight.w600)),
-      ),
-      body: FutureBuilder<List<Skill>>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return _skeleton();
-          }
-          if (snap.hasError) {
-            return EmptyState(
-              icon: Icons.cloud_off_outlined,
-              title: 'Couldn\'t load skills',
-              body: snap.error.toString(),
-              ctaLabel: 'Retry',
-              onCta: _load,
-            );
-          }
-          final skills = snap.data!;
-          if (skills.isEmpty) {
-            return const EmptyState(
-              icon: Icons.extension_outlined,
-              title: 'No skills installed',
-              body: 'Import one with the button below.',
-            );
-          }
-          final q = _query.trim().toLowerCase();
-          bool matches(Skill s) =>
-              q.isEmpty ||
-              s.name.toLowerCase().contains(q) ||
-              (s.description ?? '').toLowerCase().contains(q);
-          final pantheon =
-              skills.where((s) => s.scope == 'pantheon' && matches(s)).toList();
-          final external =
-              skills.where((s) => s.scope != 'pantheon' && matches(s)).toList();
-          return RefreshIndicator(
-            onRefresh: () async => _load(),
-            color: P.accent,
-            backgroundColor: P.surface,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 140),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 4),
-                  child: TextField(
-                    onChanged: (v) => setState(() => _query = v),
-                    decoration: InputDecoration(
-                      hintText: 'Search skills...',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                      filled: true,
-                      fillColor: P.tonal,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        borderSide: BorderSide.none,
+    return Container(
+      decoration: BoxDecoration(gradient: P.wash),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: widget.embedded
+            ? null
+            : AppBar(
+                backgroundColor: Colors.transparent,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+                title: const Text('Skills'),
+                actions: [
+                  IconButton(
+                    icon: Icon(Icons.refresh_rounded,
+                        color: P.inkSecondary, weight: 1.6),
+                    onPressed: _load,
+                  ),
+                ],
+              ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: _import,
+          backgroundColor: P.accentFill,
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.download_rounded, weight: 2),
+          label: const Text('Import',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+        ),
+        body: FutureBuilder<List<Skill>>(
+          future: _future,
+          builder: (context, snap) {
+            if (snap.connectionState == ConnectionState.waiting) {
+              return _skeleton();
+            }
+            if (snap.hasError) {
+              return EmptyState(
+                icon: Icons.cloud_off_outlined,
+                title: 'Couldn\'t load skills',
+                body: snap.error.toString(),
+                ctaLabel: 'Retry',
+                onCta: _load,
+              );
+            }
+            final skills = snap.data!;
+            if (skills.isEmpty) {
+              return const EmptyState(
+                icon: Icons.extension_outlined,
+                title: 'No skills installed',
+                body: 'Import one with the button below.',
+              );
+            }
+            final pantheon =
+                skills.where((s) => s.scope == 'pantheon').toList();
+            final yours = skills.where((s) => s.scope != 'pantheon').toList();
+            final tabSkills = _tab == 0 ? pantheon : yours;
+            final q = _query.trim().toLowerCase();
+            final shown = tabSkills
+                .where((s) =>
+                    q.isEmpty ||
+                    s.name.toLowerCase().contains(q) ||
+                    (s.description ?? '').toLowerCase().contains(q))
+                .toList();
+            final onCount = tabSkills.where((s) => s.enabled).length;
+            return RefreshIndicator(
+              onRefresh: () async => _load(),
+              color: P.accent,
+              backgroundColor: P.surface,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                    P.pagePadding, 4, P.pagePadding, 140),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextField(
+                      onChanged: (v) => setState(() => _query = v),
+                      decoration: InputDecoration(
+                        hintText: 'Search skills',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        filled: true,
+                        fillColor: P.isDark
+                            ? P.tonal
+                            : P.accentSoft.withValues(alpha: 0.55),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: BorderSide(color: P.accent, width: 2),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
                       ),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 12),
                     ),
                   ),
-                ),
-                if (pantheon.isEmpty && external.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 40),
-                    child: Text('No skills match "$_query".',
-                        textAlign: TextAlign.center, style: PT.small),
+                    padding: const EdgeInsets.only(top: 18, bottom: 12),
+                    child: Row(
+                      children: [
+                        _tabLabel('Pantheon', 0),
+                        const SizedBox(width: 22),
+                        _tabLabel('Yours', 1),
+                        const Spacer(),
+                        Text('$onCount on',
+                            style: PT.small.copyWith(color: P.inkMuted)),
+                      ],
+                    ),
                   ),
-                if (pantheon.isNotEmpty) ...[
-                  const Overline('Pantheon'),
-                  for (var i = 0; i < pantheon.length; i++)
-                    StaggerItem(index: i, child: _card(pantheon[i])),
+                  if (shown.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 40),
+                      child: Text(
+                        q.isEmpty
+                            ? (_tab == 0
+                                ? 'No Pantheon skills.'
+                                : 'No skills of yours yet. Import one below.')
+                            : 'No skills match "$_query".',
+                        textAlign: TextAlign.center,
+                        style: PT.small,
+                      ),
+                    )
+                  else
+                    PCard(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 2),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < shown.length; i++) ...[
+                            if (i > 0)
+                              Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: P.accentSoft.withValues(alpha: 0.7)),
+                            StaggerItem(index: i, child: _row(shown[i])),
+                          ],
+                        ],
+                      ),
+                    ),
                 ],
-                if (external.isNotEmpty) ...[
-                  const Overline('External'),
-                  for (var i = 0; i < external.length; i++)
-                    StaggerItem(
-                        index: i + pantheon.length, child: _card(external[i])),
-                ],
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
 
-  Widget _card(Skill s) {
+  Widget _tabLabel(String label, int index) {
+    final active = _tab == index;
+    return GestureDetector(
+      onTap: () => setState(() => _tab = index),
+      child: Text(
+        label,
+        style: PT.label.copyWith(
+          fontSize: 15,
+          color: active ? P.accent : P.inkMuted,
+        ),
+      ),
+    );
+  }
+
+  /// One skill row: mono name and description left, the toggle right.
+  /// The toggle is the state and the action in one control; yours
+  /// also carry a delete trash under it. Bundled Pantheon skills
+  /// cannot be deleted, so their rows stay toggle-only.
+  Widget _row(Skill s) {
     final busy = _busy.contains(s.name);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: PCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      padding: const EdgeInsets.symmetric(vertical: 15),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(s.name,
-                      style: PT.mono.copyWith(color: P.ink, fontSize: 13)),
-                ),
-                StatusChip(
-                  label: s.enabled ? 'ON' : 'OFF',
-                  color: s.enabled ? P.ok : P.inkFaint,
-                ),
+                Text(s.name,
+                    style: PT.mono.copyWith(
+                        color: P.ink,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600)),
+                if (s.description != null && s.description!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(s.description!,
+                      style: PT.small.copyWith(color: P.inkMuted, height: 1.5),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis),
+                ],
               ],
             ),
-            if (s.description != null && s.description!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(s.description!,
-                  style: PT.meta, maxLines: 2, overflow: TextOverflow.ellipsis),
-            ],
-            const SizedBox(height: 10),
-            if (busy)
-              SizedBox(
-                height: 36,
-                child: Center(
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (busy)
+                const SizedBox(
+                  width: 52,
+                  height: 31,
+                  child: Center(
                     child: SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: P.accent))),
-              )
-            else
-              Row(
-                children: [
-                  Expanded(
-                    child: _ActionPill(
-                      label: s.enabled ? 'Disable' : 'Enable',
-                      color: s.enabled ? P.warn : P.ok,
-                      onTap: () => _toggle(s),
-                    ),
+                            strokeWidth: 2.5, color: P.accentFill)),
                   ),
-                  if (s.scope == 'pantheon') ...[
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _ActionPill(
-                        label: 'Delete',
-                        color: P.err,
-                        onTap: () => _delete(s),
-                      ),
+                )
+              else
+                Switch(
+                  value: s.enabled,
+                  activeTrackColor: P.accentFill,
+                  onChanged: (_) => _toggle(s),
+                ),
+              if (_tab == 1) ...[
+                const SizedBox(height: 10),
+                GestureDetector(
+                  onTap: () => _delete(s),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: P.err.withValues(alpha: 0.09),
                     ),
-                  ],
-                ],
-              ),
-          ],
-        ),
+                    child: Icon(Icons.delete_outline_rounded,
+                        size: 17, color: P.err),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _skeleton() {
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(P.pagePadding, 12, P.pagePadding, 24),
       itemCount: 5,
       itemBuilder: (_, __) => const Padding(
         padding: EdgeInsets.only(bottom: 10),
-        child: Shimmer(width: double.infinity, height: 110, radius: 16),
-      ),
-    );
-  }
-}
-
-class _ActionPill extends StatelessWidget {
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _ActionPill(
-      {required this.label, required this.color, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: color.withValues(alpha: 0.6)),
-          color: color.withValues(alpha: 0.1),
-        ),
-        alignment: Alignment.center,
         child:
-            Text(label, style: PT.label.copyWith(fontSize: 13, color: color)),
+            Shimmer(width: double.infinity, height: 92, radius: P.cardRadius),
       ),
     );
   }

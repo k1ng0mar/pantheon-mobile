@@ -5,7 +5,6 @@ import '../services/pantheon_api.dart';
 import '../services/profile_scope.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
-import '../widgets/chips.dart';
 import '../widgets/forms.dart';
 import '../widgets/pantheon_card.dart';
 import '../widgets/states.dart';
@@ -134,66 +133,142 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Tasks'),
-        actions: [
-          IconButton(
-            icon:
-                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
-            onPressed: () {
-              _loadJobs();
-              _loadTemplates();
-            },
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _tab == 0 ? _createJobSheet() : _createTemplateSheet(),
-        backgroundColor: P.accentDeep,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded, weight: 2),
-        label: Text(_tab == 0 ? 'New job' : 'New template',
-            style: const TextStyle(fontWeight: FontWeight.w600)),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SegTab(
-                      label: 'Jobs',
-                      selected: _tab == 0,
-                      onTap: () => setState(() => _tab = 0)),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SegTab(
-                      label: 'Templates',
-                      selected: _tab == 1,
-                      onTap: () => setState(() => _tab = 1)),
-                ),
-              ],
+    return Container(
+      decoration: BoxDecoration(gradient: P.wash),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          title: const Text('Tasks'),
+          actions: [
+            IconButton(
+              icon: Icon(Icons.refresh_rounded,
+                  color: P.inkSecondary, weight: 1.6),
+              onPressed: () {
+                _loadJobs();
+                _loadTemplates();
+              },
             ),
-          ),
-          if (_tab == 0)
+          ],
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: () =>
+              _tab == 0 ? _createJobSheet() : _createTemplateSheet(),
+          backgroundColor: P.accentFill,
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.add_rounded, weight: 2),
+          label: Text(_tab == 0 ? 'New job' : 'New template',
+              style: const TextStyle(fontWeight: FontWeight.w600)),
+        ),
+        body: Column(
+          children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Schedules run in the dashboard server\'s local timezone.',
-                  style: PT.meta,
-                ),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+              child: Row(
+                children: [
+                  Expanded(child: _tabPill('Jobs', 0)),
+                  const SizedBox(width: 9),
+                  Expanded(child: _tabPill('Templates', 1)),
+                ],
               ),
             ),
-          Expanded(
-            child: _tab == 0 ? _jobsList() : _templatesList(),
-          ),
-        ],
+            if (_tab == 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Schedules run in the dashboard server\'s local timezone.',
+                    style: PT.small.copyWith(color: P.inkMuted),
+                  ),
+                ),
+              ),
+            Expanded(
+              child: _tab == 0 ? _jobsList() : _templatesList(),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  /// Jobs/Templates tab pill: solid purple when active, lavender when not.
+  Widget _tabPill(String label, int tab) {
+    final selected = _tab == tab;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _tab = tab),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        height: 46,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          color: selected ? P.accentFill : P.accentSoft,
+        ),
+        child: Text(label,
+            style: PT.label.copyWith(
+                fontSize: 14.5,
+                color: selected ? Colors.white : P.inkSecondary)),
+      ),
+    );
+  }
+
+  /// Lavender schedule chip shared by job and template cards.
+  Widget _scheduleChip(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: P.accentSoft,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(label,
+          style: PT.label.copyWith(fontSize: 12.5, color: P.accent),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis),
+    );
+  }
+
+  /// Quiet purple text action for card footers.
+  Widget _quietAction(String label, VoidCallback onTap) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+        child: Text(label,
+            style: PT.label.copyWith(fontSize: 13.5, color: P.accent)),
+      ),
+    );
+  }
+
+  /// Red trash circle replacing the Delete outline buttons.
+  Widget _trashButton(VoidCallback onTap) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: P.err.withValues(alpha: 0.1),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(Icons.delete_outline_rounded, size: 17, color: P.err),
+      ),
+    );
+  }
+
+  Widget _cardFooter(List<Widget> children) {
+    return Column(
+      children: [
+        const SizedBox(height: 10),
+        Divider(height: 1, color: P.divider),
+        Row(children: children),
+      ],
     );
   }
 
@@ -230,7 +305,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           color: P.accent,
           backgroundColor: P.surface,
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 150),
             itemCount: jobs.length,
             itemBuilder: (context, i) =>
                 StaggerItem(index: i, child: _jobCard(jobs[i])),
@@ -242,102 +317,85 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   Widget _jobCard(ScheduledJob j) {
     final busy = _busy.contains(j.id);
-    final parts = [
+    final sub = [
+      if (j.paused)
+        'Paused'
+      else if (j.nextFireMs != null)
+        'Next run ${timeAgo(j.nextFireMs!, future: true)}',
+      if (j.lastRunMs != null) 'last run ${timeAgo(j.lastRunMs!)}',
       if (j.agent != null) 'agent · ${j.agent}',
       if (j.model != null) '${j.model}',
-      if (j.lastRunMs != null) 'last run ${timeAgo(j.lastRunMs!)}',
-      if (j.nextFireMs != null && !j.paused)
-        'next ${timeAgo(j.nextFireMs!, future: true)}',
-    ];
+    ].join(' · ');
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: PCard(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                StatusDot(
-                    color: j.paused ? P.inkFaint : P.ok, hollow: j.paused),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(j.task,
-                      style: PT.rowTitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(j.task,
+                          style: PT.rowTitle.copyWith(fontSize: 15.5),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis),
+                      if (sub.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(sub,
+                            style: PT.small.copyWith(color: P.inkMuted),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis),
+                      ],
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 8),
-                StatusChip(
-                    label: j.paused ? 'PAUSED' : 'ACTIVE',
-                    color: j.paused ? P.inkFaint : P.ok),
+                const SizedBox(width: 12),
+                if (busy)
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2.5, color: P.accent),
+                  )
+                else
+                  Switch(
+                    value: !j.paused,
+                    activeTrackColor: P.accentFill,
+                    onChanged: (_) => _togglePaused(j),
+                  ),
               ],
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                PillChip(
-                    label: naturalCronLabel(j.kind.expr) ?? j.kind.display,
-                    selected: false),
-                ...parts.map((p) => Text(p, style: PT.meta)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (busy)
-              SizedBox(
-                height: 36,
-                child: Center(
-                    child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: P.accent))),
-              )
-            else
-              Row(
-                children: [
-                  Expanded(
-                    child: PillButton(
-                      label: 'Run now',
-                      filled: false,
-                      onTap: () => _trigger(j),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: PillButton(
-                      label: j.paused ? 'Resume' : 'Pause',
-                      filled: false,
-                      color: P.warn,
-                      onTap: () => _togglePaused(j),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: PillButton(
-                      label: 'Edit',
-                      filled: false,
-                      onTap: () => _editJob(j),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: PillButton(
-                      label: 'Delete',
-                      filled: false,
-                      color: P.err,
-                      onTap: () => _deleteJob(j),
-                    ),
-                  ),
-                ],
-              ),
+            _cardFooter([
+              Flexible(child: _scheduleChip(_jobScheduleLabel(j))),
+              const SizedBox(width: 12),
+              _quietAction('Run now', () => _trigger(j)),
+              const SizedBox(width: 10),
+              _quietAction('Edit', () => _editJob(j)),
+              const Spacer(),
+              _trashButton(() => _deleteJob(j)),
+            ]),
           ],
         ),
       ),
     );
+  }
+
+  /// Schedule chip text: plain words where the shape is known
+  /// ("Daily at 7:00am", "Every 6h"), the raw trigger otherwise.
+  String _jobScheduleLabel(ScheduledJob j) {
+    if (j.kind.type == 'cron' && j.kind.expr != null) {
+      final human = _humanSchedule('cron', j.kind.expr!);
+      if (!human.startsWith('Scheduled')) return human;
+    }
+    final display = j.kind.display;
+    return display.isEmpty
+        ? display
+        : display[0].toUpperCase() + display.substring(1);
   }
 
   Future<void> _createJobSheet() => _jobSheet();
@@ -425,32 +483,28 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 children: [
                   const SheetHandle(),
                   const SizedBox(height: 8),
-                  Text(
+                  _sheetTitle(
+                      ctx,
                       edit != null
                           ? 'Edit scheduled job'
                           : template != null
                               ? 'New job from template'
-                              : 'New scheduled job',
-                      style: PT.sectionTitle),
-                  const SizedBox(height: 16),
+                              : 'New scheduled job'),
+                  const SizedBox(height: 18),
+                  _sheetLabel('Task'),
                   TextField(
                     controller: taskCtrl,
                     minLines: 2,
                     maxLines: 4,
                     style: PT.body,
-                    decoration: const InputDecoration(
-                      labelText: 'Task',
-                      hintText: 'What should the agent do?',
-                    ),
+                    decoration: _sheetField('What should the agent do?'),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+                  _sheetLabel('When, in your words'),
                   TextField(
                     controller: whenCtrl,
                     style: PT.body,
-                    decoration: const InputDecoration(
-                      labelText: 'When, in your words',
-                      hintText: 'e.g. every Friday at 5pm',
-                    ),
+                    decoration: _sheetField('e.g. every Friday at 5pm'),
                     onChanged: (v) {
                       final parsed = parseNaturalWhen(v);
                       setSheet(() {
@@ -503,41 +557,38 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       const Switch(value: false, onChanged: null),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Text('SCHEDULE', style: PT.overline),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
+                  _sheetLabel('Schedule'),
                   Row(
                     children: [
                       _kindChip(
                           setSheet, 'every', 'Every', kind, (v) => kind = v),
                       const SizedBox(width: 8),
-                      _kindChip(
-                          setSheet, 'cron', 'Cron', kind, (v) => kind = v),
+                      _kindChip(setSheet, 'cron', 'cron', kind, (v) => kind = v,
+                          mono: true),
                       const SizedBox(width: 8),
                       _kindChip(
                           setSheet, 'once', 'Once', kind, (v) => kind = v),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  if (kind == 'every')
+                  if (kind == 'every') ...[
+                    _sheetLabel('Interval'),
                     TextField(
                       controller: everyCtrl,
-                      style: PT.body,
-                      decoration: const InputDecoration(
-                        labelText: 'Interval',
-                        hintText: 'e.g. 30m, 2h, 1d',
-                      ),
+                      style: PT.mono.copyWith(color: P.ink, fontSize: 14),
+                      decoration: _sheetField('1h', suffix: '30m · 2h · 1d'),
                     ),
-                  if (kind == 'cron')
+                  ],
+                  if (kind == 'cron') ...[
+                    _sheetLabel('Cron expression'),
                     TextField(
                       controller: cronCtrl,
-                      style: PT.mono.copyWith(color: P.ink),
-                      decoration: const InputDecoration(
-                        labelText: 'Cron expression',
-                        hintText: 'e.g. 0 9 * * *',
-                        helperText: 'Server time',
-                      ),
+                      style: PT.mono.copyWith(color: P.ink, fontSize: 14),
+                      decoration:
+                          _sheetField('0 9 * * *', helper: 'Server time'),
                     ),
+                  ],
                   if (kind == 'once')
                     TonalButton(
                       label: onceAt == null
@@ -565,22 +616,33 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ),
                   const SizedBox(height: 12),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: agentCtrl,
-                          style: PT.body,
-                          decoration: const InputDecoration(
-                              labelText: 'Agent (optional)'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _sheetLabel('Agent', optional: true),
+                            TextField(
+                              controller: agentCtrl,
+                              style: PT.body,
+                              decoration: _sheetField('Default agent'),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: TextField(
-                          controller: modelCtrl,
-                          style: PT.body,
-                          decoration: const InputDecoration(
-                              labelText: 'Model (optional)'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _sheetLabel('Model', optional: true),
+                            TextField(
+                              controller: modelCtrl,
+                              style: PT.body,
+                              decoration: _sheetField('Default model'),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -673,25 +735,88 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return '${n.label} · first run one interval after you save it';
   }
 
+  /// Sheet title with a close X on the right.
+  Widget _sheetTitle(BuildContext ctx, String title) {
+    return Row(
+      children: [
+        Expanded(child: Text(title, style: PT.sectionTitle)),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.pop(ctx, false),
+          child: Icon(Icons.close_rounded, color: P.inkFaint, size: 20),
+        ),
+      ],
+    );
+  }
+
+  /// Label above a sheet field; [optional] renders quieter beside it.
+  Widget _sheetLabel(String text, {bool optional = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Row(
+        children: [
+          Text(text,
+              style: PT.label.copyWith(fontSize: 12.5, color: P.inkSecondary)),
+          if (optional)
+            Text('  optional',
+                style: PT.small.copyWith(fontSize: 12.5, color: P.inkFaint)),
+        ],
+      ),
+    );
+  }
+
+  /// Lavender sheet field, purple border on focus.
+  InputDecoration _sheetField(String hint, {String? helper, String? suffix}) {
+    final radius = BorderRadius.circular(18);
+    return InputDecoration(
+      hintText: hint,
+      helperText: helper,
+      suffixText: suffix,
+      filled: true,
+      fillColor: P.isDark ? P.tonal : P.accentSoft.withValues(alpha: 0.45),
+      border:
+          OutlineInputBorder(borderRadius: radius, borderSide: BorderSide.none),
+      enabledBorder:
+          OutlineInputBorder(borderRadius: radius, borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+          borderRadius: radius,
+          borderSide: BorderSide(color: P.accent, width: 1.5)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 17),
+    );
+  }
+
+  /// Schedule kind pill: selected solid purple with a check,
+  /// unselected lavender. Cron keeps its mono label.
   Widget _kindChip(StateSetter setSheet, String value, String label,
-      String current, ValueChanged<String> onSelect) {
+      String current, ValueChanged<String> onSelect,
+      {bool mono = false}) {
     final selected = value == current;
     return Expanded(
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () => setSheet(() => onSelect(value)),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          height: 46,
+          alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
-            color: selected ? P.accentSoft : Colors.transparent,
-            border: Border.all(
-                color: selected ? P.accent : P.borderStrong, width: 1),
+            color: selected ? P.accentFill : P.accentSoft,
           ),
-          alignment: Alignment.center,
-          child: Text(label,
-              style: PT.label.copyWith(
-                  fontSize: 13, color: selected ? P.ink : P.inkSecondary)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                const Icon(Icons.check_rounded, size: 15, color: Colors.white),
+                const SizedBox(width: 6),
+              ],
+              Text(label,
+                  style: (mono ? PT.mono : PT.label).copyWith(
+                      fontSize: mono ? 13 : 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? Colors.white : P.inkSecondary)),
+            ],
+          ),
         ),
       ),
     );
@@ -764,7 +889,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           color: P.accent,
           backgroundColor: P.surface,
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 150),
             itemCount: templates.length,
             itemBuilder: (context, i) =>
                 StaggerItem(index: i, child: _templateCard(templates[i])),
@@ -776,8 +901,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   Widget _templateCard(ScheduleTemplate t) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: PCard(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -785,67 +911,31 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               children: [
                 Expanded(
                   child: Text(_readableName(t.name),
-                      style: PT.rowTitle.copyWith(fontSize: 15)),
+                      style: PT.rowTitle.copyWith(fontSize: 15.5)),
                 ),
-                PillChip(
-                    label: _humanSchedule(t.scheduleType, t.scheduleDetail),
-                    selected: false),
+                const SizedBox(width: 12),
+                _scheduleChip(_humanSchedule(t.scheduleType, t.scheduleDetail)),
               ],
             ),
             if (t.description != null && t.description!.isNotEmpty) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
                   t.description!.replaceAllMapped(
                       RegExp(r'\{\{\s*([A-Za-z0-9_-]+)\s*\}\}'),
                       (m) => _readableName(m.group(1)!)),
-                  style: PT.meta),
+                  style: PT.small.copyWith(color: P.inkMuted)),
             ],
-            if (t.vars.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: t.vars
-                    .map((v) => Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: P.tonal,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: P.border),
-                          ),
-                          child: Text(
-                            v.defaultValue != null
-                                ? '${_readableName(v.name)}: ${v.defaultValue}'
-                                : _readableName(v.name),
-                            style:
-                                PT.label.copyWith(fontSize: 12, height: 1.25),
-                          ),
-                        ))
-                    .toList(),
+            _cardFooter([
+              const Spacer(),
+              PillButton(
+                label: 'Use',
+                filled: true,
+                color: P.accentFill,
+                onTap: () => _useTemplate(t),
               ),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: PillButton(
-                    label: 'Use template',
-                    filled: false,
-                    onTap: () => _useTemplate(t),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: PillButton(
-                    label: 'Delete',
-                    filled: false,
-                    color: P.err,
-                    onTap: () => _deleteTemplate(t),
-                  ),
-                ),
-              ],
-            ),
+              const SizedBox(width: 10),
+              _trashButton(() => _deleteTemplate(t)),
+            ]),
           ],
         ),
       ),
@@ -871,58 +961,44 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 children: [
                   const SheetHandle(),
                   const SizedBox(height: 8),
-                  Text('New template', style: PT.sectionTitle),
-                  const SizedBox(height: 16),
+                  _sheetTitle(ctx, 'New template'),
+                  const SizedBox(height: 18),
+                  _sheetLabel('Name'),
                   TextField(
                     controller: nameCtrl,
-                    style: PT.mono.copyWith(color: P.ink),
-                    decoration: const InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'e.g. morning-brief',
-                    ),
+                    style: PT.mono.copyWith(color: P.ink, fontSize: 14),
+                    decoration: _sheetField('e.g. morning-brief'),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+                  _sheetLabel('Description', optional: true),
                   TextField(
                     controller: descCtrl,
                     minLines: 2,
                     maxLines: 3,
                     style: PT.body,
-                    decoration: const InputDecoration(
-                      labelText: 'Description (optional)',
-                    ),
+                    decoration: _sheetField('What does it do?'),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+                  _sheetLabel('Schedule'),
                   Row(
                     children: [
-                      Expanded(
-                        child: PillChip(
-                          label: 'every',
-                          selected: schedKind == 'every',
-                          onTap: () => setSheet(() => schedKind = 'every'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: PillChip(
-                          label: 'cron',
-                          selected: schedKind == 'cron',
-                          onTap: () => setSheet(() => schedKind = 'cron'),
-                        ),
-                      ),
+                      _kindChip(setSheet, 'every', 'Every', schedKind,
+                          (v) => schedKind = v),
+                      const SizedBox(width: 9),
+                      _kindChip(setSheet, 'cron', 'cron', schedKind,
+                          (v) => schedKind = v,
+                          mono: true),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+                  _sheetLabel(
+                      schedKind == 'every' ? 'Interval' : 'Cron expression'),
                   TextField(
                     controller: schedCtrl,
-                    style: PT.body,
-                    decoration: InputDecoration(
-                      labelText:
-                          schedKind == 'every' ? 'Interval' : 'Cron expression',
-                      hintText: schedKind == 'every'
-                          ? 'e.g. 30m, 2h, 1d'
-                          : 'e.g. 0 9 * * *',
-                      helperText: schedKind == 'cron' ? 'Server time' : null,
-                    ),
+                    style: PT.mono.copyWith(color: P.ink, fontSize: 14),
+                    decoration: schedKind == 'every'
+                        ? _sheetField('1h', suffix: '30m · 2h · 1d')
+                        : _sheetField('0 9 * * *', helper: 'Server time'),
                   ),
                   const SizedBox(height: 20),
                   Row(
@@ -979,7 +1055,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   Widget _skeleton(double h) {
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       itemCount: 4,
       itemBuilder: (_, __) => Padding(
         padding: const EdgeInsets.only(bottom: 10),

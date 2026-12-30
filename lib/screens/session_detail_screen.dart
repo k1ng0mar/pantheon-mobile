@@ -239,7 +239,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   String _agentName = 'Pantheon';
 
   /// Header profile label: the run's named profile, else 'Default'.
-  String _profileLabel = 'Default';
 
   /// Known context limit for the current provider/model, from
   /// `GET /api/models`. Null = the backend does not know it.
@@ -414,7 +413,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       if (!mounted) return;
       final modelLine = await _safeModelLine();
       final agentName = await _safeAgentName();
-      final profileLabel = await _safeProfileLabel(run.agent);
       final approvals = run.status == 'awaiting_approval'
           ? await _safeRunApprovals()
           : <Approval>[];
@@ -428,7 +426,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           ..addAll(run.transcript);
         _modelLine = modelLine;
         _agentName = agentName;
-        _profileLabel = profileLabel;
         _runApprovals = approvals;
         _error = null;
         _loading = false;
@@ -495,22 +492,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
       if (name != null && name.isNotEmpty) return name;
     } catch (_) {}
     return 'Pantheon';
-  }
-
-  /// Profile label for the header: display name of the run's bound
-  /// profile (or the active one), 'Default' when unnamed.
-  Future<String> _safeProfileLabel(String? runAgent) async {
-    try {
-      final doc = await widget.api.getConfig();
-      final name = (runAgent != null && runAgent.isNotEmpty)
-          ? runAgent
-          : doc.activeAgent;
-      if (name == null || name.isEmpty) return 'Default';
-      final display = doc.agents[name]?['display_name']?.toString();
-      return (display != null && display.isNotEmpty) ? display : name;
-    } catch (_) {
-      return (runAgent != null && runAgent.isNotEmpty) ? runAgent : 'Default';
-    }
   }
 
   /// Resolve the context limit once per provider/model pair. The
@@ -2009,95 +1990,110 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     final live = _isLive(_run?.status ?? '');
     final statusWord = _terminalStatusWord(_run?.status);
     final statusFailed = _run?.status == 'failed';
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: Icon(Icons.chevron_left_rounded,
-              size: 30, color: P.ink, weight: 1.6),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        // Conversation-first header: the title (tap to rename) over a
-        // compact `Mode · model` line (tap for model + Plan/Build
-        // config). Execution metadata lives in Session details, reached
-        // from the actions menu, not in a permanent banner.
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GestureDetector(
-              onTap: _run == null ? null : () => _slashTitle(''),
-              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-            GestureDetector(
-              onTap: _run == null ? null : _openConfigSheet,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (live) ...[
-                    const LiveDot(size: 7),
-                    const SizedBox(width: 5),
-                  ],
-                  Flexible(
-                    child: Text(
-                      _headerLabel(),
-                      style: PT.small.copyWith(color: P.inkMuted, fontSize: 12),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (statusWord != null) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      statusWord,
-                      style: PT.small.copyWith(
-                        color: statusFailed ? P.err : P.inkMuted,
-                        fontSize: 12,
+    return Container(
+      decoration: BoxDecoration(gradient: P.wash),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+            icon: Icon(Icons.chevron_left_rounded,
+                size: 30, color: P.ink, weight: 1.6),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          // Conversation-first header: the title (tap to rename) over a
+          // compact `Mode · model` line (tap for model + Plan/Build
+          // config). Execution metadata lives in Session details, reached
+          // from the actions menu, not in a permanent banner.
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GestureDetector(
+                onTap: _run == null ? null : () => _slashTitle(''),
+                child:
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+              GestureDetector(
+                onTap: _run == null ? null : _openConfigSheet,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (live) ...[
+                      const LiveDot(size: 7),
+                      const SizedBox(width: 5),
+                    ],
+                    Flexible(
+                      child: Text(
+                        _headerLabel(),
+                        style:
+                            PT.small.copyWith(color: P.inkMuted, fontSize: 12),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (statusWord != null) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        statusWord,
+                        style: PT.small.copyWith(
+                          color: statusFailed
+                              ? P.err
+                              : _run?.status == 'completed'
+                                  ? P.ok
+                                  : P.inkMuted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              icon: Icon(Icons.mic_none_rounded, color: P.ink, weight: 1.6),
+              tooltip: 'Live voice',
+              onPressed: _openVoice,
+            ),
+            IconButton(
+              icon: Icon(Icons.edit_square, color: P.ink, weight: 1.6),
+              tooltip: 'New chat',
+              onPressed: () =>
+                  showNewChatSheet(context, widget.api, agentName: _agentName),
+            ),
+            IconButton(
+              icon: Icon(Icons.more_horiz_rounded, color: P.ink, weight: 1.6),
+              tooltip: 'Session actions',
+              onPressed: _openActionsPopover,
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.mic_none_rounded, color: P.ink, weight: 1.6),
-            tooltip: 'Live voice',
-            onPressed: _openVoice,
-          ),
-          IconButton(
-            icon: Icon(Icons.edit_square, color: P.ink, weight: 1.6),
-            tooltip: 'New chat',
-            onPressed: () =>
-                showNewChatSheet(context, widget.api, agentName: _agentName),
-          ),
-          IconButton(
-            icon: Icon(Icons.more_horiz_rounded, color: P.ink, weight: 1.6),
-            tooltip: 'Session actions',
-            onPressed: _openActionsPopover,
-          ),
-        ],
+        body: _loading
+            ? _skeleton()
+            : _error != null
+                ? EmptyState(
+                    icon: Icons.cloud_off_outlined,
+                    title: 'Couldn\'t load session',
+                    body: _error!,
+                    ctaLabel: 'Retry',
+                    onCta: () => _load(initial: true),
+                  )
+                : _chatTab(),
       ),
-      body: _loading
-          ? _skeleton()
-          : _error != null
-              ? EmptyState(
-                  icon: Icons.cloud_off_outlined,
-                  title: 'Couldn\'t load session',
-                  body: _error!,
-                  ctaLabel: 'Retry',
-                  onCta: () => _load(initial: true),
-                )
-              : _chatTab(),
     );
   }
 
   String get _modeLabel => _run?.mode == 'plan' ? 'Plan' : 'Build';
 
-  /// Header subtitle: profile and mode, e.g. 'Default · Build'.
-  /// Run status (Failed) renders beside it, distinct.
-  String _headerLabel() => '$_profileLabel · $_modeLabel';
+  /// Header subtitle: mode only, e.g. 'Build'. The profile name
+  /// (often 'Default') stays out; run status renders beside it,
+  /// green when completed.
+  String _headerLabel() => _modeLabel;
 
   /// Composer chip: provider and model only, no mode text. Mode
   /// swaps by long-pressing the chip or from the config sheet.
@@ -3229,14 +3225,12 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           rows.add(StaggerItem(
               index: indices.first, child: _liveActivityPill(inline)));
         }
-        // Every inline step was stopped before it ran: one grouped card
-        // naming the cause and the count, instead of N empty-input cards.
-        final allBlocked = inline.length > 1 &&
-            inline.every((st) => st.status == _StepStatus.blocked);
-        if (allBlocked) {
+        // One card per burst: grouped rows with the worst-status chip
+        // in the header, instead of a stack of Input/Output cards.
+        if (inline.length > 1) {
           rows.add(StaggerItem(
               index: indices.first,
-              child: _blockedGroupCard(inline, steps, live)));
+              child: _toolGroupCard(inline, steps, live)));
         } else {
           for (final st in inline) {
             rows.add(StaggerItem(
@@ -3372,7 +3366,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     }
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       itemCount: rows.length,
       itemBuilder: (context, i) => rows[i],
     );
@@ -4078,61 +4072,175 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
-  /// Inline execute/live card (designs 07/69/73): title with duration
-  /// or Running/Completed on the right, Input and Output halves each
-  /// with Copy, result lines ticked/crossed as the tool reported
-  /// them. Browser steps get the Open browser entry (56/73), MCP
-  /// steps name their server and link to MCP servers (65). Tapping
-  /// the card opens the full work log.
-  Widget _toolCard(_ThoughtStep st, List<_ThoughtStep> all, bool live) {
+  /// Status chip for a tool step: DONE green, FAILED red, BLOCKED
+  /// amber, RUNNING purple. Never "Ran" for a call that did not run.
+  Widget _stepChip(_ThoughtStep st) {
+    final (label, color) = switch (st.status) {
+      _StepStatus.done => ('DONE', P.ok),
+      _StepStatus.error => ('FAILED', P.err),
+      _StepStatus.blocked => ('BLOCKED', P.warn),
+      _StepStatus.running => ('RUNNING', P.accent),
+    };
+    return StatusChip(label: label, color: color);
+  }
+
+  IconData _stepIcon(_ThoughtStep st) {
+    if (st.status == _StepStatus.blocked) return Icons.block_rounded;
+    if (st.status == _StepStatus.error) return Icons.error_outline_rounded;
+    return switch (st.kind) {
+      'command' => Icons.terminal_rounded,
+      'file-search' => Icons.search_rounded,
+      'web-search' => Icons.public_rounded,
+      'read' => Icons.description_outlined,
+      'edit' => Icons.edit_outlined,
+      'delegate' => Icons.hub_outlined,
+      _ => Icons.build_outlined,
+    };
+  }
+
+  /// One-line mono argument for a step row: the first meaningful
+  /// string argument (command, path, query, url...), never raw JSON.
+  String? _argSummary(_ThoughtStep st) {
+    final call = st.call;
+    if (call == null) return null;
+    final m = _argsMap(call.arguments);
+    if (m == null || m.isEmpty) return null;
+    for (final key in const [
+      'command',
+      'cmd',
+      'path',
+      'file',
+      'query',
+      'url',
+      'pattern',
+      'name',
+      'task',
+    ]) {
+      final v = m[key];
+      if (v is String && v.trim().isNotEmpty) {
+        return _trunc(v.trim().replaceAll('\n', ' '), 64);
+      }
+    }
+    for (final v in m.values) {
+      if (v is String && v.trim().isNotEmpty) {
+        return _trunc(v.trim().replaceAll('\n', ' '), 64);
+      }
+    }
+    return null;
+  }
+
+  Widget _stepRow(_ThoughtStep st, {bool last = false}) {
+    final arg = _argSummary(st);
     final dur = _stepDuration(st);
-    final statusText = switch (st.status) {
-      _StepStatus.running => 'Running',
-      _StepStatus.error => 'Failed',
-      _StepStatus.blocked => 'Blocked',
-      _StepStatus.done => dur ?? 'Completed',
-    };
-    final statusColor = switch (st.status) {
-      _StepStatus.running => P.accent,
-      _StepStatus.error => P.err,
-      _StepStatus.blocked => P.warn,
-      _StepStatus.done => dur != null ? P.inkFaint : P.ok,
-    };
-    final toolName = st.call?.name ?? '';
-    final isBrowser = toolName.toLowerCase().contains('browser');
-    final mcpServer =
-        toolName.contains('__') ? toolName.split('__').first : null;
-    final input = st.args.trim();
-    final outputLines = st.output
-        .trim()
-        .split('\n')
-        .where((l) => l.trim().isNotEmpty)
-        .take(6)
-        .toList();
-    Widget copyBtn(String text, String what) => GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            Clipboard.setData(ClipboardData(text: text));
-            toast(context, '$what copied.');
-            HapticFeedback.lightImpact();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: Text('Copy',
-                style: PT.small
-                    .copyWith(color: P.inkMuted, fontWeight: FontWeight.w600)),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      decoration: last
+          ? null
+          : BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                    color: P.isDark ? P.divider : const Color(0xFFF6F2FD)),
+              ),
+            ),
+      child: Row(
+        children: [
+          Icon(_stepIcon(st),
+              size: 17,
+              color: st.status == _StepStatus.blocked
+                  ? P.warn
+                  : st.status == _StepStatus.error
+                      ? P.err
+                      : P.accent),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(st.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: PT.body.copyWith(fontSize: 14)),
+                if (arg != null)
+                  Text(arg,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: PT.monoSm.copyWith(color: P.inkMuted)),
+              ],
+            ),
           ),
-        );
+          const SizedBox(width: 10),
+          _stepChip(st),
+          if (dur != null) ...[
+            const SizedBox(width: 8),
+            Text(dur, style: PT.meta.copyWith(color: P.inkFaint)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// One card per tool burst: summary title, call count, worst-status
+  /// chip in the header, one row per call, the reason once at the
+  /// bottom. Tapping opens the Thoughts sheet with full detail.
+  Widget _toolGroupCard(
+      List<_ThoughtStep> inline, List<_ThoughtStep> all, bool live) {
+    final count = inline.length;
+    final failed = inline.where((s) => s.status == _StepStatus.error).length;
+    final blocked = inline.where((s) => s.status == _StepStatus.blocked).length;
+    final running = inline.where((s) => s.status == _StepStatus.running).length;
+    final (chipLabel, chipColor) = failed > 0
+        ? ('$failed FAILED', P.err)
+        : blocked > 0
+            ? ('$blocked BLOCKED', P.warn)
+            : running > 0
+                ? ('RUNNING', P.accent)
+                : ('DONE', P.ok);
+    // Honest summary from the kinds present, no invented narrative.
+    final kinds = inline.map((s) => s.kind).toSet();
+    final title = kinds.length == 1
+        ? switch (kinds.first) {
+            'command' => 'Commands',
+            'file-search' => 'Searched files',
+            'web-search' => 'Searched the web',
+            'read' => 'Read files',
+            'edit' => 'Edited files',
+            'delegate' => 'Delegated work',
+            _ => 'Tool calls',
+          }
+        : 'Tool calls';
+    String? reason;
+    if (blocked > 0) {
+      final who = blockedByPolicy(inline
+              .firstWhere((s) => s.status == _StepStatus.blocked)
+              .output) ??
+          'policy';
+      final name = who.startsWith('extension') ? 'Extension policy' : 'Policy';
+      final words = blocked == count
+          ? (count == 2 ? 'both' : 'all $count')
+          : '$blocked of $count';
+      reason = '$name stopped $words before they ran. '
+          'Nothing executed, so there is no output to show.';
+    } else if (failed > 0) {
+      final first = inline
+          .firstWhere((s) => s.status == _StepStatus.error)
+          .output
+          .trim()
+          .split('\n')
+          .first
+          .trim();
+      if (first.isNotEmpty) reason = _trunc(first, 140);
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _openThoughts(all, live),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
         decoration: BoxDecoration(
           color: P.surface,
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: P.border),
+          border:
+              Border.all(color: P.isDark ? P.border : const Color(0xFFECE5F8)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -4140,46 +4248,70 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
             Row(
               children: [
                 Expanded(
-                  child: Text(st.label,
-                      style: PT.label
-                          .copyWith(fontSize: 15, fontWeight: FontWeight.w800)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: PT.body.copyWith(
+                              fontSize: 15, fontWeight: FontWeight.w600)),
+                      Text('$count calls', style: PT.meta),
+                    ],
+                  ),
                 ),
-                Text(statusText,
-                    style: PT.small.copyWith(
-                        color: statusColor, fontWeight: FontWeight.w700)),
+                StatusChip(label: chipLabel, color: chipColor),
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, size: 18, color: P.inkFaint),
               ],
             ),
-            if (input.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Input',
-                        style: PT.label.copyWith(
-                            color: P.accent, fontWeight: FontWeight.w800)),
-                  ),
-                  copyBtn(input, 'Input'),
-                ],
-              ),
+            const SizedBox(height: 6),
+            for (var i = 0; i < inline.length; i++)
+              _stepRow(inline[i], last: i == inline.length - 1),
+            if (reason != null) ...[
               const SizedBox(height: 4),
-              Text(input,
-                  style: PT.small.copyWith(color: P.inkSecondary),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis),
+              Text(reason,
+                  style:
+                      PT.small.copyWith(color: P.inkSecondary, height: 1.45)),
+              const SizedBox(height: 8),
             ],
-            if (outputLines.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Output',
-                        style: PT.label.copyWith(
-                            color: P.accent, fontWeight: FontWeight.w800)),
-                  ),
-                  copyBtn(st.output, 'Output'),
-                ],
-              ),
-              const SizedBox(height: 4),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Single inline tool card: label, status chip, duration, mono
+  /// argument, short output preview. No Input/Output labels, no Copy
+  /// buttons, no raw JSON; full detail lives in the Thoughts sheet.
+  /// Browser steps keep Open browser, MCP steps keep their server link.
+  Widget _toolCard(_ThoughtStep st, List<_ThoughtStep> all, bool live) {
+    final toolName = st.call?.name ?? '';
+    final isBrowser = toolName.toLowerCase().contains('browser');
+    final mcpServer =
+        toolName.contains('__') ? toolName.split('__').first : null;
+    final outputLines = st.output
+        .trim()
+        .split('\n')
+        .where((l) => l.trim().isNotEmpty)
+        .take(3)
+        .toList();
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openThoughts(all, live),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        decoration: BoxDecoration(
+          color: P.surface,
+          borderRadius: BorderRadius.circular(24),
+          border:
+              Border.all(color: P.isDark ? P.border : const Color(0xFFECE5F8)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _stepRow(st, last: true),
+            if (outputLines.isNotEmpty && st.status != _StepStatus.blocked) ...[
+              const SizedBox(height: 2),
               for (final line in outputLines)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 3),
@@ -4196,7 +4328,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 ),
             ],
             if (isBrowser) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => Navigator.of(context).push(
@@ -4217,7 +4349,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
               ),
             ],
             if (mcpServer != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
@@ -4241,95 +4373,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 ],
               ),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// One grouped card for a turn where every inline call was stopped by
-  /// policy before it ran (the "Extension policy stopped all three..."
-  /// card). Tapping opens the Thoughts sheet like the single-step card.
-  Widget _blockedGroupCard(
-      List<_ThoughtStep> blocked, List<_ThoughtStep> all, bool live) {
-    final who = blockedByPolicy(blocked.first.output) ?? 'policy';
-    final count = blocked.length;
-    final words = count == 1
-        ? '1 call'
-        : count == 2
-            ? 'both'
-            : 'all $count';
-    final title = who.startsWith('extension') ? 'Extension policy' : 'Policy';
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _openThoughts(all, live),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-        decoration: BoxDecoration(
-          color: P.surface,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: P.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: P.err.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.warning_amber_rounded,
-                      size: 18, color: P.err),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Checked the harness',
-                          style: PT.body.copyWith(
-                              fontSize: 15, fontWeight: FontWeight.w700)),
-                      Text('$count call${count == 1 ? '' : 's'}',
-                          style: PT.meta),
-                    ],
-                  ),
-                ),
-                StatusChip(label: '$count BLOCKED', color: P.warn),
-                const SizedBox(width: 6),
-                Icon(Icons.expand_less_rounded,
-                    size: 18, color: P.inkSecondary),
-              ],
-            ),
-            const SizedBox(height: 8),
-            for (final st in blocked)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  children: [
-                    const Icon(Icons.block_rounded, size: 16, color: P.warn),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(st.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: PT.body.copyWith(fontSize: 14)),
-                    ),
-                    Text('BLOCKED',
-                        style: PT.monoEyebrow.copyWith(color: P.warn)),
-                  ],
-                ),
-              ),
-            const Divider(height: 16),
-            Text(
-              '$title stopped $words before they ran. Nothing executed, so '
-              'there is no output to show.',
-              style: PT.small.copyWith(color: P.inkSecondary, height: 1.45),
-            ),
           ],
         ),
       ),
@@ -6689,13 +6732,14 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ActiveProfileAvatar(api: widget.api, size: 22),
+              ActiveProfileAvatar(api: widget.api, size: 26),
               const SizedBox(width: 8),
               // Assistant messages carry the agent/profile name, not a
               // generic "ASSISTANT", resolved best-effort from config.
-              Text(isTool ? 'TOOL' : _agentName,
-                  style: PT.monoEyebrow
-                      .copyWith(color: isTool ? P.info : P.accent)),
+              // Plain semibold, no caps eyebrow, no model name here.
+              Text(isTool ? 'Tool' : _agentName,
+                  style: PT.label
+                      .copyWith(fontSize: 14, fontWeight: FontWeight.w600)),
             ],
           ),
         ),
@@ -6725,10 +6769,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                       ? P.tonal
                       : P.surface,
               borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(P.r18),
-                topRight: Radius.circular(P.r18),
-                bottomLeft: Radius.circular(isUser ? P.r18 : P.r4),
-                bottomRight: Radius.circular(isUser ? P.r4 : P.r18),
+                topLeft: const Radius.circular(20),
+                topRight: const Radius.circular(20),
+                bottomLeft: Radius.circular(isUser ? 20 : 6),
+                bottomRight: Radius.circular(isUser ? 6 : 20),
               ),
               border: isUser && !pasted ? null : Border.all(color: P.border),
             ),
@@ -8484,6 +8528,19 @@ class _ThoughtStep {
     }
     final past = result != null || !live;
     final human = _humanToolName(call.name);
+    // Blocked or failed calls never read as "Ran": plain infinitive,
+    // the status chip carries what happened.
+    final status = _statusForResult(result, live);
+    if (status == _StepStatus.blocked || status == _StepStatus.error) {
+      return switch (kind) {
+        'command' => 'Run command',
+        'file-search' => 'Search files',
+        'web-search' => 'Search the web',
+        'read' => 'Read file',
+        'edit' => 'Edit file',
+        _ => human,
+      };
+    }
     return switch (kind) {
       'command' => past ? 'Ran command' : 'Running command',
       'file-search' => past ? 'Searched files' : 'Searching files',

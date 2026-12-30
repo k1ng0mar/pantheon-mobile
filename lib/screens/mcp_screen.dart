@@ -129,65 +129,64 @@ class _McpScreenState extends State<McpScreen> {
                 children: [
                   const SheetHandle(),
                   const SizedBox(height: 8),
-                  Text('Add MCP server', style: PT.sectionTitle),
-                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('Add MCP server', style: PT.sectionTitle),
+                      ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => Navigator.pop(ctx, false),
+                        child: Icon(Icons.close_rounded,
+                            color: P.inkFaint, size: 20),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _sheetLabel('Name'),
                   TextField(
                     controller: nameCtrl,
                     style: PT.mono.copyWith(color: P.ink),
-                    decoration: const InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'e.g. filesystem',
-                    ),
+                    decoration: const InputDecoration(hintText: 'my-server'),
                   ),
-                  const SizedBox(height: 12),
-                  Text('TRANSPORT', style: PT.overline),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
+                  _sheetLabel('Transport'),
                   Row(
                     children: [
-                      for (final t in ['stdio', 'http', 'sse'])
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: PillChip(
-                              label: t,
-                              selected: transport == t,
-                              onTap: () => setSheet(() => transport = t),
-                            ),
-                          ),
-                        ),
+                      for (final t in ['stdio', 'http', 'sse']) ...[
+                        _transportPill(t, transport == t,
+                            () => setSheet(() => transport = t)),
+                        if (t != 'sse') const SizedBox(width: 8),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   if (transport == 'stdio') ...[
+                    _sheetLabel('Command'),
                     TextField(
                       controller: cmdCtrl,
                       style: PT.mono.copyWith(color: P.ink),
-                      decoration: const InputDecoration(
-                        labelText: 'Command',
-                        hintText: 'e.g. npx',
-                      ),
+                      decoration: const InputDecoration(hintText: 'npx'),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
+                    _sheetLabel('Args (optional, space-separated)'),
                     TextField(
                       controller: argsCtrl,
                       style: PT.mono.copyWith(color: P.ink),
                       decoration: const InputDecoration(
-                        labelText: 'Args (space-separated, optional)',
-                        hintText: '-y @modelcontextprotocol/server-fs',
-                      ),
+                          hintText: '-y @modelcontextprotocol/server-fs'),
                     ),
                   ] else ...[
+                    _sheetLabel('URL'),
                     TextField(
                       controller: urlCtrl,
                       style: PT.mono.copyWith(color: P.ink),
                       keyboardType: TextInputType.url,
-                      decoration: const InputDecoration(
-                        labelText: 'URL',
-                        hintText: 'https://...',
-                      ),
+                      decoration:
+                          const InputDecoration(hintText: 'https://...'),
                     ),
                   ],
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 22),
                   Row(
                     children: [
                       Expanded(
@@ -198,7 +197,7 @@ class _McpScreenState extends State<McpScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: GradientButton(
-                          label: 'Add',
+                          label: 'Add server',
                           onTap: () async {
                             final name = nameCtrl.text.trim();
                             if (name.isEmpty) {
@@ -246,134 +245,178 @@ class _McpScreenState extends State<McpScreen> {
     }
   }
 
+  Widget _sheetLabel(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: Text(text,
+            style: PT.label.copyWith(fontSize: 13, color: P.inkSecondary)),
+      );
+
+  Widget _transportPill(String label, bool selected, VoidCallback onTap) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 17),
+        decoration: BoxDecoration(
+          color: selected ? P.accentFill : P.tonal,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected) ...[
+              const Icon(Icons.check_rounded, size: 15, color: Colors.white),
+              const SizedBox(width: 6),
+            ],
+            Text(label,
+                style: PT.mono.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : P.inkSecondary,
+                )),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Tools & MCP'),
-        actions: [
-          IconButton(
-            tooltip: 'Reload MCP',
-            icon:
-                Icon(Icons.cached_rounded, color: P.inkSecondary, weight: 1.6),
-            onPressed: _reload,
-          ),
-          IconButton(
-            icon:
-                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
-            onPressed: _load,
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _add,
-        backgroundColor: P.accentDeep,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded, weight: 2),
-        label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w600)),
-      ),
-      body: FutureBuilder<
-          ({List<McpServerGroup> groups, List<String> pending, String? note})>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return _skeleton();
-          }
-          if (snap.hasError) {
-            return EmptyState(
-              icon: Icons.cloud_off_outlined,
-              title: 'Couldn\'t load MCP servers',
-              body: snap.error.toString(),
-              ctaLabel: 'Retry',
-              onCta: _load,
-            );
-          }
-          final data = snap.data!;
-          final groups =
-              data.groups.where((g) => g.servers.isNotEmpty).toList();
-          return RefreshIndicator(
-            onRefresh: () async => _load(),
-            color: P.accent,
-            backgroundColor: P.surface,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-              children: [
-                if (data.pending.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: PCard(
-                      borderColor: P.warn.withValues(alpha: 0.5),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('PENDING APPROVAL',
-                              style: PT.overline.copyWith(color: P.warn)),
-                          const SizedBox(height: 8),
-                          for (final name in data.pending) ...[
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(name, style: PT.mono),
-                                ),
-                                if (_busy.contains(name))
-                                  SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2.5, color: P.accent),
-                                  )
-                                else
-                                  PillButton(
-                                    label: 'Approve',
-                                    filled: false,
-                                    color: P.ok,
-                                    onTap: () => _approve(name),
-                                  ),
-                              ],
-                            ),
+    return Container(
+      decoration: BoxDecoration(gradient: P.wash),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          title: const Text('Tools and MCP'),
+          actions: [
+            IconButton(
+              tooltip: 'Reload MCP',
+              icon: Icon(Icons.refresh_rounded,
+                  color: P.inkSecondary, weight: 1.6),
+              onPressed: _reload,
+            ),
+          ],
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: _add,
+          backgroundColor: P.accentFill,
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.add_rounded, weight: 2),
+          label:
+              const Text('Add', style: TextStyle(fontWeight: FontWeight.w600)),
+        ),
+        body: FutureBuilder<
+            ({
+              List<McpServerGroup> groups,
+              List<String> pending,
+              String? note
+            })>(
+          future: _future,
+          builder: (context, snap) {
+            if (snap.connectionState == ConnectionState.waiting) {
+              return _skeleton();
+            }
+            if (snap.hasError) {
+              return EmptyState(
+                icon: Icons.cloud_off_outlined,
+                title: 'Couldn\'t load MCP servers',
+                body: snap.error.toString(),
+                ctaLabel: 'Retry',
+                onCta: _load,
+              );
+            }
+            final data = snap.data!;
+            final groups =
+                data.groups.where((g) => g.servers.isNotEmpty).toList();
+            return RefreshIndicator(
+              onRefresh: () async => _load(),
+              color: P.accent,
+              backgroundColor: P.surface,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
+                children: [
+                  if (data.pending.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: PCard(
+                        color: P.warn.withValues(alpha: 0.08),
+                        borderColor: P.warn.withValues(alpha: 0.45),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('PENDING APPROVAL',
+                                style: PT.overline.copyWith(color: P.warn)),
                             const SizedBox(height: 8),
+                            for (final name in data.pending) ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(name, style: PT.mono),
+                                  ),
+                                  if (_busy.contains(name))
+                                    SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2.5, color: P.accent),
+                                    )
+                                  else
+                                    PillButton(
+                                      label: 'Approve',
+                                      filled: true,
+                                      color: P.accentFill,
+                                      onTap: () => _approve(name),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            Text(
+                              'Approved servers can run. Unapproved ones stay inert.',
+                              style: PT.meta,
+                            ),
                           ],
-                          Text(
-                            'Approved servers can run; unapproved ones stay inert.',
-                            style: PT.meta,
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                if (groups.isEmpty)
-                  const EmptyState(
-                    icon: Icons.hub_outlined,
-                    title: 'No MCP servers',
-                    body: 'Add one with the button below.',
-                  )
-                else
-                  for (final g in groups) ...[
-                    Overline('${g.source} · ${g.origin}'),
-                    for (var i = 0; i < g.servers.length; i++)
-                      StaggerItem(index: i, child: _card(g.servers[i])),
-                  ],
-                if (data.note != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-                    child: Text(data.note!,
-                        style: PT.meta.copyWith(color: P.inkFaint)),
-                  ),
-              ],
-            ),
-          );
-        },
+                  if (groups.isEmpty)
+                    const EmptyState(
+                      icon: Icons.hub_outlined,
+                      title: 'No MCP servers',
+                      body: 'Add one with the button below.',
+                    )
+                  else
+                    for (final g in groups) ...[
+                      Overline(g.origin.isNotEmpty ? g.origin : g.source),
+                      for (var i = 0; i < g.servers.length; i++)
+                        StaggerItem(index: i, child: _card(g.servers[i])),
+                    ],
+                  if (data.note != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                      child: Text(data.note!,
+                          style: PT.meta.copyWith(color: P.inkFaint)),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
 
   Widget _card(McpServer s) {
     final busy = _busy.contains(s.name);
-    final statusColor =
-        !s.enabled ? P.inkFaint : (s.readiness == 'ready' ? P.ok : P.warn);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: PCard(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -381,18 +424,37 @@ class _McpScreenState extends State<McpScreen> {
               children: [
                 Expanded(
                   child: Text(s.name,
-                      style: PT.mono.copyWith(color: P.ink, fontSize: 13)),
+                      style: PT.mono.copyWith(
+                          color: P.ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
                 ),
-                StatusChip(
-                    label: s.enabled ? s.readiness.toUpperCase() : 'DISABLED',
-                    color: statusColor),
+                if (busy)
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2.5, color: P.accent),
+                  )
+                else
+                  Switch(
+                    value: s.enabled,
+                    activeTrackColor: P.accentFill,
+                    onChanged: (_) => _toggle(s),
+                  ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(s.describe,
-                style: PT.monoSm, maxLines: 2, overflow: TextOverflow.ellipsis),
-            if (s.requiresEnv.isNotEmpty) ...[
+                style: PT.monoSm, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (s.enabled && s.readiness != 'ready') ...[
               const SizedBox(height: 6),
+              Text(s.readiness, style: PT.meta.copyWith(color: P.warn)),
+            ],
+            if (s.requiresEnv.isNotEmpty) ...[
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -402,46 +464,36 @@ class _McpScreenState extends State<McpScreen> {
               ),
             ],
             const SizedBox(height: 10),
-            if (busy)
-              SizedBox(
-                height: 36,
-                child: Center(
-                    child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: P.accent))),
-              )
-            else
-              Row(
-                children: [
-                  Expanded(
-                    child: PillButton(
-                      label: s.enabled ? 'Disable' : 'Enable',
-                      filled: false,
-                      color: s.enabled ? P.warn : P.ok,
-                      onTap: () => _toggle(s),
-                    ),
+            Divider(height: 1, color: P.divider),
+            Row(
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: busy ? null : () => _test(s),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text('Test',
+                        style:
+                            PT.label.copyWith(fontSize: 14, color: P.accent)),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: PillButton(
-                      label: 'Test',
-                      filled: false,
-                      onTap: () => _test(s),
+                ),
+                const Spacer(),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: busy ? null : () => _delete(s),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: P.err.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
                     ),
+                    child: Icon(Icons.delete_outline_rounded,
+                        size: 17, color: P.err),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: PillButton(
-                      label: 'Delete',
-                      filled: false,
-                      color: P.err,
-                      onTap: () => _delete(s),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
+            ),
           ],
         ),
       ),

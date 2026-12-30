@@ -5,7 +5,6 @@ import '../services/app_lock.dart';
 import '../services/app_preferences.dart';
 import '../theme.dart';
 import '../widgets/forms.dart';
-import '../widgets/pantheon_card.dart';
 import '../widgets/temple_mark.dart';
 
 /// Full-screen PIN pad shown by the lock gate. Biometric unlock is
@@ -246,6 +245,72 @@ class _AppLockSettingsState extends State<AppLockSettings> {
     await _setPin();
   }
 
+  // Appearance-screen card styling: white card, hairline rows, no
+  // status dots. This widget only renders inside Appearance.
+  Widget _card(List<Widget> rows) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: BoxDecoration(
+          color: P.surface,
+          borderRadius: BorderRadius.circular(24),
+          border:
+              Border.all(color: P.isDark ? P.border : const Color(0xFFECE5F8)),
+          boxShadow: P.isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: const Color(0xFF4B00CD).withValues(alpha: 0.05),
+                    blurRadius: 30,
+                    offset: const Offset(0, 12),
+                  ),
+                ],
+        ),
+        child: Column(children: rows),
+      );
+
+  Widget _row({
+    required String title,
+    required String subtitle,
+    required Widget trailing,
+    VoidCallback? onTap,
+    bool last = false,
+  }) {
+    final row = Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: last
+          ? null
+          : BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                    color: P.isDark ? P.divider : const Color(0xFFF6F2FD)),
+              ),
+            ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: PT.rowTitle
+                        .copyWith(fontSize: 15, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(subtitle,
+                    style: PT.meta.copyWith(
+                        fontSize: 12.5,
+                        color:
+                            P.isDark ? P.inkMuted : const Color(0xFF8B8499))),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          trailing,
+        ],
+      ),
+    );
+    if (onTap == null) return row;
+    return InkWell(onTap: onTap, child: row);
+  }
+
   @override
   Widget build(BuildContext context) {
     final lock = AppLock.instance;
@@ -254,25 +319,31 @@ class _AppLockSettingsState extends State<AppLockSettings> {
       builder: (_, enabled, __) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PRowCard(rows: [
-            PRow(
+          _card([
+            _row(
               title: 'App lock',
               subtitle: enabled
                   ? 'PIN required on launch and resume'
                   : 'Off. Anyone with the phone can open Pantheon.',
-              dotColor: enabled ? P.ok : P.inkFaint,
-              dotHollow: !enabled,
-              trailing: TextButton(
-                onPressed: enabled ? _removePin : _setPin,
-                child: Text(enabled ? 'Remove' : 'Set PIN'),
+              last: !enabled,
+              trailing: InkWell(
+                onTap: enabled ? _removePin : _setPin,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(enabled ? 'Remove' : 'Set PIN',
+                      style: PT.label.copyWith(
+                          color: P.accent,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600)),
+                ),
               ),
             ),
             if (enabled)
-              PRow(
+              _row(
                 title: 'Change PIN',
                 subtitle: 'Replace the current PIN',
-                dotColor: P.accent,
                 onTap: _changePin,
+                last: true,
                 trailing: Icon(Icons.chevron_right_rounded, color: P.inkFaint),
               ),
           ]),
@@ -280,21 +351,21 @@ class _AppLockSettingsState extends State<AppLockSettings> {
             const SizedBox(height: 12),
             ValueListenableBuilder<bool>(
               valueListenable: lock.biometric,
-              builder: (_, on, __) => PRowCard(rows: [
-                PRow(
+              builder: (_, on, __) => _card([
+                _row(
                   title: 'Biometric unlock',
                   subtitle: _biometricAvailable == null
                       ? 'Checking this device...'
                       : _biometricAvailable!
                           ? 'Face or fingerprint instead of the PIN'
                           : 'No enrolled biometrics on this device',
-                  dotColor: on ? P.ok : P.inkFaint,
-                  dotHollow: !on,
                   onTap: _biometricAvailable == true
                       ? () => lock.setBiometric(!on)
                       : null,
+                  last: true,
                   trailing: Switch(
                     value: on,
+                    activeTrackColor: P.accentFill,
                     onChanged:
                         _biometricAvailable == true ? lock.setBiometric : null,
                   ),
