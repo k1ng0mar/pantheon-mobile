@@ -490,7 +490,9 @@ class _TaskSheetState extends State<TaskSheet> {
           Text(
               step.status == TaskStepStatus.error ||
                       step.status == TaskStepStatus.blocked
-                  ? (step.status == TaskStepStatus.blocked ? 'BLOCKED' : 'ERROR')
+                  ? (step.status == TaskStepStatus.blocked
+                      ? 'BLOCKED'
+                      : 'ERROR')
                   : 'OUTPUT',
               style: PT.monoEyebrow.copyWith(
                   color: step.status == TaskStepStatus.error

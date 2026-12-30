@@ -4379,6 +4379,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
+
   /// The collapsed per-turn row: a quiet pill in the subagent-pill
   /// style with a real 44dp tap target. Tapping opens the Thoughts sheet.
   Widget _thoughtsRow(List<_ThoughtStep> steps, bool live) {
@@ -8696,7 +8697,8 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
     if (ms > 0) {
       parts.add(ms < 1000 ? '${ms}ms' : '${(ms / 1000).round()}s');
     }
-    parts.add('${widget.steps.length} step${widget.steps.length == 1 ? '' : 's'}');
+    parts.add(
+        '${widget.steps.length} step${widget.steps.length == 1 ? '' : 's'}');
     if (blocked > 0) parts.add('$blocked blocked');
     return parts.join(' \u00b7 ');
   }
@@ -8748,14 +8750,13 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
               child: Container(
                 padding: const EdgeInsets.only(left: 12),
                 decoration: const BoxDecoration(
-                  border: Border(
-                      left:
-                          BorderSide(color: P.accentFill, width: 3)),
+                  border:
+                      Border(left: BorderSide(color: P.accentFill, width: 3)),
                 ),
                 child: Text(
                   (_reasoning!.reasoningText ?? '').trim(),
-                  style: PT.small.copyWith(
-                      fontStyle: FontStyle.italic, height: 1.45),
+                  style: PT.small
+                      .copyWith(fontStyle: FontStyle.italic, height: 1.45),
                 ),
               ),
             ),
@@ -8804,7 +8805,9 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
         : failed > 0
             ? (
                 _StepStatus.error,
-                failed == 1 ? 'Ended: 1 step failed' : 'Ended: $failed steps failed'
+                failed == 1
+                    ? 'Ended: 1 step failed'
+                    : 'Ended: $failed steps failed'
               )
             : (_StepStatus.done, 'Done');
     return Column(
