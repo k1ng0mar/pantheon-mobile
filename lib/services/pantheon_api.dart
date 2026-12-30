@@ -1764,12 +1764,19 @@ class PantheonApi {
   /// `GET /api/design` -> the design studios with their artboards and the
   /// gate state of each. An install with no design history returns [].
   Future<List<DesignStudio>> designStudios() async {
-    final j = await _get('/api/design');
-    final list = (j['studios'] as List?) ?? [];
-    return list
-        .whereType<Map>()
-        .map((e) => DesignStudio.fromJson(e.cast<String, dynamic>()))
-        .toList();
+    try {
+      final j = await _get('/api/design');
+      final list = (j['studios'] as List?) ?? [];
+      return list
+          .whereType<Map>()
+          .map((e) => DesignStudio.fromJson(e.cast<String, dynamic>()))
+          .toList();
+    } on PantheonApiException catch (e) {
+      // A dashboard old enough not to have /api/design has no studios to
+      // show; treat that the same as an empty history, not an error.
+      if (e.status == 404) return const [];
+      rethrow;
+    }
   }
 
   // ------------------------------------------------------------------
