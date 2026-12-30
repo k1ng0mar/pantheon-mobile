@@ -9,6 +9,7 @@ import 'models/models.dart';
 import 'screens/activity_screen.dart';
 import 'screens/app_lock_screen.dart';
 import 'screens/appearance_screen.dart';
+import 'screens/artifacts_screen.dart';
 import 'screens/approvals_screen.dart';
 import 'screens/browser_screen.dart';
 import 'screens/capabilities_screen.dart';
@@ -636,9 +637,9 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    // Tabs Per the mockup, minus Approvals: Home, Agents, More. The
-    // Approvals queue moved into the More hub as the Waiting tile (with
-    // the badge on More); Chats is behind the top-left button.
+    // Tabs: Home, Artifacts, More. Agents lives in the sidebar drawer
+    // and the More hub; the Approvals queue is the Waiting tile in
+    // More (badge on More); Chats is behind the top-left button.
     final pages = [
       HomeScreen(
         api: _api,
@@ -647,7 +648,7 @@ class _MainShellState extends State<MainShell> {
         onOpenSettings: _openSettings,
         onOpenSidebar: _openSidebar,
       ),
-      ProfilesScreen(api: _api),
+      const ArtifactsScreen(),
       MoreScreen(
         api: _api,
         pendingApprovals: _pendingApprovals,
@@ -679,7 +680,9 @@ class _MainShellState extends State<MainShell> {
           onNewChat: _newChatFromSidebar,
           onOpenAgents: () {
             _closeSidebar();
-            setState(() => _tab = 1);
+            Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => ProfilesScreen(api: _api),
+            ));
           },
         ),
       ),
@@ -721,7 +724,7 @@ class _PantheonTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     const tabs = [
       (0, _TabDef('Home', Icons.home_outlined, Icons.home_rounded)),
-      (1, _TabDef('Agents', null, null)),
+      (1, _TabDef('Artifacts', Icons.layers_outlined, Icons.layers_rounded)),
       (2, _TabDef('More', Icons.grid_view_rounded, Icons.grid_view_rounded)),
     ];
     final onGradient = index == 0;
@@ -776,7 +779,6 @@ class _PantheonTabBar extends StatelessWidget {
   }
 
   Widget _tabIcon(_TabDef def, bool active, Color tint) {
-    if (def.label == 'Agents') return AgentsHubIcon(color: tint, size: 22);
     return Icon(active ? def.activeIcon : def.icon,
         size: 22, color: tint, weight: 1.6);
   }

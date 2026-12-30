@@ -63,8 +63,8 @@ const _tiles = <_MoreMeta>[
       'models', 'Models', 'Providers and keys', Icons.memory_rounded, _orange),
   _MoreMeta('memory', 'Memory', 'What your agent remembers',
       Icons.menu_book_outlined, P.accentFill),
-  _MoreMeta('profiles', 'Profiles', 'Identities and roles',
-      Icons.badge_outlined, _pink),
+  _MoreMeta(
+      'profiles', 'Agents', 'Agents and swarms', Icons.badge_outlined, _pink),
   _MoreMeta('skills', 'Skills', 'Installed skill packs',
       Icons.auto_awesome_outlined, P.accentFill),
   _MoreMeta('tools', 'Tools and MCP', 'Servers and tools',
