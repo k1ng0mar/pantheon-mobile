@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -702,9 +703,9 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-/// Bottom bar per the mockups: Home keeps the white-on-gradient bar;
-/// the other tabs sit on the light wash with a lilac pill behind the
-/// active destination and a purple badge on Approvals when work waits.
+/// Floating pill bar: dark glass over the home gradient, white glass
+/// on the light tabs, the active destination a filled purple pill.
+/// Approvals badge rides the More icon.
 class _PantheonTabBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -724,20 +725,49 @@ class _PantheonTabBar extends StatelessWidget {
       (2, _TabDef('More', Icons.grid_view_rounded, Icons.grid_view_rounded)),
     ];
     final onGradient = index == 0;
-    return Container(
-      color: Colors.transparent,
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 76,
-          child: Padding(
-            padding:
-                EdgeInsets.only(top: onGradient ? 15 : 8, left: 16, right: 16),
-            child: Row(
-              children: [
-                for (final (i, def) in tabs)
-                  Expanded(child: _tabButton(def, i, onGradient)),
-              ],
+    final radius = BorderRadius.circular(999);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: [
+              BoxShadow(
+                color: onGradient
+                    ? const Color(0x590C0046)
+                    : const Color(0x244B00CD),
+                blurRadius: 44,
+                offset: const Offset(0, 18),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              child: Container(
+                height: 70,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: onGradient
+                      ? const Color(0x8C261054)
+                      : Colors.white.withValues(alpha: 0.88),
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: onGradient
+                        ? Colors.white.withValues(alpha: 0.22)
+                        : const Color(0xFFECE5F8),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    for (final (i, def) in tabs)
+                      Expanded(child: _tabButton(def, i, onGradient)),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -750,7 +780,8 @@ class _PantheonTabBar extends StatelessWidget {
     return Icon(active ? def.activeIcon : def.icon,
         size: 22, color: tint, weight: 1.6);
   }
-  Widget _badge({required bool onGradient}) {
+
+  Widget _badge({required bool inverted}) {
     return ValueListenableBuilder<int>(
       valueListenable: pendingApprovals,
       builder: (_, pending, __) => pending == 0
@@ -760,12 +791,12 @@ class _PantheonTabBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: onGradient ? Colors.white : P.accentFill,
+                color: inverted ? Colors.white : P.accentFill,
                 shape: BoxShape.circle,
               ),
               child: Text('$pending',
                   style: TextStyle(
-                      color: onGradient ? P.accentFill : Colors.white,
+                      color: inverted ? P.accentFill : Colors.white,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700)),
             ),
@@ -774,9 +805,11 @@ class _PantheonTabBar extends StatelessWidget {
 
   Widget _tabButton(_TabDef def, int i, bool onGradient) {
     final active = i == index;
-    final tint = onGradient
-        ? (active ? Colors.white : Colors.white.withValues(alpha: 0.88))
-        : (active ? P.accent : P.inkMuted);
+    final tint = active
+        ? Colors.white
+        : onGradient
+            ? Colors.white.withValues(alpha: 0.72)
+            : const Color(0xFF8B8499);
     final stack = Stack(
       clipBehavior: Clip.none,
       children: [
@@ -785,21 +818,9 @@ class _PantheonTabBar extends StatelessWidget {
           Positioned(
             top: -6,
             right: -12,
-            child: _badge(onGradient: onGradient),
+            child: _badge(inverted: onGradient || active),
           ),
       ],
-    );
-    final label = Text(
-      def.label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontFamily: PT.bodyFamily,
-        color: tint,
-        fontSize: 11.6,
-        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-        height: 1.1,
-      ),
     );
     return Semantics(
       button: true,
@@ -808,42 +829,38 @@ class _PantheonTabBar extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onTap(i),
-        child: onGradient
-            ? Column(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  stack,
-                  const SizedBox(height: 9),
-                  label,
-                  const SizedBox(height: 5),
-                  Container(
-                    width: 4,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: active ? Colors.white : Colors.transparent,
-                    ),
-                  ),
-                ],
-              )
-            : Center(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: active ? P.accentSoft : Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      stack,
-                      const SizedBox(height: 5),
-                      label,
-                    ],
-                  ),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: active && onGradient
+                ? const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF8A4DFF), P.accentFill],
+                  )
+                : null,
+            color: active && !onGradient ? P.accentFill : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              stack,
+              const SizedBox(height: 3),
+              Text(
+                def.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: PT.bodyFamily,
+                  color: tint,
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  height: 1.1,
                 ),
               ),
+            ],
+          ),
+        ),
       ),
     );
   }

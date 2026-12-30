@@ -219,7 +219,7 @@ class _MoreScreenState extends State<MoreScreen> {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     // The search bar is pinned under the app bar; the grid scrolls clear
     // of the floating bar and the bottom nav.
-    final bottomClearance = 76.0 + bottomInset + 16.0;
+    final bottomClearance = 80.0 + bottomInset + 16.0;
     return Container(
       decoration: BoxDecoration(gradient: _wash),
       child: Scaffold(
