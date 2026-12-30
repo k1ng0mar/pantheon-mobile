@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pantheon_mobile/services/pantheon_api.dart';
-import 'package:pantheon_mobile/theme.dart';
 import 'package:pantheon_mobile/widgets/home_composer.dart';
 
 void main() {

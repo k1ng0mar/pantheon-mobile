@@ -203,6 +203,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return 'Night';
   }
 
+  /// Opens the shared new-chat sheet, where the agent and the run's
+  /// title are chosen (the composer avatar's tap target).
+  void _pickAgent() =>
+      showNewChatSheet(context, widget.api, agentName: 'Pantheon');
+
   void _openVoice() => Navigator.of(context)
       .push(MaterialPageRoute(builder: (_) => VoiceScreen(api: widget.api)));
 
@@ -366,6 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               horizontal: P.pagePadding),
                           child: HomeComposer(
                             api: widget.api,
+                            onPickAgent: _pickAgent,
                             onVoice: _openVoice,
                             onSent: _load,
                           ),
