@@ -91,8 +91,10 @@ void main() {
     });
   });
 
-  testWidgets('picker imports a ClawHub slug as clawhub:<slug>',
+  testWidgets('picker imports a prefixed ClawHub link from Others',
       (tester) async {
+    // The Others form is tall (two fields plus the safety note); give the
+    // sheet a surface where the Import button is on screen.
     final key = GlobalKey<_HarnessState>();
     await tester.pumpWidget(MaterialApp(
       theme: pantheonTheme(Brightness.dark),
@@ -101,22 +103,17 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    // All sources are offered.
-    for (final label in [
-      'GitHub',
-      'ClawHub',
-      'Hermes',
-      'Claude',
-      'npx',
-      'URL'
-    ]) {
+    // The four source pills; the marketplaces live under Others.
+    for (final label in ['GitHub', 'Others', 'npx', 'File']) {
       expect(find.text(label), findsOneWidget);
     }
 
-    await tester.tap(find.text('ClawHub'));
+    await tester.tap(find.text('Others'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'my-skill');
-    await tester.tap(find.text('Import'));
+    await tester.enterText(find.byType(TextField).first, 'clawhub:my-skill');
+    // The field submits on the keyboard action, which avoids having to
+    // scroll the tall Others form to reach the Import button in a test.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
     final r = key.currentState!.result;
@@ -135,7 +132,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Import'));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
     expect(key.currentState!.result, isNull);

@@ -32,7 +32,7 @@ void main() {
     for (final label in [
       'Models',
       'Memory',
-      'Profiles',
+      'Agents',
       'Skills',
       'Tools and MCP',
       'Channels',

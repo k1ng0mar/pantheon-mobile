@@ -333,8 +333,11 @@ class _SkillImportSheetState extends State<_SkillImportSheet> {
                       children: [
                         Icon(Icons.check_rounded, size: 16, color: P.ok),
                         const SizedBox(width: 7),
-                        Text('Source detected. Pantheon handles the format.',
-                            style: PT.small.copyWith(color: P.inkMuted)),
+                        Expanded(
+                          child: Text(
+                              'Source detected. Pantheon handles the format.',
+                              style: PT.small.copyWith(color: P.inkMuted)),
+                        ),
                       ],
                     ),
                   ),

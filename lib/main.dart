@@ -53,7 +53,6 @@ import 'services/pantheon_api.dart';
 import 'services/settings_store.dart';
 import 'widgets/in_app_banner.dart';
 import 'widgets/new_chat_sheet.dart';
-import 'widgets/pantheon_icons.dart';
 import 'widgets/sessions_sidebar.dart';
 import 'widgets/temple_mark.dart';
 import 'theme.dart';
