@@ -193,55 +193,61 @@ class _ModelsScreenState extends State<ModelsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Models'),
-        actions: [
-          IconButton(
-            icon:
-                Icon(Icons.refresh_rounded, color: P.inkSecondary, weight: 1.6),
-            onPressed: _load,
-          ),
-        ],
-      ),
-      body: FutureBuilder<ConfigDoc>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return _skeleton();
-          }
-          if (snap.hasError) {
-            return EmptyState(
-              icon: Icons.cloud_off_outlined,
-              title: 'Couldn\'t load config',
-              body: snap.error.toString(),
-              ctaLabel: 'Retry',
-              onCta: _load,
-            );
-          }
-          final slots = _slots(snap.data!);
-          if (slots.isEmpty) {
-            return EmptyState(
-              icon: Icons.smart_toy_outlined,
-              title: 'No model yet',
-              body: 'Add a provider and pick a model. Your API key is '
-                  'saved on your server, not on this phone.',
-              ctaLabel: 'Add a provider',
-              onCta: _setupDefault,
-            );
-          }
-          return RefreshIndicator(
-            onRefresh: () async => _load(),
-            color: P.accent,
-            backgroundColor: P.surface,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              children: [
-                const Overline('Default'),
-                if (!slots.any((s) => s.section == 'model'))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: PCard(
+    return Container(
+      decoration: BoxDecoration(gradient: P.wash),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          title: const Text('Models'),
+          actions: [
+            IconButton(
+              icon: Icon(Icons.refresh_rounded,
+                  color: P.inkSecondary, weight: 1.6),
+              onPressed: _load,
+            ),
+          ],
+        ),
+        body: FutureBuilder<ConfigDoc>(
+          future: _future,
+          builder: (context, snap) {
+            if (snap.connectionState == ConnectionState.waiting) {
+              return _skeleton();
+            }
+            if (snap.hasError) {
+              return EmptyState(
+                icon: Icons.cloud_off_outlined,
+                title: 'Couldn\'t load config',
+                body: snap.error.toString(),
+                ctaLabel: 'Retry',
+                onCta: _load,
+              );
+            }
+            final slots = _slots(snap.data!);
+            if (slots.isEmpty) {
+              return EmptyState(
+                icon: Icons.smart_toy_outlined,
+                title: 'No model yet',
+                body: 'Add a provider and pick a model. Your API key is '
+                    'saved on your server, not on this phone.',
+                ctaLabel: 'Add a provider',
+                onCta: _setupDefault,
+              );
+            }
+            return RefreshIndicator(
+              onRefresh: () async => _load(),
+              color: P.accent,
+              backgroundColor: P.surface,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                    P.pagePadding, 4, P.pagePadding, 24),
+                children: [
+                  const Overline('Default'),
+                  if (!slots.any((s) => s.section == 'model'))
+                    PCard(
                       onTap: _setupDefault,
                       child: Row(
                         children: [
@@ -259,32 +265,36 @@ class _ModelsScreenState extends State<ModelsScreen> {
                           Icon(Icons.add_rounded, color: P.accent, size: 22),
                         ],
                       ),
+                    )
+                  else
+                    _slotsCard(
+                        slots.where((s) => s.section == 'model').toList(),
+                        snap.data!),
+                  const Overline('Auxiliary'),
+                  if (slots.any((s) => s.section != 'model'))
+                    _slotsCard(
+                        slots.where((s) => s.section != 'model').toList(),
+                        snap.data!)
+                  else
+                    PCard(
+                      child: Text(
+                        'Auxiliary slots inherit the default provider when left blank.',
+                        style: PT.small.copyWith(color: P.inkMuted),
+                      ),
                     ),
-                  ),
-                for (final s in slots.where((s) => s.section == 'model'))
-                  _slotCard(s, snap.data!),
-                const Overline('Auxiliary'),
-                for (final s in slots.where((s) => s.section != 'model'))
-                  _slotCard(s, snap.data!),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
-                  child: Text(
-                    'Auxiliary slots inherit the default provider when left blank.',
-                    style: PT.meta.copyWith(color: P.inkFaint),
-                  ),
-                ),
-                const Overline('Safety and order'),
-                _navCard(snap.data!),
-                const Overline('Provider keys'),
-                _keysCard(),
-                const Overline('Swarm'),
-                _swarmCard(snap.data!),
-                const Overline('Budget'),
-                _budgetCard(snap.data!),
-              ],
-            ),
-          );
-        },
+                  const Overline('Safety and order'),
+                  _navCard(snap.data!),
+                  const Overline('Provider keys'),
+                  _keysCard(),
+                  const Overline('Swarm'),
+                  _swarmCard(snap.data!),
+                  const Overline('Budget'),
+                  _budgetCard(snap.data!),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -323,7 +333,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
           if (mounted) _load();
         }),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
               Expanded(
@@ -364,7 +374,10 @@ class _ModelsScreenState extends State<ModelsScreen> {
             fallbacks.isEmpty ? 'None' : '${fallbacks.length} set',
             _FallbacksScreen(api: widget.api),
           ),
-          const Divider(height: 1, indent: 18, endIndent: 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _hairline(),
+          ),
           row(
             'Approval mode',
             'How much agents may do alone',
@@ -405,102 +418,167 @@ class _ModelsScreenState extends State<ModelsScreen> {
         }
         final pools = snap.data!.pools;
         final rotation = snap.data!.rotation;
-        return PCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (pools.isEmpty)
-                Text('No provider keys saved yet.', style: PT.small),
-              for (final pool in pools) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(pool.provider, style: PT.rowTitle),
+        return Column(
+          children: [
+            PCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (pools.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child:
+                          Text('No provider keys saved yet.', style: PT.small),
                     ),
-                    Text('${pool.count} key${pool.count == 1 ? '' : 's'}',
-                        style: PT.meta),
-                    IconButton(
-                      icon: Icon(Icons.add_rounded, size: 19, color: P.accent),
-                      tooltip: 'Add a key for ${pool.provider}',
-                      onPressed: () => _addKey(pool.provider),
+                  for (var p = 0; p < pools.length; p++) ...[
+                    if (p > 0) _hairline(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(pools[p].provider, style: PT.rowTitle),
+                                const SizedBox(height: 2),
+                                Text(
+                                  pools[p].count == 1
+                                      ? 'Key 1 · saved'
+                                      : '${pools[p].count} keys · saved',
+                                  style: PT.small.copyWith(color: P.inkMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: P.ok.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text('Active',
+                                style: PT.label
+                                    .copyWith(fontSize: 11, color: P.ok)),
+                          ),
+                          IconButton(
+                            icon: Icon(Icons.add_rounded,
+                                size: 20, color: P.accent),
+                            tooltip: 'Add a key for ${pools[p].provider}',
+                            onPressed: () => _addKey(pools[p].provider),
+                          ),
+                        ],
+                      ),
                     ),
+                    for (var i = 0; i < pools[p].previews.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                                child: Text('Key ${i + 1} · saved',
+                                    style: PT.monoSm)),
+                            GestureDetector(
+                              onTap: () => _removeKey(pools[p], i),
+                              child: Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: P.err.withValues(alpha: 0.09),
+                                ),
+                                child: Icon(Icons.delete_outline_rounded,
+                                    size: 17, color: P.err),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
-                ),
-                for (var i = 0; i < pool.previews.length; i++)
+                  _hairline(),
                   Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
                     child: Row(
                       children: [
                         Expanded(
-                            child:
-                                Text('Key ${i + 1} · saved', style: PT.monoSm)),
-                        IconButton(
-                          icon:
-                              Icon(Icons.close_rounded, size: 16, color: P.err),
-                          tooltip: 'Remove this key',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => _removeKey(pool, i),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Key rotation', style: PT.rowTitle),
+                              const SizedBox(height: 2),
+                              Text('How stacked keys are picked.',
+                                  style: PT.small.copyWith(color: P.inkMuted)),
+                            ],
+                          ),
+                        ),
+                        DropdownButton<String>(
+                          style:
+                              PT.label.copyWith(fontSize: 14, color: P.accent),
+                          iconEnabledColor: P.accent,
+                          value: const ['fill_first', 'round_robin', 'random']
+                                  .contains(rotation)
+                              ? rotation
+                              : 'fill_first',
+                          underline: const SizedBox.shrink(),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'fill_first', child: Text('Fill first')),
+                            DropdownMenuItem(
+                                value: 'round_robin',
+                                child: Text('Round robin')),
+                            DropdownMenuItem(
+                                value: 'random', child: Text('Random')),
+                          ],
+                          onChanged: (v) async {
+                            if (v == null) return;
+                            try {
+                              await widget.api.authSetRotation(v);
+                              if (mounted) _load();
+                            } catch (e) {
+                              if (mounted) toastError(context, e);
+                            }
+                          },
                         ),
                       ],
                     ),
                   ),
-                const SizedBox(height: 6),
-              ],
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Key rotation', style: PT.rowTitle),
-                        Text('How stacked keys are picked.',
-                            style: PT.meta.copyWith(color: P.inkFaint)),
-                      ],
-                    ),
-                  ),
-                  DropdownButton<String>(
-                    style: PT.label.copyWith(fontSize: 14, color: P.ink),
-                    value: const ['fill_first', 'round_robin', 'random']
-                            .contains(rotation)
-                        ? rotation
-                        : 'fill_first',
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'fill_first', child: Text('Fill first')),
-                      DropdownMenuItem(
-                          value: 'round_robin', child: Text('Round robin')),
-                      DropdownMenuItem(value: 'random', child: Text('Random')),
-                    ],
-                    onChanged: (v) async {
-                      if (v == null) return;
-                      try {
-                        await widget.api.authSetRotation(v);
-                        if (mounted) _load();
-                      } catch (e) {
-                        if (mounted) toastError(context, e);
-                      }
-                    },
-                  ),
                 ],
               ),
-              const SizedBox(height: 10),
-              TonalButton(
-                label: 'Add a key for a provider',
-                onTap: () async {
-                  final provider = await promptText(context,
-                      title: 'Provider id',
-                      hint: 'e.g. anthropic, openai, groq',
-                      confirmLabel: 'Next');
-                  if (provider == null || provider.isEmpty || !mounted) {
-                    return;
-                  }
-                  await _addKey(provider.trim());
-                },
+            ),
+            const SizedBox(height: 11),
+            GestureDetector(
+              onTap: () async {
+                final provider = await promptText(context,
+                    title: 'Provider id',
+                    hint: 'e.g. anthropic, openai, groq',
+                    confirmLabel: 'Next');
+                if (provider == null || provider.isEmpty || !mounted) {
+                  return;
+                }
+                await _addKey(provider.trim());
+              },
+              child: Container(
+                height: 50,
+                decoration: BoxDecoration(
+                  color: P.accentSoft,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.add_rounded, size: 17, color: P.accent),
+                    const SizedBox(width: 8),
+                    Text('Add a key for a provider',
+                        style:
+                            PT.label.copyWith(fontSize: 14.5, color: P.accent)),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
@@ -568,7 +646,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
         String key, String label, String caption, int value, int min, int max) {
       final busy = _busy.contains(key);
       return Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
             Expanded(
@@ -596,6 +674,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
     final spawnBusy = _busy.contains(spawnKey);
     final spawn = boolVal('allow_child_spawn', true);
     return PCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -606,29 +685,35 @@ class _ModelsScreenState extends State<ModelsScreen> {
               intVal('max_subagents', 4),
               1,
               16),
+          _hairline(),
           stepperRow('swarm.max_depth', 'Max depth',
               'How deep subagents may nest.', intVal('max_depth', 2), 1, 5),
+          _hairline(),
           stepperRow('swarm.max_concurrent', 'Max concurrent',
               'How many run at once.', intVal('max_concurrent', 4), 1, 16),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Allow child spawn', style: PT.rowTitle),
-                    const SizedBox(height: 2),
-                    Text('Subagents may spawn their own helpers.',
-                        style: PT.meta.copyWith(color: P.inkFaint)),
-                  ],
+          _hairline(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Allow child spawn', style: PT.rowTitle),
+                      const SizedBox(height: 2),
+                      Text('Subagents may spawn their own helpers.',
+                          style: PT.meta.copyWith(color: P.inkFaint)),
+                    ],
+                  ),
                 ),
-              ),
-              Switch(
-                value: spawn,
-                activeTrackColor: P.accent,
-                onChanged: spawnBusy ? null : (v) => _saveSwarm(spawnKey, v),
-              ),
-            ],
+                Switch(
+                  value: spawn,
+                  activeTrackColor: P.accentFill,
+                  onChanged: spawnBusy ? null : (v) => _saveSwarm(spawnKey, v),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -673,6 +758,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
     const key = 'budget.delegate_child_max_tokens';
     final busy = _busy.contains(key);
     return PCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
           Expanded(
@@ -746,46 +832,98 @@ class _ModelsScreenState extends State<ModelsScreen> {
     }
   }
 
-  Widget _slotCard(ModelSlot s, ConfigDoc doc) {
+  /// One card per section: slot rows divided by hairlines, never a
+  /// card per slot.
+  Widget _slotsCard(List<ModelSlot> slots, ConfigDoc doc) {
+    final auxiliary = slots.any((s) => s.section != 'model');
+    return PCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      child: Column(
+        children: [
+          for (var i = 0; i < slots.length; i++) ...[
+            if (i > 0) _hairline(),
+            _slotRow(slots[i], doc),
+          ],
+          if (auxiliary) ...[
+            _hairline(),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Auxiliary slots inherit the default provider when left blank.',
+                  style: PT.meta.copyWith(color: P.inkFaint),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _hairline() => Divider(
+        height: 1,
+        thickness: 1,
+        color: P.accentSoft.withValues(alpha: 0.7),
+      );
+
+  /// Provider mark well. No logo assets ship with the app, so the
+  /// provider's initial stands in until they do.
+  Widget _providerWell(String? provider, String? model) {
+    final source = (provider ?? model ?? '?').trim();
+    final letter = source.isEmpty ? '?' : source[0].toUpperCase();
+    return Container(
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        color: P.surface,
+        borderRadius: BorderRadius.circular(P.tileRadius),
+        border: Border.all(color: P.border),
+      ),
+      alignment: Alignment.center,
+      child:
+          Text(letter, style: PT.label.copyWith(fontSize: 16, color: P.accent)),
+    );
+  }
+
+  Widget _slotRow(ModelSlot s, ConfigDoc doc) {
     final busy = _busy.contains(s.section);
-    // The compression card carries its own slider: the edit sheet opens
+    // The compression row carries its own slider: the edit sheet opens
     // from the header row only, so slider taps/drags never trigger it.
     final isCompression = s.section == 'compression';
+    final isDefault = s.section == 'model';
     final header = Row(
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: P.accentSoft,
-            borderRadius: BorderRadius.circular(P.r14),
-          ),
-          child: Icon(
-            s.section == 'model'
-                ? Icons.smart_toy_outlined
-                : Icons.psychology_outlined,
-            color: P.accent,
-            size: 22,
-            weight: 1.6,
-          ),
-        ),
-        const SizedBox(width: 14),
+        _providerWell(s.provider, s.model),
+        const SizedBox(width: 13),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(s.title, style: PT.rowTitle),
-              const SizedBox(height: 3),
+              Text(isDefault ? (s.model ?? s.title) : s.title,
+                  style: PT.rowTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 2),
               Text(
-                [
-                  if (s.provider != null) s.provider!,
-                  if (s.model != null) s.model!,
-                ].join(' · ').ifEmpty('inherits default'),
-                style: PT.monoSm,
+                isDefault
+                    ? [
+                        s.provider,
+                        if (s.apiKeyEnv != null) 'key · ${s.apiKeyEnv}'
+                      ]
+                        .whereType<String>()
+                        .join(' · ')
+                        .ifEmpty('inherits default')
+                    : [
+                        if (s.provider != null) s.provider!,
+                        if (s.model != null) s.model!,
+                      ].join(' · ').ifEmpty('inherits default'),
+                style: PT.small.copyWith(color: P.inkMuted),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              if (s.apiKeyEnv != null) ...[
+              if (!isDefault && s.apiKeyEnv != null) ...[
                 const SizedBox(height: 2),
                 Text('key · ${s.apiKeyEnv}',
                     style: PT.faint.copyWith(fontSize: 10)),
@@ -793,33 +931,35 @@ class _ModelsScreenState extends State<ModelsScreen> {
             ],
           ),
         ),
-        Icon(Icons.chevron_right_rounded, color: P.inkFaint, size: 22),
+        if (busy)
+          const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+                strokeWidth: 2.5, color: P.accentFill),
+          )
+        else
+          Icon(Icons.chevron_right_rounded, color: P.inkFaint, size: 20),
       ],
     );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: PCard(
-        onTap: (busy || isCompression) ? null : () => _edit(s),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (isCompression)
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: busy ? null : () => _edit(s),
-                  borderRadius: BorderRadius.circular(P.r12),
-                  splashColor: P.accentSoft,
-                  highlightColor: P.accentSoft,
-                  child: header,
-                ),
-              )
-            else
-              header,
-            if (isCompression) _compressionControl(doc),
-          ],
-        ),
+      padding: const EdgeInsets.symmetric(vertical: 13),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: busy ? null : () => _edit(s),
+              borderRadius: BorderRadius.circular(P.r12),
+              splashColor: P.accentSoft,
+              highlightColor: P.accentSoft,
+              child: header,
+            ),
+          ),
+          if (isCompression) _compressionControl(doc),
+        ],
       ),
     );
   }
@@ -876,11 +1016,12 @@ class _ModelsScreenState extends State<ModelsScreen> {
 
   Widget _skeleton() {
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(P.pagePadding, 12, P.pagePadding, 24),
       itemCount: 5,
       itemBuilder: (_, __) => const Padding(
         padding: EdgeInsets.only(bottom: 10),
-        child: Shimmer(width: double.infinity, height: 72, radius: 16),
+        child:
+            Shimmer(width: double.infinity, height: 72, radius: P.cardRadius),
       ),
     );
   }
