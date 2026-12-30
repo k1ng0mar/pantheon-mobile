@@ -119,8 +119,8 @@ bool looksLikeToolError(String content) =>
     content.trimLeft().toLowerCase().startsWith('error');
 
 /// Refusals the runtime returns as ordinary tool results (session.rs):
-/// "[blocked by extension policy] <reason>" from a pre_tool_call gate and
-/// "[blocked by runtime policy] <reason>" from the loop guard. The call
+/// `[blocked by extension policy] <reason>` from a pre_tool_call gate and
+/// `[blocked by runtime policy] <reason>` from the loop guard. The call
 /// never ran, so there is no output — the mobile UI says that instead of
 /// showing an empty result.
 final _blockedRe = RegExp(r'^\[blocked by ([^\]]+)\] ?(.*)', dotAll: true);
