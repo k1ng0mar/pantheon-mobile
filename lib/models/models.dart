@@ -5,6 +5,7 @@ export 'approval.dart';
 export 'browser_status.dart';
 export 'config_doc.dart';
 export 'desktop_status.dart';
+export 'design_studio.dart';
 export 'env_key.dart';
 export 'expert.dart';
 export 'gateway_status.dart';

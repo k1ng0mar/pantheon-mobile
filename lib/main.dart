@@ -647,7 +647,7 @@ class _MainShellState extends State<MainShell> {
         onOpenSettings: _openSettings,
         onOpenSidebar: _openSidebar,
       ),
-      const ArtifactsScreen(),
+      ArtifactsScreen(api: _api),
       MoreScreen(
         api: _api,
         pendingApprovals: _pendingApprovals,

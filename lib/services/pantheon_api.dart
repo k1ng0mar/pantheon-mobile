@@ -1758,6 +1758,21 @@ class PantheonApi {
           '/api/nightly/enabled', {'enabled': enabled, 'confirm': true}));
 
   // ------------------------------------------------------------------
+  // Design studios (the Artifacts tab)
+  // ------------------------------------------------------------------
+
+  /// `GET /api/design` -> the design studios with their artboards and the
+  /// gate state of each. An install with no design history returns [].
+  Future<List<DesignStudio>> designStudios() async {
+    final j = await _get('/api/design');
+    final list = (j['studios'] as List?) ?? [];
+    return list
+        .whereType<Map>()
+        .map((e) => DesignStudio.fromJson(e.cast<String, dynamic>()))
+        .toList();
+  }
+
+  // ------------------------------------------------------------------
   // Ideas (proposed by the nightly pass)
   // ------------------------------------------------------------------
 

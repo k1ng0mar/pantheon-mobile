@@ -1295,8 +1295,9 @@ class _CreateProfileSheetState extends State<_CreateProfileSheet> {
         '$prefix.display_name': display,
         // Separate memory is the namespace choice in plain words: on
         // keeps the server default (agent:<name>, never inherited),
-        // off points at the shared default namespace.
-        if (!_separateMemory) '$prefix.memory_namespace': 'default',
+        // off points at the shared anonymous namespace, the root MEMORY.md
+        // the unprofiled session also reads (pantheon-memory file_for).
+        if (!_separateMemory) '$prefix.memory_namespace': 'anonymous',
       };
       void put(String key, String? value) {
         final v = value?.trim() ?? '';
