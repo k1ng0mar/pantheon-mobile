@@ -28,6 +28,29 @@ class ConfigDoc {
     final a = values['agent'];
     return a is String && a.isNotEmpty ? a : null;
   }
+
+  /// Declared agents plus the built-in Default profile. The runtime
+  /// always has a default (anonymous) profile: a fresh install with no
+  /// `[agents]` table still runs work as "Default", and declaring other
+  /// agents does not remove it. It counts as an agent instead of the
+  /// list ever showing an empty state. The `_default` marker keeps the
+  /// UI from offering mutations the server would reject for an
+  /// undeclared profile. A declared profile actually named "default"
+  /// (any case) stands in for it, so it is never listed twice.
+  Map<String, Map<String, dynamic>> get agentsWithDefault {
+    final declared = agents;
+    if (declared.keys.any((k) => k.toLowerCase() == 'default')) {
+      return declared;
+    }
+    return {
+      'Default': {'display_name': 'Default', '_default': true},
+      ...declared,
+    };
+  }
+
+  /// Who runs work when nothing says otherwise: the declared selector,
+  /// else the built-in Default profile.
+  String get effectiveActiveAgent => activeAgent ?? 'Default';
 }
 
 /// One flattened schema field from `GET /api/config/schema`:
