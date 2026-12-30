@@ -116,11 +116,14 @@ class ChatComposer extends StatelessWidget {
               ? null
               : 'Context ${(contextFraction!.clamp(0.0, 1.0) * 100).round()}% full',
           child: Container(
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+            margin: const EdgeInsets.fromLTRB(20, 0, 20, 0),
             decoration: BoxDecoration(
               color: P.surface,
               borderRadius: BorderRadius.circular(26),
-              border: Border.all(color: P.border),
+              // Lavender border is the context meter's track; the
+              // ring painter draws the filled arc over it.
+              border: Border.all(
+                  color: P.isDark ? P.border : const Color(0xFFDDD4F2)),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.08),
@@ -184,6 +187,7 @@ class ChatComposer extends StatelessWidget {
                 icon: Icons.mic_rounded,
                 tooltip: 'Record voice note',
                 onTap: onMic,
+                color: P.accent,
               ),
               const SizedBox(width: 2),
               _sendButton(stopLive),
@@ -250,6 +254,7 @@ class ChatComposer extends StatelessWidget {
     required IconData icon,
     required String tooltip,
     required VoidCallback onTap,
+    Color? color,
   }) {
     return Tooltip(
       message: tooltip,
@@ -261,7 +266,7 @@ class ChatComposer extends StatelessWidget {
           height: _buttonSize,
           child: Icon(icon,
               size: 22,
-              color: P.inkSecondary,
+              color: color ?? P.inkSecondary,
               weight: 1.6,
               semanticLabel: tooltip),
         ),
@@ -278,7 +283,7 @@ class ChatComposer extends StatelessWidget {
       onLongPress: stopLive ? onStopLongPress : null,
       child: AnimatedOpacity(
         duration: Duration(milliseconds: reduceMotion ? 0 : 150),
-        opacity: sending ? 0.5 : (composerEmpty && !stopLive ? 0.35 : 1),
+        opacity: sending ? 0.5 : 1,
         child: Container(
           width: _buttonSize,
           height: _buttonSize,
@@ -287,10 +292,17 @@ class ChatComposer extends StatelessWidget {
                   color: Colors.black,
                   shape: BoxShape.circle,
                 )
-              : const BoxDecoration(
-                  gradient: P.gradient,
-                  shape: BoxShape.circle,
-                ),
+              : composerEmpty
+                  ? BoxDecoration(
+                      color: P.isDark
+                          ? const Color(0xFF2A1B4D)
+                          : const Color(0xFFF1EBFC),
+                      shape: BoxShape.circle,
+                    )
+                  : const BoxDecoration(
+                      gradient: P.gradient,
+                      shape: BoxShape.circle,
+                    ),
           alignment: Alignment.center,
           child: sending
               ? SizedBox(
@@ -302,7 +314,9 @@ class ChatComposer extends StatelessWidget {
                   ? Icon(Icons.stop_rounded,
                       color: Colors.white, size: 20, semanticLabel: 'Stop')
                   : Icon(Icons.arrow_upward_rounded,
-                      color: Colors.white, size: 22, semanticLabel: 'Send'),
+                      color: composerEmpty ? P.accent : Colors.white,
+                      size: 22,
+                      semanticLabel: 'Send'),
         ),
       ),
     );
@@ -347,13 +361,13 @@ class _ContextRingPainter extends CustomPainter {
     final total = metric.length;
     // Track first, then the filled arc with a visible minimum.
     final track = Paint()
-      ..color = color.withValues(alpha: 0.18)
+      ..color = color.withValues(alpha: 0.55)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.4;
     canvas.drawPath(path, track);
     final want = total * fraction.clamp(0.015, 1.0);
     final paint = Paint()
-      ..color = color
+      ..color = color.withValues(alpha: 0.45)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round;
