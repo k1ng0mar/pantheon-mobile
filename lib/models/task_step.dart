@@ -118,6 +118,26 @@ String? delegatePromptOf(Map<String, dynamic> args) =>
 bool looksLikeToolError(String content) =>
     content.trimLeft().toLowerCase().startsWith('error');
 
+/// Refusals the runtime returns as ordinary tool results (session.rs):
+/// "[blocked by extension policy] <reason>" from a pre_tool_call gate and
+/// "[blocked by runtime policy] <reason>" from the loop guard. The call
+/// never ran, so there is no output — the mobile UI says that instead of
+/// showing an empty result.
+final _blockedRe = RegExp(r'^\[blocked by ([^\]]+)\] ?(.*)', dotAll: true);
+
+/// Who blocked the call ("extension policy" / "runtime policy"), or null
+/// when the result is not a policy refusal.
+String? blockedByPolicy(String content) =>
+    _blockedRe.firstMatch(content.trimLeft())?.group(1);
+
+/// The reason after the policy tag, empty when there is none.
+String blockedReason(String content) =>
+    (_blockedRe.firstMatch(content.trimLeft())?.group(2) ?? '').trim();
+
+/// A policy refusal: the call was stopped before it ran.
+bool looksBlockedByPolicy(String content) =>
+    _blockedRe.hasMatch(content.trimLeft());
+
 String prettyArgsJson(String argsJson) {
   try {
     return const JsonEncoder.withIndent('  ').convert(jsonDecode(argsJson));
@@ -160,7 +180,7 @@ int? resolveToolDurationMs(
   return null;
 }
 
-enum TaskStepStatus { running, done, error }
+enum TaskStepStatus { running, done, error, blocked }
 
 enum SessionTaskStatus { inProgress, completed, failed }
 
@@ -226,11 +246,20 @@ class TaskStep {
     int? ownerTsMs,
   }) {
     // A call with no result on a settled run is an error, not pending.
-    final status = result != null
-        ? (looksLikeToolError(result.content)
-            ? TaskStepStatus.error
-            : TaskStepStatus.done)
-        : (live ? TaskStepStatus.running : TaskStepStatus.error);
+    // A policy refusal is its own state: the call never ran, so it is
+    // neither done nor a tool failure.
+    final TaskStepStatus status;
+    if (result != null) {
+      if (looksBlockedByPolicy(result.content)) {
+        status = TaskStepStatus.blocked;
+      } else if (looksLikeToolError(result.content)) {
+        status = TaskStepStatus.error;
+      } else {
+        status = TaskStepStatus.done;
+      }
+    } else {
+      status = live ? TaskStepStatus.running : TaskStepStatus.error;
+    }
     final duration = resolveToolDurationMs(call, result, ownerTsMs);
     return TaskStep._(
       actor: actor,
@@ -487,6 +516,10 @@ String deriveStepDetail({
             ? 'It completed.'
             : 'It completed ${facts.join(' ')}.';
       }
+    case TaskStepStatus.blocked:
+      final who = blockedByPolicy(output) ?? 'policy';
+      final why = blockedReason(output);
+      outcome = 'It never ran: $who stopped it${why.isEmpty ? '' : ' ($why)'}.';
   }
   return '$base $outcome';
 }

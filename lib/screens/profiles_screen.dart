@@ -118,24 +118,20 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
             );
           }
           final (doc, runs, jobs, projects) = snap.data!;
-          final agents = doc.agents;
+          // The runtime always has a default (anonymous) profile: a fresh
+          // install with no [agents] table still runs work as "Default".
+          // It counts as an agent instead of showing an empty state. The
+          // `_default` marker keeps the detail sheet from offering
+          // mutations the server would reject for an undeclared profile.
+          final agents = doc.agents.isEmpty
+              ? <String, Map<String, dynamic>>{
+                  'Default': <String, dynamic>{
+                    'display_name': 'Default',
+                    '_default': true,
+                  },
+                }
+              : doc.agents;
           final active = doc.activeAgent;
-          if (agents.isEmpty) {
-            return EmptyState(
-              icon: Icons.person_outline_rounded,
-              title: 'No profiles declared',
-              body: 'This install has no [agents] table in its config yet. '
-                  'Tap + to create the first profile.',
-              ctaLabel: 'New profile',
-              onCta: () async {
-                final created = await showPSheet<bool>(
-                  context,
-                  _CreateProfileSheet(api: widget.api, existing: {}),
-                );
-                if (created == true && mounted) _load();
-              },
-            );
-          }
           final allNames = agents.keys.toList()..sort();
           final names = switch (_filter) {
             'Working' => [
@@ -487,6 +483,11 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
   List<ScheduledJob> _jobs = const [];
   List<PantheonRun> _runs = const [];
 
+  /// The synthesized Default profile (no [agents] table): the server
+  /// rejects `agent = "Default"` as undeclared, so the sheet offers no
+  /// mutation for it.
+  bool get _isDefault => widget.profile['_default'] == true;
+
   @override
   void initState() {
     super.initState();
@@ -825,7 +826,7 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
               onSaved: widget.onChanged,
             ),
             const SizedBox(height: 12),
-            if (!widget.active) ...[
+            if (!widget.active && !_isDefault) ...[
               GradientButton(
                 label: _busy ? 'Working...' : 'Set as active',
                 onTap: _busy ? null : _setActive,
@@ -839,19 +840,30 @@ class _ProfileDetailSheetState extends State<_ProfileDetailSheet> {
             ],
             const SizedBox(height: 24),
             Divider(color: P.divider, height: 1),
-            const SizedBox(height: 4),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: widget.active || _busy ? null : _deleteProfile,
-                child: Text(
-                  'Delete profile',
-                  style: PT.label.copyWith(
-                    color: widget.active || _busy ? P.inkFaint : P.err,
+            if (!_isDefault) ...[
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: widget.active || _busy ? null : _deleteProfile,
+                  child: Text(
+                    'Delete profile',
+                    style: PT.label.copyWith(
+                      color: widget.active || _busy ? P.inkFaint : P.err,
+                    ),
                   ),
                 ),
               ),
-            ),
+            ] else
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  'This install has no [agents] table yet. The default '
+                  'profile takes every run until you create one.',
+                  style: PT.meta.copyWith(color: P.inkMuted),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             if (widget.active)
               Padding(
                 padding: const EdgeInsets.only(top: 4),

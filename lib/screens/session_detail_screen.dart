@@ -3229,9 +3229,19 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
           rows.add(StaggerItem(
               index: indices.first, child: _liveActivityPill(inline)));
         }
-        for (final st in inline) {
+        // Every inline step was stopped before it ran: one grouped card
+        // naming the cause and the count, instead of N empty-input cards.
+        final allBlocked = inline.length > 1 &&
+            inline.every((st) => st.status == _StepStatus.blocked);
+        if (allBlocked) {
           rows.add(StaggerItem(
-              index: indices.first, child: _toolCard(st, steps, live)));
+              index: indices.first,
+              child: _blockedGroupCard(inline, steps, live)));
+        } else {
+          for (final st in inline) {
+            rows.add(StaggerItem(
+                index: indices.first, child: _toolCard(st, steps, live)));
+          }
         }
         if (toolSteps.length > inline.length ||
             steps.any((st) => st.isReasoning)) {
@@ -4079,11 +4089,13 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     final statusText = switch (st.status) {
       _StepStatus.running => 'Running',
       _StepStatus.error => 'Failed',
+      _StepStatus.blocked => 'Blocked',
       _StepStatus.done => dur ?? 'Completed',
     };
     final statusColor = switch (st.status) {
       _StepStatus.running => P.accent,
       _StepStatus.error => P.err,
+      _StepStatus.blocked => P.warn,
       _StepStatus.done => dur != null ? P.inkFaint : P.ok,
     };
     final toolName = st.call?.name ?? '';
@@ -4229,6 +4241,95 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 ],
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// One grouped card for a turn where every inline call was stopped by
+  /// policy before it ran (the "Extension policy stopped all three..."
+  /// card). Tapping opens the Thoughts sheet like the single-step card.
+  Widget _blockedGroupCard(
+      List<_ThoughtStep> blocked, List<_ThoughtStep> all, bool live) {
+    final who = blockedByPolicy(blocked.first.output) ?? 'policy';
+    final count = blocked.length;
+    final words = count == 1
+        ? '1 call'
+        : count == 2
+            ? 'both'
+            : 'all $count';
+    final title = who.startsWith('extension') ? 'Extension policy' : 'Policy';
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openThoughts(all, live),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+        decoration: BoxDecoration(
+          color: P.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: P.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: P.err.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child:
+                      const Icon(Icons.warning_amber_rounded, size: 18, color: P.err),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Checked the harness',
+                          style: PT.body
+                              .copyWith(fontSize: 15, fontWeight: FontWeight.w700)),
+                      Text('$count call${count == 1 ? '' : 's'}',
+                          style: PT.meta),
+                    ],
+                  ),
+                ),
+                StatusChip(label: '$count BLOCKED', color: P.warn),
+                const SizedBox(width: 6),
+                Icon(Icons.expand_less_rounded,
+                    size: 18, color: P.inkSecondary),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (final st in blocked)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    const Icon(Icons.block_rounded, size: 16, color: P.warn),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(st.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: PT.body.copyWith(fontSize: 14)),
+                    ),
+                    Text('BLOCKED',
+                        style: PT.monoEyebrow.copyWith(color: P.warn)),
+                  ],
+                ),
+              ),
+            const Divider(height: 16),
+            Text(
+              '$title stopped $words before they ran. Nothing executed, so '
+              'there is no output to show.',
+              style: PT.small.copyWith(color: P.inkSecondary, height: 1.45),
+            ),
           ],
         ),
       ),
@@ -5930,7 +6031,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
 
   Future<void> _pickFiles() async {
     try {
-      final result = await FilePicker.platform.pickFiles(allowMultiple: true);
+      final result = await FilePicker.pickFiles(allowMultiple: true);
       if (result == null) return;
       for (final f in result.files) {
         if (f.path != null) {
@@ -8188,7 +8289,7 @@ class _AudioBubbleState extends State<_AudioBubble> {
 /// Tool-call status for the Thoughts sheet: spinner, check, or red X.
 /// There is no pending state, a call with no result on a settled run
 /// is an error, not a clock.
-enum _StepStatus { running, done, error }
+enum _StepStatus { running, done, error, blocked }
 
 /// Tool name → step kind. Delegates to [stepKindFor] in the task
 /// model (single source of truth, shared with the Timeline task list).
@@ -8331,11 +8432,7 @@ class _ThoughtStep {
         durationMs = _resolveDuration(call, result, ownerTsMs),
         args = _prettyArgs(call.arguments),
         output = result?.content ?? '',
-        status = result != null
-            ? (_looksLikeError(result.content)
-                ? _StepStatus.error
-                : _StepStatus.done)
-            : (live ? _StepStatus.running : _StepStatus.error),
+        status = _statusForResult(result, live),
         childRunId = call.childRunId,
         agent = _stepKind(call.name) == 'delegate'
             ? _delegateAgent(_argsMap(call.arguments) ?? const {})
@@ -8355,8 +8452,7 @@ class _ThoughtStep {
         reasoningText = null,
         call = null,
         result = res,
-        status =
-            _looksLikeError(res.content) ? _StepStatus.error : _StepStatus.done,
+        status = _statusForResult(res, false),
         id = res.toolCallId ?? '',
         kind = 'tool',
         label = 'Tool result',
@@ -8402,6 +8498,16 @@ class _ThoughtStep {
 /// Best-effort error detection: the backend has no machine-readable
 /// error marker on tool results, so match the common "Error..." prefix.
 bool _looksLikeError(String content) => looksLikeToolError(content);
+
+/// Step status from a tool result: a policy refusal is [blocked] (the
+/// call never ran), a tool error is [error], anything else is [done].
+/// A call with no result is still running while live, else an error.
+_StepStatus _statusForResult(TranscriptItem? result, bool live) {
+  if (result == null) return live ? _StepStatus.running : _StepStatus.error;
+  if (looksBlockedByPolicy(result.content)) return _StepStatus.blocked;
+  if (_looksLikeError(result.content)) return _StepStatus.error;
+  return _StepStatus.done;
+}
 
 String _trunc(String s, int n) =>
     s.length <= n ? s : '${s.substring(0, n).trimRight()}...';
@@ -8520,6 +8626,35 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
   /// "Done" row: the turn finished and isn't live.
   bool get _showDone => !widget.live && widget.steps.isNotEmpty;
 
+  /// Header summary: total turn time, step count, and how many were
+  /// blocked before they ran. Anything unknown is left out rather than
+  /// guessed.
+  String get _summaryLine {
+    final parts = <String>[];
+    final blocked =
+        widget.steps.where((s) => s.status == _StepStatus.blocked).length;
+    final ms = widget.steps
+        .map((s) => s.durationMs ?? 0)
+        .fold<int>(0, (a, b) => a + b);
+    if (ms > 0) {
+      parts.add(ms < 1000 ? '${ms}ms' : '${(ms / 1000).round()}s');
+    }
+    parts.add('${widget.steps.length} step${widget.steps.length == 1 ? '' : 's'}');
+    if (blocked > 0) parts.add('$blocked blocked');
+    return parts.join(' \u00b7 ');
+  }
+
+  /// Reasoning step that opens the sheet, drawn as an italic quote with
+  /// a purple left rule (the expected design), when the turn has one.
+  _ThoughtStep? get _reasoning {
+    for (final s in widget.steps) {
+      if (s.isReasoning && (s.reasoningText ?? '').trim().isNotEmpty) {
+        return s;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -8529,11 +8664,20 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
           const SizedBox(height: 8),
           const Center(child: SheetHandle()),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
+            padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Thoughts', style: PT.sectionTitle),
-                const Spacer(),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Thoughts', style: PT.sectionTitle),
+                      const SizedBox(height: 2),
+                      Text(_summaryLine, style: PT.meta),
+                    ],
+                  ),
+                ),
                 IconButton(
                   icon: Icon(Icons.close_rounded, color: P.inkSecondary),
                   onPressed: () => Navigator.pop(context),
@@ -8541,6 +8685,23 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
               ],
             ),
           ),
+          if (_reasoning != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: Container(
+                padding: const EdgeInsets.only(left: 12),
+                decoration: const BoxDecoration(
+                  border: Border(
+                      left:
+                          BorderSide(color: P.accentFill, width: 3)),
+                ),
+                child: Text(
+                  (_reasoning!.reasoningText ?? '').trim(),
+                  style: PT.small.copyWith(
+                      fontStyle: FontStyle.italic, height: 1.45),
+                ),
+              ),
+            ),
           Divider(height: 1),
           Expanded(
             child: ListView.builder(
@@ -8555,6 +8716,17 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
         ],
       ),
     );
+  }
+
+  /// Status pill: green DONE, amber BLOCKED, red FAILED, mid RUNNING.
+  Widget _statusPill(_StepStatus status) {
+    final (label, color) = switch (status) {
+      _StepStatus.done => ('DONE', P.ok),
+      _StepStatus.error => ('FAILED', P.err),
+      _StepStatus.blocked => ('BLOCKED', P.warn),
+      _StepStatus.running => ('RUNNING', P.accent),
+    };
+    return StatusChip(label: label, color: color);
   }
 
   /// Final "Done" row when the turn finished and isn't live.
@@ -8593,17 +8765,22 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
                 _statusGlyph(s.status),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text.rich(
-                    TextSpan(
-                      text: _stepTitle(s),
-                      style: PT.body.copyWith(fontSize: 14),
-                      children: [
-                        if (dur != null)
-                          TextSpan(
-                              text: ' \u00b7 $dur',
-                              style: PT.faint.copyWith(fontSize: 12)),
-                      ],
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_stepTitle(s),
+                          style: PT.body.copyWith(fontSize: 14)),
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          _statusPill(s.status),
+                          if (dur != null) ...[
+                            const SizedBox(width: 8),
+                            Text(dur, style: PT.faint),
+                          ],
+                        ],
+                      ),
+                    ],
                   ),
                 ),
                 Icon(
@@ -8622,7 +8799,8 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
     );
   }
 
-  /// Status glyph: spinner (running), check (done), red X (error).
+  /// Status glyph: spinner (running), check (done), red X (error),
+  /// amber block (a policy refusal: the call never ran).
   /// There is intentionally no pending/clock state.
   Widget _statusGlyph(_StepStatus status) {
     switch (status) {
@@ -8636,6 +8814,8 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
         return Icon(Icons.check_rounded, size: 16, color: P.inkSecondary);
       case _StepStatus.error:
         return const Icon(Icons.close_rounded, size: 16, color: P.err);
+      case _StepStatus.blocked:
+        return const Icon(Icons.block_rounded, size: 16, color: P.warn);
     }
   }
 
@@ -8948,6 +9128,7 @@ class _AgentSheetState extends State<_AgentSheet> {
                             dur != null ? 'Completed \u00b7 $dur' : 'Completed',
                           _StepStatus.error =>
                             dur != null ? 'Failed \u00b7 $dur' : 'Failed',
+                          _StepStatus.blocked => 'Blocked',
                           _StepStatus.running => 'Running',
                         },
                         style: PT.meta,
@@ -8977,6 +9158,9 @@ class _AgentSheetState extends State<_AgentSheet> {
     }
     if (s.status == _StepStatus.error) {
       return const Icon(Icons.close_rounded, size: 16, color: P.err);
+    }
+    if (s.status == _StepStatus.blocked) {
+      return const Icon(Icons.block_rounded, size: 16, color: P.warn);
     }
     return const SizedBox(
       width: 16,
@@ -9026,11 +9210,18 @@ class _AgentSheetState extends State<_AgentSheet> {
             const SizedBox(height: 10),
           ],
           if (result.isNotEmpty) ...[
-            Text(s.status == _StepStatus.error ? 'ERROR' : 'RESULT',
+            Text(
+                s.status == _StepStatus.error
+                    ? 'ERROR'
+                    : s.status == _StepStatus.blocked
+                        ? 'BLOCKED'
+                        : 'RESULT',
                 style: PT.monoEyebrow.copyWith(
                     color: s.status == _StepStatus.error
                         ? P.err
-                        : P.inkSecondary)),
+                        : s.status == _StepStatus.blocked
+                            ? P.warn
+                            : P.inkSecondary)),
             const SizedBox(height: 6),
             _expandableText(result, _fullResult, index),
             const SizedBox(height: 10),

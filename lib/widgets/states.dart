@@ -344,7 +344,7 @@ class ErrorState extends StatelessWidget {
 }
 
 /// Shimmer skeleton block.
-class Shimmer extends StatefulWidget {
+class Shimmer extends StatelessWidget {
   final double width;
   final double height;
   final double radius;
@@ -352,46 +352,17 @@ class Shimmer extends StatefulWidget {
   const Shimmer(
       {super.key, required this.width, required this.height, this.radius = 8});
 
-  @override
-  State<Shimmer> createState() => _ShimmerState();
-}
-
-class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
-  late final AnimationController _c;
-
-  @override
-  void initState() {
-    super.initState();
-    _c = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1400))
-      ..repeat();
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
+  /// A still placeholder block. The old version ran a gradient sweep on
+  /// a repeating controller; on every screen that loaded it read as a
+  /// pulsing page. Placeholders are now quiet.
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, __) => ShaderMask(
-        shaderCallback: (bounds) => LinearGradient(
-          colors: [P.tonal, P.borderStrong, P.tonal],
-          stops: [0.0, _c.value, 1.0],
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-        ).createShader(bounds),
-        child: Container(
-          width: widget.width,
-          height: widget.height,
-          decoration: BoxDecoration(
-            color: P.tonal,
-            borderRadius: BorderRadius.circular(widget.radius),
-          ),
-        ),
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: P.tonal,
+        borderRadius: BorderRadius.circular(radius),
       ),
     );
   }

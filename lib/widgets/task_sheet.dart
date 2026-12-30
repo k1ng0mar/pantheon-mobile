@@ -394,7 +394,8 @@ class _TaskSheetState extends State<TaskSheet> {
   }
 
   /// Status mark, design 77 checklist: plain green check (done),
-  /// purple dot (current), red cross (failed). No circled glyphs.
+  /// purple dot (current), red cross (failed), amber dash (blocked
+  /// before it ran). No circled glyphs.
   Widget _statusIcon(TaskStepStatus status) {
     switch (status) {
       case TaskStepStatus.done:
@@ -406,6 +407,11 @@ class _TaskSheetState extends State<TaskSheet> {
         return const SizedBox(
           width: 22,
           child: Icon(Icons.close_rounded, color: P.err, size: 20),
+        );
+      case TaskStepStatus.blocked:
+        return const SizedBox(
+          width: 22,
+          child: Icon(Icons.block_rounded, color: P.warn, size: 20),
         );
       case TaskStepStatus.running:
         return SizedBox(
@@ -454,6 +460,7 @@ class _TaskSheetState extends State<TaskSheet> {
       TaskStepStatus.running => 'Running',
       TaskStepStatus.done => 'Completed',
       TaskStepStatus.error => 'Failed',
+      TaskStepStatus.blocked => 'Blocked',
     };
     final metaParts = <String>[
       statusWord,
@@ -480,11 +487,17 @@ class _TaskSheetState extends State<TaskSheet> {
             _CodeCard(text: step.argsPretty, copyMessage: 'Arguments copied.'),
           ],
           const SizedBox(height: 16),
-          Text(step.status == TaskStepStatus.error ? 'ERROR' : 'OUTPUT',
+          Text(
+              step.status == TaskStepStatus.error ||
+                      step.status == TaskStepStatus.blocked
+                  ? (step.status == TaskStepStatus.blocked ? 'BLOCKED' : 'ERROR')
+                  : 'OUTPUT',
               style: PT.monoEyebrow.copyWith(
                   color: step.status == TaskStepStatus.error
                       ? P.err
-                      : P.inkSecondary)),
+                      : step.status == TaskStepStatus.blocked
+                          ? P.warn
+                          : P.inkSecondary)),
           const SizedBox(height: 6),
           if (output.isEmpty)
             Text('No output recorded.', style: PT.meta)
