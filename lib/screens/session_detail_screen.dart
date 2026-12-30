@@ -4379,7 +4379,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     );
   }
 
-
   /// The collapsed per-turn row: a quiet pill in the subagent-pill
   /// style with a real 44dp tap target. Tapping opens the Thoughts sheet.
   Widget _thoughtsRow(List<_ThoughtStep> steps, bool live) {

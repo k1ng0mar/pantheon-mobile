@@ -147,9 +147,11 @@ void main() {
     await tester.pumpAndSettle();
 
     // Pale lavender circle, non-functional while empty.
-    final sendCircle = tester.widgetList<Container>(find.ancestor(
-        of: find.byIcon(Icons.arrow_upward_rounded),
-        matching: find.byType(Container))).first;
+    final sendCircle = tester
+        .widgetList<Container>(find.ancestor(
+            of: find.byIcon(Icons.arrow_upward_rounded),
+            matching: find.byType(Container)))
+        .first;
     final sendDeco = sendCircle.decoration! as BoxDecoration;
     expect(sendDeco.shape, BoxShape.circle);
     expect(sendDeco.color, isNot(const Color(0xFF7223FF)));
