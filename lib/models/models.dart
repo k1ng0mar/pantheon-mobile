@@ -1,6 +1,7 @@
 /// Barrel export for every Pantheon model class.
 library;
 
+export 'agent_template.dart';
 export 'approval.dart';
 export 'browser_status.dart';
 export 'config_doc.dart';
