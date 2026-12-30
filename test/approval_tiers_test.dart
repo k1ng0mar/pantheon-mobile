@@ -72,7 +72,7 @@ void main() {
       await pumpActions(tester,
           tiers: ['once', 'session'], onDeny: () {}, onGrant: (_) {});
       expect(find.text('Allow once'), findsOneWidget);
-      expect(find.text('Approve session'), findsOneWidget);
+      expect(find.text('Allow for this session'), findsOneWidget);
       expect(find.text('Always allow'), findsNothing);
       expect(find.text('Grant'), findsNothing);
       expect(find.text('Deny'), findsOneWidget);
@@ -84,7 +84,7 @@ void main() {
       expect(find.text('Deny'), findsOneWidget);
       expect(find.text('Grant'), findsOneWidget);
       expect(find.text('Allow once'), findsNothing);
-      expect(find.text('Approve session'), findsNothing);
+      expect(find.text('Allow for this session'), findsNothing);
       expect(find.text('Always allow'), findsNothing);
     });
 

@@ -48,15 +48,16 @@ class ApprovalActions extends StatefulWidget {
 
   static String tierLabel(String tier) => switch (tier) {
         'once' => 'Allow once',
-        'session' => 'Approve session',
+        'session' => 'Allow for this session',
         'always' => 'Always allow',
         _ => tier,
       };
 
   static String tierHint(String tier) => switch (tier) {
         'once' => 'Approve just this request.',
-        'session' => 'Approve for this session only.',
-        'always' => 'Never ask for this exact request again.',
+        'session' =>
+          'The same call stops asking until Pantheon exits. Not saved.',
+        'always' => 'The same call stops asking in this workspace for 90 days.',
         _ => '',
       };
 
