@@ -693,7 +693,7 @@ class _MainShellState extends State<MainShell> {
           ),
         ],
       ),
-      bottomNavigationBar: _NyxTabBar(
+      bottomNavigationBar: _PantheonTabBar(
         index: _tab,
         pendingApprovals: _pendingApprovals,
         onTap: (i) => setState(() => _tab = i),
@@ -705,12 +705,12 @@ class _MainShellState extends State<MainShell> {
 /// Bottom bar per the mockups: Home keeps the white-on-gradient bar;
 /// the other tabs sit on the light wash with a lilac pill behind the
 /// active destination and a purple badge on Approvals when work waits.
-class _NyxTabBar extends StatelessWidget {
+class _PantheonTabBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
   final ValueNotifier<int> pendingApprovals;
 
-  const _NyxTabBar({
+  const _PantheonTabBar({
     required this.index,
     required this.onTap,
     required this.pendingApprovals,
