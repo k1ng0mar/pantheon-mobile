@@ -96,9 +96,10 @@ void main() {
     )));
 
     expect(find.text('1 approval waiting'), findsNothing);
-    expect(find.text('Research a topic'), findsOneWidget);
+    // The marquee repeats its cycle so it can loop seamlessly.
+    expect(find.text('Research a topic'), findsWidgets);
 
-    await tester.tap(find.text('Research a topic'));
+    await tester.tap(find.text('Research a topic').hitTestable().first);
     await tester.pump();
     expect(started, 'Research a topic');
   });

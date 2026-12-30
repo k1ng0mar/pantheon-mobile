@@ -6074,7 +6074,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
 
   Future<void> _pickFiles() async {
     try {
-      final result = await FilePicker.pickFiles(allowMultiple: true);
+      final result = await FilePicker.platform.pickFiles(allowMultiple: true);
       if (result == null) return;
       for (final f in result.files) {
         if (f.path != null) {
