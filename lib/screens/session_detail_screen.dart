@@ -8729,8 +8729,27 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
     return StatusChip(label: label, color: color);
   }
 
-  /// Final "Done" row when the turn finished and isn't live.
+  /// Final row when the turn finished and isn't live: "Done" normally,
+  /// or the real ending when steps were blocked or failed, so the
+  /// footer never contradicts the header's "N blocked".
   Widget _doneRow() {
+    final blocked =
+        widget.steps.where((s) => s.status == _StepStatus.blocked).length;
+    final failed =
+        widget.steps.where((s) => s.status == _StepStatus.error).length;
+    final (glyph, label) = blocked > 0
+        ? (
+            _StepStatus.blocked,
+            failed > 0
+                ? 'Stopped: $blocked blocked, $failed failed'
+                : 'Stopped: $blocked blocked'
+          )
+        : failed > 0
+            ? (
+                _StepStatus.error,
+                failed == 1 ? 'Ended: 1 step failed' : 'Ended: $failed steps failed'
+              )
+            : (_StepStatus.done, 'Done');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -8738,9 +8757,9 @@ class _ThoughtsSheetState extends State<_ThoughtsSheet> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
           child: Row(
             children: [
-              _statusGlyph(_StepStatus.done),
+              _statusGlyph(glyph),
               const SizedBox(width: 12),
-              Text('Done', style: PT.body.copyWith(fontSize: 14)),
+              Text(label, style: PT.body.copyWith(fontSize: 14)),
             ],
           ),
         ),
