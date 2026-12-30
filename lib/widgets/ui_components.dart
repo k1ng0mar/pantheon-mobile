@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:openui_lang/openui_lang.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
@@ -143,6 +144,8 @@ class UiNodeView extends StatelessWidget {
         );
       case UiChart():
         return UiChartView(chart: c);
+      case UiOpenUi():
+        return UiOpenUiView(component: c);
       case UiCard():
         return UiCardView(
           nodeId: node.id,
@@ -1344,16 +1347,64 @@ class _UiTabsState extends State<_UiTabs> {
   }
 }
 
-/// chart: a real bar/line/pie plot drawn from the series values with
-/// [SimpleChart] (no charting dependency), labels and values listed
-/// under the plot. Extra series are listed too, never dropped.
+/// chart: drawn by the OpenUI chart widgets (CustomPainter, no chart
+/// package) instead of [SimpleChart]: nine chart types, legend, tap
+/// tooltips. Our `chart` model (labels + series) maps onto OpenUI's
+/// series-node shape.
 class UiChartView extends StatelessWidget {
   final UiChart chart;
   const UiChartView({super.key, required this.chart});
 
+  static const _palette = [
+    Color(0xFF7223FF),
+    Color(0xFF1E7A46),
+    Color(0xFFB26A00),
+    Color(0xFF1E5EB8),
+    Color(0xFF8A4BC4),
+  ];
+
+  static ChartColors get _chrome => ChartColors(
+        axisText: P.inkMuted,
+        grid: P.border,
+        border: P.border,
+      );
+
+  List<ElementNode> get _seriesNodes => [
+        for (final s in chart.series)
+          ElementNode(
+              'Series',
+              {
+                'category': s.name,
+                'values': s.values,
+              },
+              ''),
+      ];
+
+  List<ElementNode> get _scatterNodes => [
+        for (final s in chart.series)
+          ElementNode(
+              'ScatterSeries',
+              {
+                'name': s.name,
+                'points': [
+                  for (var i = 0; i < s.values.length; i++)
+                    ElementNode(
+                        'Point',
+                        {
+                          'x': i < chart.labels.length
+                              ? double.tryParse(chart.labels[i]) ?? i
+                              : i,
+                          'y': s.values[i],
+                        },
+                        '')
+                ],
+              },
+              '')
+      ];
+
   @override
   Widget build(BuildContext context) {
-    if (chart.series.isEmpty) {
+    if (chart.series.isEmpty || chart.labels.isEmpty) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1363,37 +1414,74 @@ class UiChartView extends StatelessWidget {
       );
     }
     final first = chart.series.first;
+    final Widget plot;
+    switch (chart.chartType) {
+      case 'line':
+        plot = LineChartWidget(
+            categories: chart.labels,
+            series: _seriesNodes,
+            palette: _palette,
+            colors: _chrome,
+            height: 220);
+      case 'area':
+        plot = LineChartWidget(
+            categories: chart.labels,
+            series: _seriesNodes,
+            palette: _palette,
+            colors: _chrome,
+            height: 220,
+            area: true);
+      case 'horizontal_bar':
+        plot = BarChartWidget(
+            categories: chart.labels,
+            series: _seriesNodes,
+            palette: _palette,
+            colors: _chrome,
+            height: 220,
+            horizontal: true);
+      case 'stacked_bar':
+        plot = BarChartWidget(
+            categories: chart.labels,
+            series: _seriesNodes,
+            palette: _palette,
+            colors: _chrome,
+            height: 220,
+            stacked: true);
+      case 'pie':
+        plot = PieChartWidget(
+            labels: chart.labels,
+            values: first.values,
+            palette: _palette,
+            colors: _chrome);
+      case 'radial':
+        plot = RadialChartWidget(
+            labels: chart.labels,
+            values: first.values,
+            palette: _palette,
+            colors: _chrome);
+      case 'scatter':
+        plot = ScatterChartWidget(
+            series: _scatterNodes, palette: _palette, colors: _chrome);
+      case 'radar':
+        plot = RadarChartWidget(
+            categories: chart.labels,
+            series: _seriesNodes,
+            palette: _palette,
+            colors: _chrome);
+      default:
+        plot = BarChartWidget(
+            categories: chart.labels,
+            series: _seriesNodes,
+            palette: _palette,
+            colors: _chrome,
+            height: 220);
+    }
     return _cardShell(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _title(chart.title ?? '${chart.chartType} chart'),
-          SimpleChart(
-            type: chart.chartType,
-            labels: chart.labels,
-            values: first.values,
-            seriesName: first.name,
-          ),
-          for (final extra in chart.series.skip(1)) ...[
-            const SizedBox(height: 8),
-            Text(extra.name.isEmpty ? 'Series' : extra.name, style: PT.label),
-            for (var i = 0; i < chart.labels.length; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(child: Text(chart.labels[i], style: PT.small)),
-                    Text(
-                      i < extra.values.length
-                          ? SimpleChart.fmtNum(extra.values[i])
-                          : '—',
-                      style: PT.monoSm,
-                    ),
-                  ],
-                ),
-              ),
-          ],
+          plot,
         ],
       ),
     );
@@ -1402,6 +1490,73 @@ class UiChartView extends StatelessWidget {
 
 /// Back-compat alias: the chart is no longer a fallback list.
 typedef UiChartFallbackView = UiChartView;
+
+/// openui: a raw OpenUI Lang program, rendered by the OpenUI renderer and
+/// themed with our palette. Opaque to the protocol: no query tool and no
+/// actions, so a program cannot run anything.
+class UiOpenUiView extends StatefulWidget {
+  final UiOpenUi component;
+  const UiOpenUiView({super.key, required this.component});
+
+  @override
+  State<UiOpenUiView> createState() => _UiOpenUiViewState();
+}
+
+class _UiOpenUiViewState extends State<UiOpenUiView> {
+  late final OpenUIController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = OpenUIController(
+      library: openUIStandardLibrary(),
+      theme: _openuiTheme(),
+    );
+    _controller.push(widget.component.program);
+    _controller.finish();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _cardShell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _title(widget.component.title),
+          OpenUIRenderer(library: _controller.library, controller: _controller),
+        ],
+      ),
+    );
+  }
+}
+
+OpenUIThemeData _openuiTheme() => OpenUIThemeData(
+      colors: OpenUIColorScheme(
+        primary: P.accent,
+        surface: P.surface,
+        onSurface: P.ink,
+        textMuted: P.inkMuted,
+        border: P.border,
+        grid: P.border,
+        success: P.ok,
+        warning: P.warn,
+        danger: P.err,
+        info: P.info,
+      ),
+      chartPalette: const [
+        Color(0xFF7223FF),
+        Color(0xFF1E7A46),
+        Color(0xFFB26A00),
+        Color(0xFF1E5EB8),
+        Color(0xFF8A4BC4),
+      ],
+    );
 
 /// Safe fallback for unknown component types.
 class UiUnsupportedView extends StatelessWidget {

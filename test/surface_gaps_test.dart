@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:openui_lang/openui_lang.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pantheon_mobile/models/models.dart';
 import 'package:pantheon_mobile/screens/check_connection_screen.dart';
@@ -305,7 +306,7 @@ void main() {
       ),
     )));
     await tester.pump();
-    expect(find.byType(SimpleChart), findsOneWidget);
+    expect(find.byType(BarChartWidget), findsOneWidget);
     expect(find.text('Runs'), findsOneWidget);
   });
 

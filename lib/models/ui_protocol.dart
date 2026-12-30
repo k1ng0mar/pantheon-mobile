@@ -100,6 +100,8 @@ sealed class UiComponent {
         return UiTable.fromJson(j);
       case 'chart':
         return UiChart.fromJson(j);
+      case 'openui':
+        return UiOpenUi.fromJson(j);
       case 'metrics':
         return UiMetrics.fromJson(j);
       case 'list':
@@ -188,7 +190,7 @@ class UiTable extends UiComponent {
 class UiChart extends UiComponent {
   @override
   String get type => 'chart';
-  final String chartType; // line | bar | pie
+  final String chartType; // line | bar | pie | area | horizontal_bar | ...
   final List<String> labels;
   final List<UiSeries> series;
   final String? title;
@@ -215,6 +217,20 @@ class UiSeries {
             .whereType<num>()
             .map((n) => n.toDouble())
             .toList(),
+      );
+}
+
+/// `openui {program, title?}`: a raw OpenUI Lang program rendered by the
+/// OpenUI renderer. Opaque to the protocol: no actions bind through it.
+class UiOpenUi extends UiComponent {
+  @override
+  String get type => 'openui';
+  final String program;
+  final String? title;
+  UiOpenUi({required this.program, this.title});
+  factory UiOpenUi.fromJson(Map<String, dynamic> j) => UiOpenUi(
+        program: _str(j, 'program') ?? '',
+        title: _str(j, 'title'),
       );
 }
 

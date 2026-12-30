@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openui_lang/openui_lang.dart';
 import 'package:pantheon_mobile/models/models.dart';
 import 'package:pantheon_mobile/services/pantheon_api.dart';
 import 'package:pantheon_mobile/widgets/ui_components.dart';
@@ -682,7 +683,7 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets('chart shows values without chart dependency', (tester) async {
+    testWidgets('chart renders the OpenUI bar plot', (tester) async {
       final node = UiNode.fromJson({
         'id': 'r',
         'type': 'chart',
@@ -701,8 +702,25 @@ void main() {
               node: node, uiId: 'x', revision: 1, onAction: _never, api: _api),
         ),
       ));
-      expect(find.text('a'), findsOneWidget);
-      expect(find.text('2.50'), findsOneWidget);
+      expect(find.byType(BarChartWidget), findsOneWidget);
+    });
+
+    testWidgets('openui component renders a Lang program', (tester) async {
+      final node = UiNode.fromJson({
+        'id': 'r',
+        'type': 'openui',
+        'title': 'Rev',
+        'program': 'root = CardHeader("Q1 Revenue", "All business lines")',
+      });
+      expect(node.component, isA<UiOpenUi>());
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: UiNodeView(
+              node: node, uiId: 'x', revision: 1, onAction: _never, api: _api),
+        ),
+      ));
+      await tester.pump();
+      expect(find.text('Q1 Revenue'), findsOneWidget);
     });
   });
 }

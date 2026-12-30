@@ -4,7 +4,7 @@ publish_to: 'none'
 version: 0.1.0+14
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: '>=3.6.2 <4.0.0'
 
 dependencies:
   flutter:
@@ -24,6 +24,7 @@ dependencies:
   flutter_local_notifications: ^18.0.1
   uuid: ^4.6.0
   local_auth: ^3.0.4
+  openui_lang: ^0.20.4
 
 dev_dependencies:
   flutter_test:
