@@ -8,10 +8,15 @@ import 'package:pantheon_mobile/theme.dart';
 
 class _FakeApi extends PantheonApi {
   final List<DesignStudio> studios;
-  _FakeApi(this.studios) : super(baseUrl: 'http://localhost', token: 'test');
+  final List<UploadRecord> files;
+  _FakeApi(this.studios, {this.files = const []})
+      : super(baseUrl: 'http://localhost', token: 'test');
 
   @override
   Future<List<DesignStudio>> designStudios() async => studios;
+
+  @override
+  Future<List<UploadRecord>> uploadList() async => files;
 }
 
 DesignStudio _studio() => DesignStudio.fromJson({
@@ -27,32 +32,54 @@ DesignStudio _studio() => DesignStudio.fromJson({
       'outstanding': 1,
     });
 
+UploadRecord _file() => UploadRecord(
+      id: 'upl_1',
+      name: 'quarterly-report.pdf',
+      mime: 'application/pdf',
+      sizeBytes: 48210,
+    );
+
 void main() {
-  Future<void> pump(WidgetTester tester, List<DesignStudio> studios) async {
+  Future<void> pump(WidgetTester tester, _FakeApi api) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: pantheonTheme(Brightness.light),
-        home: ArtifactsScreen(api: _FakeApi(studios)),
+        home: ArtifactsScreen(api: api),
       ),
     );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('lists studios with their artboards and gate states', (
-    tester,
-  ) async {
-    await pump(tester, [_studio()]);
+  testWidgets('lists studios with their artboards and gate states',
+      (tester) async {
+    await pump(tester, _FakeApi([_studio()]));
 
     expect(find.text('Landing page'), findsOneWidget);
     expect(find.text('website'), findsOneWidget);
+    expect(find.text('DESIGN'), findsOneWidget);
     expect(find.text('home'), findsOneWidget);
     expect(find.text('PASSED'), findsOneWidget);
     expect(find.text('pricing'), findsOneWidget);
     expect(find.text('FAILING'), findsOneWidget);
   });
 
-  testWidgets('an install with no design history says so', (tester) async {
-    await pump(tester, const []);
+  testWidgets('lists files, not only designs', (tester) async {
+    await pump(tester, _FakeApi([], files: [_file()]));
+
+    expect(find.text('FILES'), findsOneWidget);
+    expect(find.text('quarterly-report.pdf'), findsOneWidget);
+    expect(find.text('47.1 KB'), findsOneWidget);
+  });
+
+  testWidgets('shows both groups together', (tester) async {
+    await pump(tester, _FakeApi([_studio()], files: [_file()]));
+
+    expect(find.text('DESIGN'), findsOneWidget);
+    expect(find.text('FILES'), findsOneWidget);
+  });
+
+  testWidgets('an install with neither says so', (tester) async {
+    await pump(tester, _FakeApi([]));
 
     expect(find.text('No artifacts yet'), findsOneWidget);
   });

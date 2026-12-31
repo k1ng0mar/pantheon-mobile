@@ -1780,6 +1780,27 @@ class PantheonApi {
   }
 
   // ------------------------------------------------------------------
+  // Agent templates
+  // ------------------------------------------------------------------
+
+  /// `GET /api/agent-templates` -> the bundled template list. An older
+  /// dashboard without the route returns an empty list, and the screen
+  /// falls back to its own bundled copies.
+  Future<List<AgentTemplate>> agentTemplates() async {
+    try {
+      final j = await _get('/api/agent-templates');
+      final list = (j['templates'] as List?) ?? [];
+      return list
+          .whereType<Map>()
+          .map((e) => AgentTemplate.fromJson(e.cast<String, dynamic>()))
+          .toList();
+    } on PantheonApiException catch (e) {
+      if (e.status == 404) return const [];
+      rethrow;
+    }
+  }
+
+  // ------------------------------------------------------------------
   // Ideas (proposed by the nightly pass)
   // ------------------------------------------------------------------
 
@@ -1848,6 +1869,22 @@ class PantheonApi {
       throw PantheonUnreachableException('Cannot reach $baseUrl ($e).');
     }
     return UploadRecord.fromJson(_decode(res, '/api/uploads'));
+  }
+
+  /// `GET /api/uploads`: every stored upload, newest first. An older
+  /// dashboard without the list route returns an empty list.
+  Future<List<UploadRecord>> uploadList() async {
+    try {
+      final j = await _get('/api/uploads');
+      final list = (j['uploads'] as List?) ?? [];
+      return list
+          .whereType<Map>()
+          .map((e) => UploadRecord.fromJson(e.cast<String, dynamic>()))
+          .toList();
+    } on PantheonApiException catch (e) {
+      if (e.status == 404) return const [];
+      rethrow;
+    }
   }
 
   /// `GET /api/uploads/:id`, raw bytes of a stored upload, for

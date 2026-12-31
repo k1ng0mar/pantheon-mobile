@@ -6,9 +6,16 @@ import '../theme.dart';
 import '../widgets/chips.dart';
 import '../widgets/states.dart';
 
-/// Artifacts tab: the design studios the agent recorded, read from
-/// `design.db` through the dashboard's `GET /api/design`. Each studio
-/// lists its artboards with the gate's last word on each.
+/// Artifacts tab: everything the agent made that is worth keeping, not
+/// just designs. Two sources today:
+///
+/// - **Design** — studios from `design.db` (`GET /api/design`), each with
+///   its artboards and the gate's last word.
+/// - **Files** — stored uploads (`GET /api/uploads`): documents, decks,
+///   images, archives that went through the attachment store.
+///
+/// Both are real server lists; an install with neither shows one honest
+/// empty state rather than inventing rows.
 class ArtifactsScreen extends StatefulWidget {
   final PantheonApi api;
 
@@ -18,8 +25,17 @@ class ArtifactsScreen extends StatefulWidget {
   State<ArtifactsScreen> createState() => _ArtifactsScreenState();
 }
 
+/// One load of both lists, so the tab renders them together.
+class _ArtifactsData {
+  final List<DesignStudio> studios;
+  final List<UploadRecord> files;
+  const _ArtifactsData(this.studios, this.files);
+
+  bool get isEmpty => studios.isEmpty && files.isEmpty;
+}
+
 class _ArtifactsScreenState extends State<ArtifactsScreen> {
-  Future<List<DesignStudio>>? _future;
+  Future<_ArtifactsData>? _future;
 
   @override
   void initState() {
@@ -29,7 +45,19 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
 
   void _load() {
     setState(() {
-      _future = widget.api.designStudios();
+      _future = () async {
+        // Each list fails soft: the design history and the uploads store
+        // are independent, so one missing route should not blank the tab.
+        List<DesignStudio> studios = const [];
+        List<UploadRecord> files = const [];
+        try {
+          studios = await widget.api.designStudios();
+        } catch (_) {}
+        try {
+          files = await widget.api.uploadList();
+        } catch (_) {}
+        return _ArtifactsData(studios, files);
+      }();
     });
   }
 
@@ -49,13 +77,13 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
                 Text('Artifacts',
                     style: PT.sectionTitle.copyWith(fontSize: 26)),
                 const SizedBox(height: 5),
-                Text('Designs and documents your agent makes.',
+                Text('Designs, documents and files your agent makes.',
                     style: PT.small.copyWith(
                         color: P.isDark ? P.inkMuted : const Color(0xFF8B8499),
                         fontSize: 13.5)),
                 const SizedBox(height: 20),
                 Expanded(
-                  child: FutureBuilder<List<DesignStudio>>(
+                  child: FutureBuilder<_ArtifactsData>(
                     future: _future,
                     builder: (context, snap) {
                       if (snap.connectionState == ConnectionState.waiting) {
@@ -66,14 +94,14 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
                           icon: Icons.cloud_off_outlined,
                           isError: true,
                           title: 'Couldn\'t load artifacts',
-                          body: 'The server did not answer the design '
-                              'history. Check the connection and retry.',
+                          body: 'The server did not answer. Check the '
+                              'connection and retry.',
                           ctaLabel: 'Retry',
                           onCta: _load,
                         );
                       }
-                      final studios = snap.data ?? const <DesignStudio>[];
-                      if (studios.isEmpty) return _empty();
+                      final data = snap.data ?? const _ArtifactsData([], []);
+                      if (data.isEmpty) return _empty();
                       return RefreshIndicator(
                         onRefresh: () async => _load(),
                         color: P.accent,
@@ -81,7 +109,15 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
                         child: ListView(
                           padding: const EdgeInsets.only(bottom: 120),
                           children: [
-                            for (final studio in studios) _studioCard(studio),
+                            if (data.studios.isNotEmpty) ...[
+                              const _SectionLabel('DESIGN'),
+                              for (final studio in data.studios)
+                                _studioCard(studio),
+                            ],
+                            if (data.files.isNotEmpty) ...[
+                              const _SectionLabel('FILES'),
+                              for (final file in data.files) _fileCard(file),
+                            ],
                           ],
                         ),
                       );
@@ -128,9 +164,8 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
                       .copyWith(fontSize: 16, fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               Text(
-                'Design rounds and documents your agent makes '
-                'will land here. They open from the chat where they were '
-                'made until one is saved.',
+                'Designs and documents your agent makes will land here, '
+                'along with files sent through chat.',
                 textAlign: TextAlign.center,
                 style: PT.small.copyWith(
                     color: P.isDark ? P.inkMuted : const Color(0xFF8B8499),
@@ -225,4 +260,71 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
         'stale' => P.warn,
         _ => P.inkMuted,
       };
+
+  Widget _fileCard(UploadRecord file) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: P.surface,
+        borderRadius: BorderRadius.circular(20),
+        border:
+            Border.all(color: P.isDark ? P.border : const Color(0xFFECE5F8)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color:
+                  P.isDark ? const Color(0xFF2A1B4D) : const Color(0xFFF1EBFC),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(_fileIcon(file.mime), size: 20, color: P.accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(file.name,
+                    style: PT.body.copyWith(fontSize: 14),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text(file.sizeLabel, style: PT.faint.copyWith(fontSize: 12)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static IconData _fileIcon(String mime) {
+    if (mime.startsWith('image/')) return Icons.image_outlined;
+    if (mime.startsWith('video/')) return Icons.movie_outlined;
+    if (mime.startsWith('audio/')) return Icons.audiotrack_outlined;
+    if (mime.contains('pdf')) return Icons.picture_as_pdf_outlined;
+    if (mime.contains('zip') || mime.contains('compressed')) {
+      return Icons.folder_zip_outlined;
+    }
+    return Icons.insert_drive_file_outlined;
+  }
+}
+
+/// Section heading over each artifact group.
+class _SectionLabel extends StatelessWidget {
+  final String text;
+  const _SectionLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10, top: 4),
+      child: Text(text, style: PT.monoEyebrow.copyWith(color: P.inkSecondary)),
+    );
+  }
 }

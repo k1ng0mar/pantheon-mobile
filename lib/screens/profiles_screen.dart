@@ -88,7 +88,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
 
   Future<void> _openTemplates() async {
     final template = await Navigator.of(context).push<_AgentTemplate>(
-      MaterialPageRoute(builder: (_) => const _TemplatesScreen()),
+      MaterialPageRoute(builder: (_) => _TemplatesScreen(api: widget.api)),
     );
     if (template != null && mounted) _createAgent(template: template);
   }
@@ -1899,9 +1899,50 @@ const _agentTemplates = [
 ];
 
 /// Templates list: copy one into the new-agent form, then change what
-/// matters.
-class _TemplatesScreen extends StatelessWidget {
-  const _TemplatesScreen();
+/// matters. The list comes from the server (`GET /api/agent-templates`);
+/// an older dashboard that 404s the route falls back to the bundled four.
+class _TemplatesScreen extends StatefulWidget {
+  final PantheonApi api;
+
+  const _TemplatesScreen({required this.api});
+
+  @override
+  State<_TemplatesScreen> createState() => _TemplatesScreenState();
+}
+
+class _TemplatesScreenState extends State<_TemplatesScreen> {
+  Future<List<_AgentTemplate>>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<List<_AgentTemplate>> _load() async {
+    try {
+      final rows = await widget.api.agentTemplates();
+      final mapped = rows
+          .map((t) => _AgentTemplate(
+                name: t.displayName.isEmpty ? t.id : t.displayName,
+                description: t.description,
+                color: _templateColor(t.id),
+                persona: t.persona,
+                instructions: t.instructions,
+              ))
+          .toList();
+      return mapped.isEmpty ? _agentTemplates : mapped;
+    } catch (_) {
+      return _agentTemplates;
+    }
+  }
+
+  Color _templateColor(String id) =>
+      _agentTemplates
+          .where((t) => t.name.toLowerCase() == id.toLowerCase())
+          .map((t) => t.color)
+          .firstOrNull ??
+      const Color(0xFF7223FF);
 
   @override
   Widget build(BuildContext context) {
@@ -1916,73 +1957,80 @@ class _TemplatesScreen extends StatelessWidget {
           scrolledUnderElevation: 0,
           title: const Text('Templates'),
         ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
-          children: [
-            Text(
-              'Copy one, then change what matters.',
-              style: PT.body.copyWith(fontSize: 15, color: P.inkSecondary),
-            ),
-            const SizedBox(height: 20),
-            PCard(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-              child: Column(
-                children: [
-                  for (var i = 0; i < _agentTemplates.length; i++) ...[
-                    InkWell(
-                      onTap: () =>
-                          Navigator.of(context).pop(_agentTemplates[i]),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: _agentTemplates[i]
-                                    .color
-                                    .withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                _agentTemplates[i].name[0],
-                                style: TextStyle(
-                                  fontFamily: PT.displayFamily,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  color: _agentTemplates[i].color,
+        body: FutureBuilder<List<_AgentTemplate>>(
+          future: _future,
+          builder: (context, snap) {
+            final templates = snap.data ?? _agentTemplates;
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+              children: [
+                Text(
+                  'Copy one, then change what matters.',
+                  style: PT.body.copyWith(fontSize: 15, color: P.inkSecondary),
+                ),
+                const SizedBox(height: 20),
+                PCard(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < templates.length; i++) ...[
+                        InkWell(
+                          onTap: () => Navigator.of(context).pop(templates[i]),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: templates[i]
+                                        .color
+                                        .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    templates[i].name[0],
+                                    style: TextStyle(
+                                      fontFamily: PT.displayFamily,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                      color: templates[i].color,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(templates[i].name,
+                                          style: PT.rowTitle),
+                                      const SizedBox(height: 2),
+                                      Text(templates[i].description,
+                                          style: PT.small
+                                              .copyWith(color: P.inkMuted)),
+                                    ],
+                                  ),
+                                ),
+                                Icon(Icons.chevron_right_rounded,
+                                    color: P.inkFaint, size: 22),
+                              ],
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(_agentTemplates[i].name,
-                                      style: PT.rowTitle),
-                                  const SizedBox(height: 2),
-                                  Text(_agentTemplates[i].description,
-                                      style:
-                                          PT.small.copyWith(color: P.inkMuted)),
-                                ],
-                              ),
-                            ),
-                            Icon(Icons.chevron_right_rounded,
-                                color: P.inkFaint, size: 22),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                    if (i < _agentTemplates.length - 1)
-                      Divider(height: 1, color: P.divider),
-                  ],
-                ],
-              ),
-            ),
-          ],
+                        if (i < templates.length - 1)
+                          Divider(height: 1, color: P.divider),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
